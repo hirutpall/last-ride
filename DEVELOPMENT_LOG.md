@@ -1,6 +1,6 @@
 # THE LAST RIDE — Development Log
 
-Design reference: `../THE LAST RIDE Draft 1 Game Design Document.md` (Draft 1, Dec 17 2026).
+Design reference: [`THE LAST RIDE Draft 1 Game Design Document.md`](THE%20LAST%20RIDE%20Draft%201%20Game%20Design%20Document.md) (Draft 1, Dec 17 2026), kept in this folder so Git tracks it.
 
 ## Project layout
 
