@@ -1,0 +1,45 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/driver.gd" id="1_driver"]
+[ext_resource type="Script" path="res://scripts/combat/fighter.gd" id="2_fighter"]
+
+[sub_resource type="CapsuleShape3D" id="Shape_body"]
+radius = 0.4
+height = 1.8
+
+[sub_resource type="StandardMaterial3D" id="Mat_driver"]
+albedo_color = Color(0.62, 0.52, 0.32, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_face"]
+albedo_color = Color(0.25, 0.15, 0.1, 1)
+
+[sub_resource type="CapsuleMesh" id="Mesh_body"]
+material = SubResource("Mat_driver")
+radius = 0.4
+height = 1.8
+
+[sub_resource type="BoxMesh" id="Mesh_nose"]
+material = SubResource("Mat_face")
+size = Vector3(0.34, 0.15, 0.2)
+
+[node name="Driver" type="CharacterBody3D"]
+script = ExtResource("1_driver")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("Shape_body")
+
+[node name="Model" type="Node3D" parent="."]
+
+[node name="Body" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+mesh = SubResource("Mesh_body")
+
+[node name="FacingMarker" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -0.4)
+mesh = SubResource("Mesh_nose")
+
+[node name="Fighter" type="Node" parent="."]
+script = ExtResource("2_fighter")
+stats_section = "fight_driver"
+limb_color = Color(0.4, 0.3, 0.15, 1)

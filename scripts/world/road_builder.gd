@@ -125,8 +125,9 @@ func _build_pulloffs() -> void:
 		var d: float = points[i]
 		var tag := "PullOff%d" % (i + 1)
 		_add_shoulder(tag, d)
+		# Marker only (no collision): the fight happens right here.
 		_add_box(tag + "Post", Vector3(0.3, 2.0, 0.3),
-				Track.point(d, park + shoulder_width / 2.0 + 0.5, 1.0), PULLOFF_COLOR, true)
+				Track.point(d, park + shoulder_width / 2.0 + 0.5, 1.0), PULLOFF_COLOR, false)
 		_add_label("PULL-OFF\n%d m" % int(d), Track.point(d, park, 4.0), PULLOFF_COLOR)
 
 

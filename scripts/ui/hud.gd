@@ -1,0 +1,519 @@
+class_name Hud
+extends CanvasLayer
+## The player's HUD (top-left of the screen, phone held sideways).
+##
+## - Rage bar (0-100 with the number and a marker at the refusal line) and
+##   token counter; both update by themselves when Meters change.
+## - The big STOP / FORCE STOP button on the right (Milestone 4).
+## - A message line at the top centre ("SHOP 1 AHEAD", refusals, ...).
+## - The two-option shop wheel (Milestone 5).
+## - The context button (CONFIRM at the counter, GET IN at the auto).
+## - On-foot touch controls: left stick + camera drag (TouchControls).
+## - Fight (Milestone 7): 60 s timer top centre, YOU / DRIVER health bars,
+##   ATTACK / BLOCK (hold) / DODGE buttons on the right, and the end screen.
+## The HUD only shows things and reports button presses; the rules live in
+## RideController, ShopSequence and FightController.
+
+## The STOP or FORCE STOP button was pressed (whichever is showing).
+signal stop_button_pressed
+## A shop wheel option was picked (ShopSequence.Option value).
+signal shop_option_chosen(option: int)
+## The context button (CONFIRM / GET IN) was pressed.
+signal interact_pressed
+## Fight buttons.
+signal attack_pressed
+signal dodge_pressed
+signal block_changed(held: bool)
+## PLAY AGAIN on the end screen.
+signal restart_pressed
+
+const SCREEN_MARGIN := Vector2(48, 32)  # keeps clear of phone notches / rounded corners
+const BAR_SIZE := Vector2(520, 40)
+const FONT_SIZE := 30
+const STOP_BUTTON_SIZE := Vector2(260, 260)
+const STOP_COLOR := Color(0.85, 0.1, 0.1)
+const FORCE_STOP_COLOR := Color(0.45, 0.0, 0.3)
+const WHEEL_BUTTON_SIZE := Vector2(560, 220)
+const FOR_YOU_COLOR := Color(0.95, 0.8, 0.1)  # yellow = neutral (GDD assumption)
+const WITH_DRIVER_COLOR := Color(0.2, 0.7, 0.3)  # green = lowers rage
+const LOCKED_COLOR := Color(0.4, 0.4, 0.4)
+const INTERACT_COLOR := Color(0.15, 0.5, 0.9)
+
+const BAR_BACK_COLOR := Color(0.1, 0.1, 0.1, 0.8)
+const RAGE_CALM_COLOR := Color(1.0, 0.6, 0.1)
+const RAGE_ANGRY_COLOR := Color(0.9, 0.12, 0.08)
+const MARKER_COLOR := Color.WHITE
+const TOKEN_COLOR := Color(1.0, 0.85, 0.2)
+const HEALTH_BAR_SIZE := Vector2(420, 30)
+const PLAYER_HEALTH_COLOR := Color(0.25, 0.55, 1.0)
+const DRIVER_HEALTH_COLOR := Color(0.85, 0.6, 0.2)
+const ATTACK_COLOR := Color(0.85, 0.15, 0.1)
+const BLOCK_COLOR := Color(0.25, 0.45, 0.85)
+const DODGE_COLOR := Color(0.2, 0.65, 0.35)
+
+var _refusal_line: float
+var _rage_fill: ColorRect
+var _rage_value_label: Label
+var _token_label: Label
+var _fill_tween: Tween
+var _stop_button: Button
+var _message_label: Label
+var _message_timer: Timer
+var _message_duration: float
+var _wheel: Control
+var _wheel_title: Label
+var _for_you_button: Button
+var _with_driver_button: Button
+var _interact_button: Button
+var _fight_top: Control
+var _timer_label: Label
+var _player_health_fill: ColorRect
+var _driver_health_fill: ColorRect
+var _player_health: Meter
+var _driver_health: Meter
+var _fight_buttons: Control
+var _end_screen: Control
+var _end_title: Label
+var _end_body: Label
+
+## On-foot stick and camera drag. The player and follow camera read this.
+var touch_controls: TouchControls
+
+
+func _ready() -> void:
+	layer = 1
+	_refusal_line = Config.value("rage", "refusal_line")
+	_message_duration = Config.value("ui", "message_duration")
+
+	var root := Control.new()
+	root.name = "HudRoot"
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE  # never block touches
+	add_child(root)
+
+	# Touch controls first, so every button below is drawn on top of them.
+	touch_controls = TouchControls.new()
+	touch_controls.name = "TouchControls"
+	touch_controls.visible = false
+	root.add_child(touch_controls)
+
+	_build_rage_bar(root)
+	_build_token_counter(root)
+	_build_stop_button(root)
+	_build_message_line(root)
+	_build_shop_wheel(root)
+	_build_interact_button(root)
+	_build_fight_top(root)
+	_build_fight_buttons(root)
+	_build_end_screen(root)  # last, so it covers everything
+
+	Meters.rage.changed.connect(_on_rage_changed)
+	Meters.tokens.changed.connect(_on_tokens_changed)
+	_show_rage(false)
+	_show_tokens()
+
+
+func _build_rage_bar(root: Control) -> void:
+	var title := _make_label("RAGE", Color.WHITE)
+	title.position = SCREEN_MARGIN
+	root.add_child(title)
+
+	var back := ColorRect.new()
+	back.name = "RageBar"
+	back.color = BAR_BACK_COLOR
+	back.position = SCREEN_MARGIN + Vector2(0, 44)
+	back.size = BAR_SIZE
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(back)
+
+	_rage_fill = ColorRect.new()
+	_rage_fill.size = Vector2(0, BAR_SIZE.y)
+	_rage_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_child(_rage_fill)
+
+	# White line at the refusal line (70): at or past it the driver refuses STOP.
+	var marker_x := BAR_SIZE.x * Meters.rage.ratio_of(_refusal_line)
+	var marker := ColorRect.new()
+	marker.color = MARKER_COLOR
+	marker.position = Vector2(marker_x - 2, -8)
+	marker.size = Vector2(4, BAR_SIZE.y + 16)
+	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_child(marker)
+
+	var marker_label := _make_label("%d" % int(_refusal_line), MARKER_COLOR, 22)
+	marker_label.position = Vector2(marker_x - 14, BAR_SIZE.y + 6)
+	back.add_child(marker_label)
+
+	_rage_value_label = _make_label("", Color.WHITE)
+	_rage_value_label.size = BAR_SIZE
+	_rage_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rage_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	back.add_child(_rage_value_label)
+
+
+func _build_token_counter(root: Control) -> void:
+	_token_label = _make_label("", TOKEN_COLOR)
+	_token_label.position = SCREEN_MARGIN + Vector2(0, 44 + BAR_SIZE.y + 44)
+	root.add_child(_token_label)
+
+
+func _build_stop_button(root: Control) -> void:
+	_stop_button = Button.new()
+	_stop_button.name = "StopButton"
+	# Right edge, vertically centred: easy to reach with a thumb.
+	_stop_button.anchor_left = 1.0
+	_stop_button.anchor_right = 1.0
+	_stop_button.anchor_top = 0.5
+	_stop_button.anchor_bottom = 0.5
+	_stop_button.offset_left = -SCREEN_MARGIN.x - STOP_BUTTON_SIZE.x
+	_stop_button.offset_right = -SCREEN_MARGIN.x
+	_stop_button.offset_top = -STOP_BUTTON_SIZE.y / 2.0
+	_stop_button.offset_bottom = STOP_BUTTON_SIZE.y / 2.0
+	# No keyboard focus, so Space is handled once by the game, not the button.
+	_stop_button.focus_mode = Control.FOCUS_NONE
+	_stop_button.add_theme_font_size_override("font_size", 48)
+	_stop_button.pressed.connect(func() -> void: stop_button_pressed.emit())
+	_stop_button.visible = false
+	root.add_child(_stop_button)
+
+
+func _build_message_line(root: Control) -> void:
+	_message_label = _make_label("", Color.WHITE, 40)
+	_message_label.anchor_left = 0.0
+	_message_label.anchor_right = 1.0
+	_message_label.offset_top = 260.0
+	_message_label.offset_bottom = 320.0
+	_message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(_message_label)
+
+	_message_timer = Timer.new()
+	_message_timer.one_shot = true
+	_message_timer.timeout.connect(func() -> void: _message_label.text = "")
+	add_child(_message_timer)
+
+
+## Shows STOP, FORCE STOP or nothing (values of RideController.Prompt).
+func set_prompt(prompt: RideController.Prompt) -> void:
+	match prompt:
+		RideController.Prompt.STOP:
+			_stop_button.text = "STOP"
+			_style_stop_button(STOP_COLOR)
+			_stop_button.visible = true
+		RideController.Prompt.FORCE_STOP:
+			_stop_button.text = "FORCE\nSTOP"
+			_style_stop_button(FORCE_STOP_COLOR)
+			_stop_button.visible = true
+		_:
+			_stop_button.visible = false
+
+
+## Shows a message at the top centre. duration <= 0 uses the data-file value;
+## INF keeps it until the next message.
+func show_message(text: String, duration: float = 0.0) -> void:
+	_message_label.text = text
+	_message_timer.stop()
+	if duration <= 0.0:
+		duration = _message_duration
+	if duration != INF:
+		_message_timer.start(duration)
+
+
+func _style_stop_button(color: Color) -> void:
+	_style_button(_stop_button, color, int(STOP_BUTTON_SIZE.x / 2.0))  # round button
+
+
+func _build_shop_wheel(root: Control) -> void:
+	# Two big halves side by side in the middle of the screen.
+	_wheel = Control.new()
+	_wheel.name = "ShopWheel"
+	_wheel.set_anchors_preset(Control.PRESET_CENTER)
+	_wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wheel.visible = false
+	root.add_child(_wheel)
+
+	var gap := 30.0
+	_wheel_title = _make_label("", Color.WHITE, 40)
+	_wheel_title.position = Vector2(-WHEEL_BUTTON_SIZE.x - gap, -WHEEL_BUTTON_SIZE.y / 2.0 - 70)
+	_wheel_title.size = Vector2(WHEEL_BUTTON_SIZE.x * 2.0 + gap * 2.0, 60)
+	_wheel_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wheel.add_child(_wheel_title)
+
+	_for_you_button = _make_wheel_button("Buy Cigarettes\nFOR YOU\n[1]", FOR_YOU_COLOR,
+			Vector2(-WHEEL_BUTTON_SIZE.x - gap / 2.0, -WHEEL_BUTTON_SIZE.y / 2.0))
+	_for_you_button.pressed.connect(
+			func() -> void: shop_option_chosen.emit(ShopSequence.Option.FOR_YOU))
+	_with_driver_button = _make_wheel_button("", WITH_DRIVER_COLOR,
+			Vector2(gap / 2.0, -WHEEL_BUTTON_SIZE.y / 2.0))
+	_with_driver_button.pressed.connect(
+			func() -> void: shop_option_chosen.emit(ShopSequence.Option.WITH_DRIVER))
+
+
+func _make_wheel_button(text: String, color: Color, pos: Vector2) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.position = pos
+	button.size = WHEEL_BUTTON_SIZE
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 36)
+	button.add_theme_color_override("font_color", Color.BLACK)
+	button.add_theme_color_override("font_hover_color", Color.BLACK)
+	button.add_theme_color_override("font_pressed_color", Color.BLACK)
+	button.add_theme_color_override("font_disabled_color", Color(0.15, 0.15, 0.15))
+	_style_button(button, color, 24)
+	_wheel.add_child(button)
+	return button
+
+
+func _build_interact_button(root: Control) -> void:
+	_interact_button = Button.new()
+	_interact_button.name = "InteractButton"
+	# Right side, below where STOP sits; thumb reach on a phone.
+	_interact_button.anchor_left = 1.0
+	_interact_button.anchor_right = 1.0
+	_interact_button.anchor_top = 1.0
+	_interact_button.anchor_bottom = 1.0
+	_interact_button.offset_left = -SCREEN_MARGIN.x - 320.0
+	_interact_button.offset_right = -SCREEN_MARGIN.x
+	_interact_button.offset_top = -SCREEN_MARGIN.y - 160.0
+	_interact_button.offset_bottom = -SCREEN_MARGIN.y
+	_interact_button.focus_mode = Control.FOCUS_NONE
+	_interact_button.add_theme_font_size_override("font_size", 44)
+	_style_button(_interact_button, INTERACT_COLOR, 24)
+	_interact_button.pressed.connect(func() -> void: interact_pressed.emit())
+	_interact_button.visible = false
+	root.add_child(_interact_button)
+
+
+## Shows the two-option wheel. The driver option is greyed out (locked)
+## when the player can't afford it.
+func show_shop_wheel(shop_number: int, driver_option_unlocked: bool, cost: int) -> void:
+	_wheel_title.text = "SHOP %d: what do you buy?" % shop_number
+	_with_driver_button.disabled = not driver_option_unlocked
+	if driver_option_unlocked:
+		_with_driver_button.text = "Buy Cigarettes for\nYou and Auto Driver\n(-%d tokens)  [2]" % cost
+	else:
+		_with_driver_button.text = "Buy Cigarettes for\nYou and Auto Driver\nLOCKED: need %d tokens" % cost
+	_style_button(_with_driver_button,
+			WITH_DRIVER_COLOR if driver_option_unlocked else LOCKED_COLOR, 24)
+	_wheel.visible = true
+
+
+func hide_shop_wheel() -> void:
+	_wheel.visible = false
+
+
+## Shows the context button with this text ("CONFIRM", "GET IN");
+## an empty text hides it.
+func set_interact(text: String) -> void:
+	_interact_button.visible = text != ""
+	if text != "":
+		_interact_button.text = text + "  [E]"
+
+
+## Shows or hides the on-foot stick and camera drag.
+func set_on_foot_controls(on: bool) -> void:
+	touch_controls.visible = on
+
+
+# --- Fight -----------------------------------------------------------------
+
+func _build_fight_top(root: Control) -> void:
+	# Timer and both health bars, top centre.
+	_fight_top = Control.new()
+	_fight_top.name = "FightTop"
+	_fight_top.anchor_left = 0.5
+	_fight_top.anchor_right = 0.5
+	_fight_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fight_top.visible = false
+	root.add_child(_fight_top)
+
+	_timer_label = _make_label("1:00", Color.WHITE, 64)
+	_timer_label.position = Vector2(-150, SCREEN_MARGIN.y - 10)
+	_timer_label.size = Vector2(300, 80)
+	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fight_top.add_child(_timer_label)
+
+	var bars_y := SCREEN_MARGIN.y + 110
+	var you := _make_label("YOU", PLAYER_HEALTH_COLOR, 26)
+	you.position = Vector2(-HEALTH_BAR_SIZE.x - 20, bars_y - 36)
+	_fight_top.add_child(you)
+	_player_health_fill = _make_bar(Vector2(-HEALTH_BAR_SIZE.x - 20, bars_y), PLAYER_HEALTH_COLOR)
+
+	var him := _make_label("DRIVER", DRIVER_HEALTH_COLOR, 26)
+	him.position = Vector2(20, bars_y - 36)
+	_fight_top.add_child(him)
+	_driver_health_fill = _make_bar(Vector2(20, bars_y), DRIVER_HEALTH_COLOR)
+
+
+func _make_bar(pos: Vector2, color: Color) -> ColorRect:
+	var back := ColorRect.new()
+	back.color = BAR_BACK_COLOR
+	back.position = pos
+	back.size = HEALTH_BAR_SIZE
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fight_top.add_child(back)
+	var fill := ColorRect.new()
+	fill.color = color
+	fill.size = HEALTH_BAR_SIZE
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_child(fill)
+	return fill
+
+
+func _build_fight_buttons(root: Control) -> void:
+	# Bottom-right cluster: big ATTACK, BLOCK to its left, DODGE above it.
+	_fight_buttons = Control.new()
+	_fight_buttons.name = "FightButtons"
+	_fight_buttons.anchor_left = 1.0
+	_fight_buttons.anchor_right = 1.0
+	_fight_buttons.anchor_top = 1.0
+	_fight_buttons.anchor_bottom = 1.0
+	_fight_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fight_buttons.visible = false
+	root.add_child(_fight_buttons)
+
+	var attack := _make_touch_button("ATTACK\n[F]", 240.0, ATTACK_COLOR,
+			Vector2(-SCREEN_MARGIN.x - 240, -SCREEN_MARGIN.y - 240))
+	attack.pressed.connect(func() -> void: attack_pressed.emit())
+	var block := _make_touch_button("BLOCK\n[Q]", 170.0, BLOCK_COLOR,
+			Vector2(-SCREEN_MARGIN.x - 240 - 190, -SCREEN_MARGIN.y - 170))
+	block.pressed.connect(func() -> void: block_changed.emit(true))
+	block.released.connect(func() -> void: block_changed.emit(false))
+	var dodge := _make_touch_button("DODGE\n[Space]", 170.0, DODGE_COLOR,
+			Vector2(-SCREEN_MARGIN.x - 205, -SCREEN_MARGIN.y - 240 - 190))
+	dodge.pressed.connect(func() -> void: dodge_pressed.emit())
+
+
+func _make_touch_button(text: String, diameter: float, color: Color, pos: Vector2) -> TouchButton:
+	var button := TouchButton.new()
+	button.setup(text, diameter, color)
+	button.position = pos
+	_fight_buttons.add_child(button)
+	return button
+
+
+func _build_end_screen(root: Control) -> void:
+	_end_screen = ColorRect.new()
+	_end_screen.name = "EndScreen"
+	(_end_screen as ColorRect).color = Color(0, 0, 0, 0.75)
+	_end_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end_screen.mouse_filter = Control.MOUSE_FILTER_STOP  # blocks the game behind it
+	_end_screen.visible = false
+	root.add_child(_end_screen)
+
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 30)
+	_end_screen.add_child(box)
+
+	_end_title = _make_label("", Color.WHITE, 72)
+	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_end_title)
+	_end_body = _make_label("", Color(0.9, 0.9, 0.9), 36)
+	_end_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_end_body)
+
+	var again := Button.new()
+	again.text = "PLAY AGAIN"
+	again.custom_minimum_size = Vector2(420, 120)
+	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	again.focus_mode = Control.FOCUS_NONE
+	again.add_theme_font_size_override("font_size", 44)
+	_style_button(again, INTERACT_COLOR, 24)
+	again.pressed.connect(func() -> void: restart_pressed.emit())
+	box.add_child(again)
+
+
+## Shows or hides the fight HUD (timer, health bars, fight buttons).
+## The token counter is a ride thing, so it hides during the fight.
+func show_fight_hud(on: bool, player_health: Meter = null, driver_health: Meter = null) -> void:
+	_fight_top.visible = on
+	_fight_buttons.visible = on
+	_token_label.visible = not on
+	if player_health and player_health != _player_health:
+		_player_health = player_health
+		_player_health.changed.connect(_on_health_changed)
+	if driver_health and driver_health != _driver_health:
+		_driver_health = driver_health
+		_driver_health.changed.connect(_on_health_changed)
+	_on_health_changed(0.0, 0.0)
+
+
+## Fight buttons only (the timer and bars stay up while the police arrive).
+func set_fight_buttons(on: bool) -> void:
+	_fight_buttons.visible = on
+
+
+func set_fight_timer(seconds_left: float) -> void:
+	var whole := ceili(maxf(seconds_left, 0.0))
+	_timer_label.text = "%d:%02d" % [whole / 60, whole % 60]
+	_timer_label.add_theme_color_override("font_color",
+			Color(1, 0.3, 0.3) if seconds_left <= 10.0 else Color.WHITE)
+
+
+func show_end_screen(title: String, body: String) -> void:
+	_end_title.text = title
+	_end_body.text = body
+	set_on_foot_controls(false)
+	set_fight_buttons(false)
+	_message_label.text = ""
+	_end_screen.visible = true
+
+
+func _on_health_changed(_new_value: float, _old_value: float) -> void:
+	if _player_health:
+		_player_health_fill.size.x = HEALTH_BAR_SIZE.x * _player_health.ratio()
+	if _driver_health:
+		_driver_health_fill.size.x = HEALTH_BAR_SIZE.x * _driver_health.ratio()
+
+
+func _style_button(button: Button, color: Color, corner_radius: int) -> void:
+	for state_name in ["normal", "hover", "pressed", "disabled"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = color.darkened(0.3) if state_name == "pressed" else color
+		box.set_corner_radius_all(corner_radius)
+		box.border_color = Color.WHITE
+		box.set_border_width_all(6)
+		button.add_theme_stylebox_override(state_name, box)
+
+
+func _on_rage_changed(_new_value: float, _old_value: float) -> void:
+	_show_rage(true)
+
+
+func _on_tokens_changed(_new_value: float, _old_value: float) -> void:
+	_show_tokens()
+
+
+func _show_rage(animate: bool) -> void:
+	var rage := Meters.rage
+	_rage_value_label.text = "%d / %d" % [roundi(rage.value), roundi(rage.max_value)]
+	_rage_fill.color = RAGE_ANGRY_COLOR if rage.value >= _refusal_line else RAGE_CALM_COLOR
+
+	var target_width := BAR_SIZE.x * rage.ratio()
+	if _fill_tween:
+		_fill_tween.kill()
+	if animate:
+		_fill_tween = create_tween()
+		_fill_tween.tween_property(_rage_fill, "size:x", target_width, 0.25)
+	else:
+		_rage_fill.size.x = target_width
+
+
+func _show_tokens() -> void:
+	var tokens := Meters.tokens
+	_token_label.text = "TOKENS  %d / %d" % [roundi(tokens.value), roundi(tokens.max_value)]
+
+
+func _make_label(text: String, color: Color, font_size: int = FONT_SIZE) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 8)
+	return label

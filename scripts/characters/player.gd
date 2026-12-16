@@ -1,0 +1,108 @@
+class_name Player
+extends CharacterBody3D
+## The player on foot (blue capsule placeholder).
+##
+## Moves with the left virtual stick (touch) or W A S D (keyboard), relative
+## to where the follow camera is looking, and turns to face where it walks.
+## In the fight it always faces the driver (lock-on, easier on a phone) and
+## uses its Fighter component: Attack (F), Block (hold Q), Dodge (Space), or
+## the on-screen buttons.
+## While riding in the auto the player is switched off (hidden, no collision)
+## and the auto shows its own seated placeholder instead.
+
+## The on-screen stick. Set by the main scene.
+var controls: TouchControls
+## The camera whose direction "forward" means. Set by the main scene.
+var view: FollowCamera
+## True while the player is walking around (not riding).
+var active := false
+## False freezes the player's input (e.g. once the police have arrived).
+var input_enabled := true
+
+var _walk_speed: float
+var _turn_speed: float
+var _gravity: float
+var _touch_block := false
+var _dodge_requested := false
+
+@onready var fighter: Fighter = $Fighter
+@onready var _model: Node3D = $Model
+@onready var _shape: CollisionShape3D = $CollisionShape3D
+
+
+func _ready() -> void:
+	_walk_speed = Config.value("on_foot", "walk_speed")
+	_turn_speed = Config.value("on_foot", "turn_speed")
+	_gravity = Config.value("on_foot", "gravity")
+	set_active(false)
+
+
+## Switches the walking player on (visible, collides, takes input) or off.
+func set_active(on: bool) -> void:
+	active = on
+	visible = on
+	_shape.disabled = not on
+	velocity = Vector3.ZERO
+	set_physics_process(on)
+
+
+## Puts the player at a spot, facing a direction (radians, like rotation.y).
+func place(at: Vector3, facing_yaw: float) -> void:
+	global_position = at
+	_model.rotation.y = facing_yaw
+
+
+## The on-screen BLOCK button is held down (true) or let go (false).
+func set_touch_block(on: bool) -> void:
+	_touch_block = on
+
+
+## The on-screen DODGE button was tapped.
+func request_dodge() -> void:
+	_dodge_requested = true
+
+
+func _physics_process(delta: float) -> void:
+	var input := Vector2.ZERO
+	if input_enabled:
+		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		if controls:
+			input += controls.move_vector
+		input = input.limit_length(1.0)
+
+	var yaw := view.yaw if view else 0.0
+	var direction := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, yaw)
+
+	var fighting := fighter.enabled
+	if fighting and input_enabled:
+		if Input.is_action_just_pressed("attack"):
+			fighter.attack()
+		fighter.set_block(Input.is_action_pressed("block") or _touch_block)
+		if Input.is_action_just_pressed("dodge") or _dodge_requested:
+			fighter.dodge(direction)
+	_dodge_requested = false
+
+	var speed := _walk_speed
+	if fighting:
+		speed *= fighter.move_multiplier()
+		if not fighter.can_move():
+			direction = Vector3.ZERO
+	if fighter.is_down():
+		direction = Vector3.ZERO
+	velocity.x = direction.x * speed + fighter.push_velocity.x
+	velocity.z = direction.z * speed + fighter.push_velocity.z
+	if is_on_floor():
+		velocity.y = 0.0
+	else:
+		velocity.y -= _gravity * delta
+	move_and_slide()
+
+	# Facing: lock onto the opponent in a fight, otherwise face the walk.
+	var face := direction
+	if fighting and fighter.opponent and not fighter.is_down():
+		face = fighter.opponent.body.global_position - global_position
+		face.y = 0.0
+	if face.length() > 0.1 and not fighter.is_down():
+		var target_yaw := atan2(-face.x, -face.z)
+		_model.rotation.y = lerp_angle(_model.rotation.y, target_yaw,
+				minf(_turn_speed * delta, 1.0))

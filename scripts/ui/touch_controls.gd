@@ -1,0 +1,143 @@
+class_name TouchControls
+extends Control
+## On-foot touch controls (GDD "HUD and controls"):
+##  - Left: a virtual stick. Drag it to walk. Read `move_vector`.
+##  - Right half of the screen: drag to turn the camera (`look_dragged`).
+## Both also work with the mouse (left button held), so they can be tried in
+## the Windows preview. Buttons drawn on top (CONFIRM, attack...) still get
+## their taps first.
+
+## Emitted while dragging on the right half: how far the finger moved (pixels).
+signal look_dragged(relative: Vector2)
+
+const STICK_AREA_SIZE := 380.0
+const STICK_RADIUS := 130.0
+const KNOB_SIZE := 110.0
+const MOUSE_ID := -100  # stands for "the mouse" next to real touch indexes
+
+## Stick direction: x = right, y = down (forward is y < 0). Length 0..1.
+var move_vector := Vector2.ZERO
+
+var _stick_area: Control
+var _stick_base: Panel
+var _knob: Panel
+var _stick_touch := -1
+var _look_area: Control
+var _look_touch := -1
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	# Right half: camera drag area (added first so it sits behind everything).
+	_look_area = Control.new()
+	_look_area.name = "LookArea"
+	_look_area.anchor_left = 0.5
+	_look_area.anchor_right = 1.0
+	_look_area.anchor_bottom = 1.0
+	_look_area.gui_input.connect(_on_look_input)
+	add_child(_look_area)
+
+	# Bottom-left: the stick.
+	_stick_area = Control.new()
+	_stick_area.name = "StickArea"
+	_stick_area.anchor_top = 1.0
+	_stick_area.anchor_bottom = 1.0
+	_stick_area.offset_left = 40.0
+	_stick_area.offset_right = 40.0 + STICK_AREA_SIZE
+	_stick_area.offset_top = -40.0 - STICK_AREA_SIZE
+	_stick_area.offset_bottom = -40.0
+	_stick_area.gui_input.connect(_on_stick_input)
+	add_child(_stick_area)
+
+	_stick_base = _make_circle(STICK_RADIUS * 2.0, Color(1, 1, 1, 0.15))
+	_stick_base.position = Vector2.ONE * (STICK_AREA_SIZE / 2.0 - STICK_RADIUS)
+	_stick_area.add_child(_stick_base)
+	_knob = _make_circle(KNOB_SIZE, Color(1, 1, 1, 0.45))
+	_stick_area.add_child(_knob)
+	_reset_stick()
+
+
+## Releases the stick (e.g. when the controls are hidden).
+func release() -> void:
+	_stick_touch = -1
+	_look_touch = -1
+	_reset_stick()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		release()
+
+
+func _on_stick_input(event: InputEvent) -> void:
+	if _is_emulated_mouse(event):
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed and _stick_touch == -1:
+			_stick_touch = event.index
+			_move_stick(event.position)
+		elif not event.pressed and event.index == _stick_touch:
+			_stick_touch = -1
+			_reset_stick()
+	elif event is InputEventScreenDrag and event.index == _stick_touch:
+		_move_stick(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and _stick_touch == -1:
+			_stick_touch = MOUSE_ID
+			_move_stick(event.position)
+		elif not event.pressed and _stick_touch == MOUSE_ID:
+			_stick_touch = -1
+			_reset_stick()
+	elif event is InputEventMouseMotion and _stick_touch == MOUSE_ID:
+		_move_stick(event.position)
+
+
+func _on_look_input(event: InputEvent) -> void:
+	if _is_emulated_mouse(event):
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed and _look_touch == -1:
+			_look_touch = event.index
+		elif not event.pressed and event.index == _look_touch:
+			_look_touch = -1
+	elif event is InputEventScreenDrag and event.index == _look_touch:
+		look_dragged.emit(event.relative)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and _look_touch == -1:
+			_look_touch = MOUSE_ID
+		elif not event.pressed and _look_touch == MOUSE_ID:
+			_look_touch = -1
+	elif event is InputEventMouseMotion and _look_touch == MOUSE_ID:
+		look_dragged.emit(event.relative)
+
+
+## On phones Godot also sends a fake mouse event for every touch; skip those
+## so each finger is only counted once.
+func _is_emulated_mouse(event: InputEvent) -> bool:
+	return (event is InputEventMouse) and event.device == InputEvent.DEVICE_ID_EMULATION
+
+
+func _move_stick(local_position: Vector2) -> void:
+	var centre := Vector2.ONE * STICK_AREA_SIZE / 2.0
+	var offset := (local_position - centre).limit_length(STICK_RADIUS)
+	move_vector = offset / STICK_RADIUS
+	_knob.position = centre + offset - Vector2.ONE * KNOB_SIZE / 2.0
+
+
+func _reset_stick() -> void:
+	move_vector = Vector2.ZERO
+	if _knob:
+		_knob.position = Vector2.ONE * (STICK_AREA_SIZE - KNOB_SIZE) / 2.0
+
+
+func _make_circle(diameter: float, color: Color) -> Panel:
+	var panel := Panel.new()
+	panel.size = Vector2.ONE * diameter
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(int(diameter / 2.0))
+	panel.add_theme_stylebox_override("panel", style)
+	return panel

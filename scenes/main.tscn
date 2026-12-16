@@ -5,6 +5,17 @@
 [ext_resource type="Script" path="res://scripts/debug/debug_fly_camera.gd" id="2_cam"]
 [ext_resource type="PackedScene" path="res://scenes/auto_rickshaw.tscn" id="3_auto"]
 [ext_resource type="Script" path="res://scripts/camera/chase_camera.gd" id="4_chase"]
+[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="5_hud"]
+[ext_resource type="Script" path="res://scripts/debug/debug_meter_panel.gd" id="6_panel"]
+[ext_resource type="Script" path="res://scripts/systems/ride_controller.gd" id="7_ride"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="8_player"]
+[ext_resource type="Script" path="res://scripts/camera/follow_camera.gd" id="9_follow"]
+[ext_resource type="Script" path="res://scripts/systems/shop_sequence.gd" id="10_shop"]
+[ext_resource type="PackedScene" path="res://scenes/driver.tscn" id="11_driver"]
+[ext_resource type="Script" path="res://scripts/systems/boarding.gd" id="12_boarding"]
+[ext_resource type="Script" path="res://scripts/systems/confrontation_sequence.gd" id="13_confront"]
+[ext_resource type="Script" path="res://scripts/systems/fight_controller.gd" id="14_fight"]
+[ext_resource type="Script" path="res://scripts/vehicle/police_car.gd" id="15_police"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 
@@ -32,6 +43,11 @@ script = ExtResource("1_road")
 
 [node name="AutoRickshaw" parent="." instance=ExtResource("3_auto")]
 
+[node name="RideController" type="Node" parent="."]
+script = ExtResource("7_ride")
+auto_path = NodePath("../AutoRickshaw")
+road_path = NodePath("../Road")
+
 [node name="ChaseCamera" type="Camera3D" parent="."]
 current = true
 far = 1500.0
@@ -41,13 +57,68 @@ target_path = NodePath("../AutoRickshaw")
 [node name="DebugFlyCamera" type="Camera3D" parent="."]
 script = ExtResource("2_cam")
 
+[node name="Player" parent="." instance=ExtResource("8_player")]
+
+[node name="Driver" parent="." instance=ExtResource("11_driver")]
+
+[node name="PoliceCar" type="Node3D" parent="."]
+script = ExtResource("15_police")
+
+[node name="FollowCamera" type="Node3D" parent="."]
+script = ExtResource("9_follow")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("5_hud")
+
+[node name="Boarding" type="Node" parent="."]
+script = ExtResource("12_boarding")
+auto_path = NodePath("../AutoRickshaw")
+player_path = NodePath("../Player")
+hud_path = NodePath("../HUD")
+follow_camera_path = NodePath("../FollowCamera")
+chase_camera_path = NodePath("../ChaseCamera")
+
+[node name="ShopSequence" type="Node" parent="."]
+script = ExtResource("10_shop")
+auto_path = NodePath("../AutoRickshaw")
+player_path = NodePath("../Player")
+road_path = NodePath("../Road")
+hud_path = NodePath("../HUD")
+boarding_path = NodePath("../Boarding")
+
+[node name="ConfrontationSequence" type="Node" parent="."]
+script = ExtResource("13_confront")
+auto_path = NodePath("../AutoRickshaw")
+driver_path = NodePath("../Driver")
+road_path = NodePath("../Road")
+boarding_path = NodePath("../Boarding")
+
+[node name="FightController" type="Node" parent="."]
+script = ExtResource("14_fight")
+player_path = NodePath("../Player")
+driver_path = NodePath("../Driver")
+hud_path = NodePath("../HUD")
+follow_camera_path = NodePath("../FollowCamera")
+police_path = NodePath("../PoliceCar")
+confrontation_path = NodePath("../ConfrontationSequence")
+
 [node name="DebugOverlay" type="CanvasLayer" parent="."]
+layer = 10
 
 [node name="DebugLabel" type="Label" parent="DebugOverlay"]
-offset_left = 20.0
-offset_top = 20.0
-offset_right = 1400.0
-offset_bottom = 220.0
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 460.0
+offset_top = -240.0
+offset_right = 1500.0
+offset_bottom = -20.0
+grow_vertical = 0
+mouse_filter = 2
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 22
+vertical_alignment = 2
+
+[node name="DebugMeterPanel" type="PanelContainer" parent="DebugOverlay"]
+script = ExtResource("6_panel")
