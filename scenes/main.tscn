@@ -1,7 +1,10 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scripts/main.gd" id="0_main"]
 [ext_resource type="Script" path="res://scripts/world/road_builder.gd" id="1_road"]
 [ext_resource type="Script" path="res://scripts/debug/debug_fly_camera.gd" id="2_cam"]
+[ext_resource type="PackedScene" path="res://scenes/auto_rickshaw.tscn" id="3_auto"]
+[ext_resource type="Script" path="res://scripts/camera/chase_camera.gd" id="4_chase"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 
@@ -14,6 +17,7 @@ sky = SubResource("Sky_1")
 tonemap_mode = 2
 
 [node name="Main" type="Node3D"]
+script = ExtResource("0_main")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_1")
@@ -26,6 +30,24 @@ directional_shadow_max_distance = 150.0
 [node name="Road" type="Node3D" parent="."]
 script = ExtResource("1_road")
 
-[node name="DebugFlyCamera" type="Camera3D" parent="."]
+[node name="AutoRickshaw" parent="." instance=ExtResource("3_auto")]
+
+[node name="ChaseCamera" type="Camera3D" parent="."]
 current = true
+far = 1500.0
+script = ExtResource("4_chase")
+target_path = NodePath("../AutoRickshaw")
+
+[node name="DebugFlyCamera" type="Camera3D" parent="."]
 script = ExtResource("2_cam")
+
+[node name="DebugOverlay" type="CanvasLayer" parent="."]
+
+[node name="DebugLabel" type="Label" parent="DebugOverlay"]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 1400.0
+offset_bottom = 220.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26

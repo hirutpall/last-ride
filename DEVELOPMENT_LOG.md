@@ -11,6 +11,9 @@ Design reference: `../THE LAST RIDE Draft 1 Game Design Document.md` (Draft 1, D
 | `scripts/world/track.gd` | `Track.point(distance, side, height)`: turns "metres along the road" into a 3D position. |
 | `scripts/world/road_builder.gd` | Builds the grey road blockout from the data file. |
 | `scripts/debug/debug_fly_camera.gd` | Debug-only free camera for checking the blockout. |
+| `scripts/vehicle/auto_rickshaw.gd` + `scenes/auto_rickshaw.tscn` | The placeholder auto. Moves "on rails" by `distance`; other systems call `drive_to(metres)` and listen for `arrived`. |
+| `scripts/camera/chase_camera.gd` | Chase camera that follows the auto. |
+| `scripts/main.gd` | Main scene script: starts the ride, debug keys, debug readout. |
 | `scenes/main.tscn` | The main scene (runs on F5). |
 
 Conventions: the road runs from the world origin along -Z. "Side" is metres to the **left** of the centre line (shops and pull-offs are on the left, as Bengaluru traffic keeps left).
@@ -31,5 +34,23 @@ Conventions: the road runs from the world origin along -Z. "Side" is metres to t
 - `data/draft1.cfg` is not a Godot resource, so before the Android export (Milestone 8) add `data/*.cfg` to **Export → Resources → Filters to export non-resource files**.
 - Tested by the developer with F5 in the Godot Windows preview: road and markers OK.
 
+## 2026-12-17 — Milestone 2: self-driving auto and chase camera
+
+**Completed**
+- Placeholder auto-rickshaw: black body, yellow canopy, three wheels (one front, two rear) that spin with speed, khaki driver capsule in front, blue player capsule seated behind (`DriverSeat` / `PassengerSeat` markers for later milestones).
+- The auto drives itself in the left lane from 0 m to 746 m (stops `end_stop_margin` = 4 m before the barrier). It speeds up and brakes smoothly using `[auto] acceleration`; expected ride time is about 101 s.
+- `drive_to(distance)` + `arrived` signal, ready for Milestone 4 (stopping at shops) and 6 (driving to a pull-off).
+- Chase camera behind and above the auto; numbers in the new `[camera]` section of the data file.
+- Debug readout (distance, speed, ride time) and debug keys: **C** switch chase / fly camera, **T** fast-forward ×4, **R** restart.
+- New data values: `[auto] acceleration, lane_side, end_stop_margin`, `[camera]` section.
+
+**Checks**
+- Ran headless with the Godot 4.8 console exe (`C:\game DeV\Godot_v4.8-stable_win64.exe\`): no script errors.
+- Tested by the developer with F5 in the Godot Windows preview: OK.
+
+**Known issues / notes**
+- The player cannot do anything in the auto yet (STOP comes in Milestone 4).
+- Reaching the end shows only a debug line; the "reached Point B" end screen is GDD assumption 2 and is not built.
+
 **Next steps**
-- Milestone 2: the auto (placeholder three-wheeler) drives itself 0→750 m at `[auto] speed`, with a chase camera.
+- Milestone 3: rage and token data, HUD bars (rage 30, tokens 10) and debug keys to change them.

@@ -1,6 +1,7 @@
 extends Camera3D
 ## DEBUG ONLY: a free-flying camera for checking the road blockout.
-## The auto's chase camera replaces it as the main camera in Milestone 2.
+## Press C in the game to switch between it and the chase camera.
+## It only reacts to keys while it is the active camera.
 ##
 ## Controls (keyboard + mouse, Windows preview):
 ##   W A S D        move          Q / E    down / up
@@ -22,11 +23,12 @@ func _ready() -> void:
 		_jump_points.append(float(shop))
 	_jump_points.append(float(Config.value("road", "pulloff_points")[0]))
 	_jump_points.append(float(Config.value("road", "length")))
-	_add_help_text()
 	_jump_to(0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not current:
+		return
 	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		rotation.y -= event.relative.x * look_sensitivity
 		rotation.x = clampf(rotation.x - event.relative.y * look_sensitivity, -1.5, 1.5)
@@ -37,6 +39,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if not current:
+		return
 	var input := Vector3.ZERO
 	if Input.is_physical_key_pressed(KEY_W): input.z -= 1.0
 	if Input.is_physical_key_pressed(KEY_S): input.z += 1.0
@@ -60,16 +64,3 @@ func _jump_to(index: int) -> void:
 	var d := _jump_points[index]
 	position = Track.point(d - 30.0, -12.0, 15.0)
 	look_at(Track.point(d + 5.0, 6.0, 0.0))
-
-
-func _add_help_text() -> void:
-	var layer := CanvasLayer.new()
-	var label := Label.new()
-	label.text = "DEBUG CAMERA   WASD move | Q/E down/up | Shift fast | hold Right Mouse to look\n" \
-			+ "1 Start   2 Shop 1   3 Shop 2   4 Shop 3   5 First pull-off   6 End"
-	label.position = Vector2(20, 20)
-	label.add_theme_font_size_override("font_size", 28)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", 6)
-	layer.add_child(label)
-	add_child(layer)
