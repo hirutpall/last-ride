@@ -28,8 +28,8 @@ extends CharacterBody3D
 ## `swing()` makes him punch at once (debug key).
 ## Numbers: [d4_brain], [d4_reactions], [d4_builds] in the data file.
 
-enum State { IDLE, REACT, SWING, DOWN }
-enum Mind { CIRCLING, IDLE, ATTACKING, RETREATING }
+enum State { IDLE, REACT, SWING, DOWN, STUNNED, CALLING }
+enum Mind { CIRCLING, IDLE, ATTACKING, RETREATING, HELPING }
 
 var fight: D4Fight
 var rig: D4Rig
@@ -70,6 +70,29 @@ var heavies := 0
 var lights := 0
 ## The glowing spark near his head that warns of a light attack.
 var spark: MeshInstance3D
+## Milestone 7: out for good (the finisher, Milestone 8; the arena's J key
+## for now). He stays on the ground and no one helps him.
+var out := false
+## Milestone 7 helpers: the downed driver he is helping, and the driver
+## helping him (while he is down).
+var helping: D4Driver = null
+var helper: D4Driver = null
+## The knockdown-stage circle above his head (Draft 3's DriverMarkers).
+var markers: DriverMarkers
+## Milestone 10 (Driver A): hit back with a heavy, then make the phone call.
+signal call_started(driver: Node3D)
+signal call_ended(driver: Node3D)
+var _lunge_pending := false
+var _call_pending := false
+var _call_time := 2.0
+## Milestone 10: getting unstuck around the parked autos.
+var _stuck_at := Vector3.ZERO
+var _stuck_time := 0.0
+## For tests: unstuck nudges so far.
+var nudges := 0
+## For tests: helps given (pulls begun) and helps stopped by Player 1.
+var helps := 0
+var helps_stopped := 0
 
 var _n := {}
 var _swing_clock := 0.0
@@ -90,6 +113,13 @@ var _getup_len := 1.0
 ## animation speed before it is applied.
 var slow := 1.0
 var _anim_speed := 1.0
+## Being pulled up by his helper (the short time on the ground applies).
+var _helped := false
+## Player 1 stopped his helper: no more help until his next knockdown.
+var _help_refused := false
+## Helping: he has reached the downed driver and is pulling.
+var _pulling := false
+var _speed_loss := 0.07
 var _tween: Tween
 
 
@@ -116,6 +146,13 @@ func _ready() -> void:
 	_light_windup = float(Config.value("d4_attacks", "light_windup")[build])
 	_light_damage = Config.value("d4_attacks", "light_damage")
 	_needed = Config.value("d4_knockdown", "strikes_needed")
+	_speed_loss = Config.value("knockdowns", "speed_loss_per_knockdown")
+	for key: String in ["helped_down_time", "help_run_speed", "help_reach", "last_down_time"]:
+		_n[key] = float(Config.value("d4_help", key))
+	markers = DriverMarkers.new()
+	add_child(markers)
+	markers.phone = rig.phone
+	markers.head = rig.joints.get("head")
 	_build_icon()
 	_build_spark()
 	_circle_dir = 1.0 if randf() < 0.5 else -1.0
@@ -132,13 +169,20 @@ func _ready() -> void:
 	rig.play("fight_idle")
 
 
+## Player 1 can strike him: when he is up, and on the ground too if he is
+## the last driver left (Milestone 7).
 func can_be_hit() -> bool:
-	return state != State.DOWN
+	if out:
+		return false
+	if state == State.CALLING:
+		return false  # Milestone 10: can't be hurt while calling
+	return state != State.DOWN or (fight != null and fight.is_last(self))
 
 
-## Able to hold an attacker slot (not down; stunned comes with Milestone 8).
+## Able to hold an attacker slot (not down, out or helping; stunned comes
+## with Milestone 8).
 func can_fight() -> bool:
-	return state != State.DOWN
+	return state != State.DOWN and state != State.CALLING and not out and mind != Mind.HELPING
 
 
 func is_down() -> bool:
@@ -146,7 +190,80 @@ func is_down() -> bool:
 
 
 func is_out() -> bool:
-	return false
+	return out
+
+
+func is_helping() -> bool:
+	return mind == Mind.HELPING
+
+
+## Milestone 7: the brain sends him to pull `d` up.
+func start_help(d: D4Driver) -> void:
+	helping = d
+	d.helper = self
+	_pulling = false
+	has_slot = false
+	_set_mind(Mind.HELPING)
+	fight.driver_help_started.emit(self)
+
+
+## He stops helping (done, the driver got up, or Player 1 hit him).
+func stop_help() -> void:
+	if helping and is_instance_valid(helping) and helping.helper == self:
+		helping.lose_helper()
+	helping = null
+	_pulling = false
+	if mind == Mind.HELPING:
+		_set_mind(Mind.IDLE)
+
+
+## His helper has reached him: the time on the ground becomes
+## helped_down_time (he gets up at once if that has passed already).
+func begin_help() -> void:
+	if state != State.DOWN or state_time >= _state_length - _getup_len:
+		return  # already getting up on his own
+	_helped = true
+	_state_length = maxf(_n.helped_down_time, state_time) + _getup_len
+
+
+## His helper was stopped: his normal time on the ground comes back (unless
+## he is already being pulled up).
+func lose_helper() -> void:
+	_help_refused = true
+	helper = null
+	if _helped and state == State.DOWN and state_time < _state_length - _getup_len:
+		_helped = false
+		_state_length = _down_time() + _getup_len
+
+
+## Seconds on the ground before getting up: [d4_knockdown] down_time, or
+## [d4_help] last_down_time for the last driver left.
+func _down_time() -> float:
+	if fight != null and fight.is_last(self):
+		return _n.last_down_time
+	return Config.value("d4_knockdown", "down_time")
+
+
+## Out for good (the finisher in Milestone 8; the arena's J key now): he
+## goes down and stays there.
+func put_out(clip := "knockdown") -> void:
+	if out:
+		return
+	out = true
+	has_slot = false
+	if helping:
+		stop_help()
+	if helper and is_instance_valid(helper):
+		helper.stop_help()
+	if state != State.DOWN:
+		knock_down()
+		if clip != "knockdown":
+			_play(clip, 1.0, 0.0)  # the finisher's own fall
+	elif clip != "knockdown":
+		_play(clip, 1.0, rig.length_of(clip))  # already lying: stays down
+	_state_length = INF
+	if fight:
+		fight.driver_out.emit(self)
 
 
 ## True while his punch is being prepared (Milestone 5 shows the counter
@@ -171,11 +288,16 @@ func take_strike(from: Node3D, move: String, heavy: bool, knock_out_count := fal
 	strikes_taken += 1
 	if is_winding_up():
 		punches_interrupted += 1
+	if mind == Mind.HELPING:
+		helps_stopped += 1
+		stop_help()  # Player 1 hit the helper: the help stops
 	if knockdowns < _needed.size():
 		count = int(_needed[knockdowns]) if knock_out_count else count + 1
 		if count >= int(_needed[knockdowns]):
 			_knocked_down(from)
 			return
+	if state == State.DOWN:
+		return  # the last driver, struck on the ground: it counts, he stays down
 	var body_moves: Array = Config.value("d4_freeflow", "body_moves")
 	last_reaction = "hit_heavy" if heavy else ("hit_body" if body_moves.has(move) else "hit_head")
 	_play(last_reaction, _n.reaction_speed, 0.0)
@@ -222,19 +344,30 @@ func knock_down(time := -1.0, getup := -1.0) -> void:
 	if getup < 0.0:
 		getup = Config.value("d4_knockdown", "getup_time")
 	if time < 0.0:
-		time = float(Config.value("d4_knockdown", "down_time")) + getup
+		time = _down_time() + getup
+	var was_down := state == State.DOWN
+	_help_refused = false
 	_stop_tween()
+	if mind == Mind.HELPING:
+		stop_help()
 	_set_state(State.DOWN)
 	_state_length = time
 	_getup_len = getup
+	_helped = false
 	velocity = Vector3.ZERO
-	_play("knockdown", 1.0, 0.0)
+	if was_down:
+		# Knocked down again on the ground (the last driver): he stays lying,
+		# with a restarted timer.
+		_play("knockdown", 1.0, rig.length_of("knockdown"))
+	else:
+		_play("knockdown", 1.0, 0.0)
 
 
 ## His count is complete: a knockdown (the next one needs fewer strikes).
 func _knocked_down(from: Node3D) -> void:
 	count = 0
 	knockdowns += 1
+	rig.injury = knockdowns  # slumps and limps more (Milestone 7)
 	last_reaction = "knockdown"
 	knock_down()
 	var away := global_position - from.global_position
@@ -283,15 +416,42 @@ func _physics_process(delta: float) -> void:
 				_set_mind(Mind.RETREATING)
 		State.DOWN:
 			if state_time >= _state_length - _getup_len and rig.current() == "knockdown":
-				_play("get_up", rig.length_of("get_up") / _getup_len, 0.0)
+				if _helped and helper and is_instance_valid(helper):
+					# Pulled up by his helper: both clips together.
+					_play("helped_up", rig.length_of("helped_up") / _getup_len, 0.0)
+					helper.pull_now(_getup_len)
+				else:
+					_play("get_up", rig.length_of("get_up") / _getup_len, 0.0)
 			if state_time >= _state_length:
 				_set_state(State.IDLE)
 				_set_mind(Mind.IDLE)
+				_helped = false
+				if helper and is_instance_valid(helper):
+					helper.stop_help()
+				helper = null
+				fight.driver_got_up.emit(self)  # Milestone 11 (audio)
 		State.IDLE:
-			_think(delta)
+			if _lunge_pending and mind != Mind.ATTACKING:
+				_lunge_pending = false
+				if fight.brain.enabled and not fight.over:
+					_begin_attack(true)  # Milestone 10: he hits back (a heavy, with the "!")
+			if _call_pending and not _lunge_pending and mind != Mind.ATTACKING:
+				_start_call()
+			elif mind == Mind.HELPING:
+				_help(delta)
+			else:
+				_think(delta)
+		State.CALLING:
+			velocity = Vector3.ZERO
+			_face_player(delta)
+			if state_time >= _call_time:
+				_set_state(State.IDLE)
+				_set_mind(Mind.IDLE)
+				call_ended.emit(self)
 	global_position.y = 0.0
 	_update_icon()
 	_update_spark()
+	_update_cues(delta)
 
 
 ## The four brain states, while he is free to move.
@@ -341,8 +501,10 @@ func _think(delta: float) -> void:
 				_set_mind(Mind.CIRCLING if has_slot else Mind.IDLE)
 			else:
 				v = -toward * _n.retreat_speed
+	v = _navigate(v, p, delta)
 	v += _separation()
-	velocity = v * slow
+	# Slower with each knockdown (Milestone 7 limp).
+	velocity = v * slow * _limp_speed()
 	move_and_slide()
 	_face_player(delta)
 	_animate()
@@ -375,6 +537,8 @@ func _separation() -> Vector3:
 
 
 func _attack() -> void:
+	if fight.over:
+		return  # Milestone 9: the fight is over
 	# During a heavy counter chain no light attack starts (designer change):
 	# if the roll says light, he waits a moment and tries again.
 	# Waiting for Player 1's counter-strike: no new attack yet.
@@ -566,7 +730,7 @@ func defend_roll() -> String:
 ## Able to block or counter: standing (not down, getting up, stunned or
 ## being helped).
 func can_defend() -> bool:
-	return state != State.DOWN
+	return state != State.DOWN and state != State.STUNNED and state != State.CALLING
 
 
 ## The brain makes him follow a heavy wave: a heavy attack straight away
@@ -639,3 +803,194 @@ func _update_slow(delta: float) -> float:
 	if _tween and _tween.is_valid():
 		_tween.set_speed_scale(slow)
 	return delta * slow
+
+
+## Milestone 7: slower with each knockdown ([knockdowns]
+## speed_loss_per_knockdown).
+func _limp_speed() -> float:
+	return maxf(1.0 - _speed_loss * knockdowns, 0.5)
+
+
+## Helping: run to the downed driver, then wait beside him until he is
+## pulled up (`pull_now()`).
+func _help(delta: float) -> void:
+	var t := helping
+	if t == null or not is_instance_valid(t) or t.state != State.DOWN or t.helper != self or t.out:
+		stop_help()
+		return
+	var to := t.global_position - global_position
+	to.y = 0.0
+	if not _pulling and to.length() > _n.help_reach:
+		velocity = to.normalized() * _n.help_run_speed * slow * _limp_speed()
+		move_and_slide()
+		rotation.y = lerp_angle(rotation.y, atan2(-to.x, -to.z), clampf(_n.turn_speed * delta, 0.0, 1.0))
+		_loop("run", clampf(_n.help_run_speed / 4.0, 0.6, 1.6))
+		return
+	velocity = Vector3.ZERO
+	if to.length() > 0.01:
+		rotation.y = lerp_angle(rotation.y, atan2(-to.x, -to.z), clampf(_n.turn_speed * delta, 0.0, 1.0))
+	if not _pulling:
+		_pulling = true
+		helps += 1
+		t.begin_help()
+		if rig.current() != "fight_idle":
+			_loop("fight_idle", 1.0)
+
+
+## The driver he helps starts getting up: the pulling clip, in step.
+func pull_now(time: float) -> void:
+	_play("help_up", rig.length_of("help_up") / maxf(time, 0.1), 0.0)
+	fight.driver_pulled_up.emit(helping)
+
+
+## The wobble when one strike from a knockdown, and the knockdown-stage
+## circle above his head (Milestone 7).
+func _update_cues(delta: float) -> void:
+	# Designer change: he wobbles once finisher-ready, or once struck while
+	# working towards his last (4th) knockdown.
+	var last_stage: bool = knockdowns == _needed.size() - 1 and count > 0
+	rig.wobble = not out and state != State.DOWN and (finisher_ready() or last_stage)
+	var head: Node3D = rig.joints.get("head")
+	var top: Vector3 = head.global_position if head else global_position + Vector3.UP * 1.7
+	markers.global_position = top + Vector3.UP * (float(Config.value("d4_cues", "circle_above_head")) - float(Config.value("driver_markers", "circle_height")))
+	# 0-3: working towards knockdown 1-4; 4: finisher-ready once he is up.
+	var stage := knockdowns
+	if knockdowns >= _needed.size() and state == State.DOWN:
+		stage = _needed.size() - 1
+	markers.update_stage(mini(stage, _needed.size()), out, delta)
+	if icon.visible:
+		markers.circle.visible = false  # the "!" takes the spot
+
+
+## Finisher-ready (for the HUD and tests): four knockdowns and up.
+func finisher_ready() -> bool:
+	return not out and knockdowns >= _needed.size() and state != State.DOWN
+
+
+## Milestone 8: Player 1 can finish him: finisher-ready (up after his 4th
+## knockdown), or the last driver lying down after his 4th.
+func finisher_open() -> bool:
+	if out or knockdowns < _needed.size():
+		return false
+	if state == State.CALLING:
+		return false  # Milestone 10: can't be hurt while calling
+	return state != State.DOWN or (fight != null and fight.is_last(self))
+
+
+## Milestone 8: the finisher's blow. He falls (`finisher_react`) and is out
+## for good; no one helps him.
+func take_finisher(from: Node3D) -> void:
+	strikes_taken += 1
+	_stop_tween()
+	_face(from.global_position - global_position)
+	last_reaction = "finisher_react"
+	put_out("finisher_react")
+
+
+## Milestone 8: one of the finisher's blows before the last: he jolts
+## (`clip`, played [d4_finisher] blow_reaction_speed x fast, since the blows
+## come about 0.1 s apart) and stays where he is, facing Player 1, until the
+## last blow fells him. A driver lying down (the last driver) just takes it.
+func take_finisher_blow(from: Node3D, clip: String) -> void:
+	strikes_taken += 1
+	if out or state == State.DOWN:
+		return
+	_stop_tween()
+	_face(from.global_position - global_position)
+	last_reaction = clip
+	_play(clip, float(Config.value("d4_finisher", "blow_reaction_speed")), 0.0)
+	_set_state(State.REACT)
+	_state_length = INF
+	velocity = Vector3.ZERO
+
+
+## Milestone 8: stunned while Player 1 plays a finisher on another driver
+## (`on`), then back to the fight. A punch in progress is cut off harmlessly;
+## a driver who is down stays down.
+func stun(on: bool) -> void:
+	if on:
+		if out or state == State.DOWN or state == State.CALLING:
+			return
+		if state == State.SWING:
+			dodged = true  # his punch hits nothing
+		_stop_tween()
+		velocity = Vector3.ZERO
+		_set_state(State.STUNNED)
+		_loop("stunned", 1.0)
+	elif state == State.STUNNED:
+		_set_state(State.IDLE)
+		if mind == Mind.ATTACKING:
+			_set_mind(Mind.RETREATING)
+
+
+## Milestone 9: the fight is over. A punch on its way hits nothing and he
+## stops attacking (a driver who is down gets up as usual).
+func stand_down() -> void:
+	if state == State.SWING:
+		dodged = true
+	if mind == Mind.ATTACKING or mind == Mind.HELPING:
+		if mind == Mind.HELPING:
+			stop_help()
+		_set_mind(Mind.IDLE)
+
+
+## Milestone 10 (Driver A, GDD "Fight start"): Player 1's first strike sets
+## it off. He hits back with a heavy attack (the "!": it can be countered),
+## then, as soon as he is free (on his feet again if he was knocked down),
+## takes out his phone and calls for [reinforcements] call_time seconds. He
+## can't be hurt while calling and the call always completes.
+func lunge_back_and_call() -> void:
+	_call_time = float(Config.value("reinforcements", "call_time"))
+	_lunge_pending = true
+	_call_pending = true
+
+
+func is_calling() -> bool:
+	return state == State.CALLING
+
+
+func _start_call() -> void:
+	_call_pending = false
+	_stop_tween()
+	velocity = Vector3.ZERO
+	_set_state(State.CALLING)
+	_play("phone_call", rig.length_of("phone_call") / _call_time, 0.0)
+	markers.show_bubble(_call_time)
+	call_started.emit(self)
+
+
+## Milestone 10: round the parked autos (D4Navigation). He walks the way the
+## shortest path round them goes, at the speed he wanted; walking in to
+## punch, the path leads to Player 1, otherwise to a point 1.5 m ahead on
+## the way he wanted to go. If he has wanted to move but stayed within
+## [d4_navigation] stuck_distance for stuck_time seconds, he is nudged
+## nudge_step metres along the path to a clear spot (GDD "Getting unstuck").
+func _navigate(v: Vector3, p: Node3D, delta: float) -> Vector3:
+	var nav: D4Navigation = fight.nav
+	if nav == null or not nav.ready_to_use or v.length() < 0.05:
+		_stuck_time = 0.0
+		_stuck_at = global_position
+		return v
+	var goal: Vector3 = p.global_position if mind == Mind.ATTACKING else global_position + v.normalized() * 1.5
+	var dir := nav.steer(global_position, goal)
+	if dir != Vector3.ZERO:
+		v = dir * v.length()
+	# Stuck?
+	if v.length() > 0.3:
+		if global_position.distance_to(_stuck_at) > float(Config.value("d4_navigation", "stuck_distance")):
+			_stuck_at = global_position
+			_stuck_time = 0.0
+		else:
+			_stuck_time += delta
+			if _stuck_time >= float(Config.value("d4_navigation", "stuck_time")):
+				_stuck_time = 0.0
+				nudges += 1
+				var spot := nav.clear_spot(global_position, goal, float(Config.value("d4_navigation", "nudge_step")))
+				_stop_tween()
+				_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+				_tween.tween_property(self, "global_position", spot, 0.25)
+				_stuck_at = spot
+	else:
+		_stuck_time = 0.0
+		_stuck_at = global_position
+	return v

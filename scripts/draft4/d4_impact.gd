@@ -20,6 +20,10 @@ var _flash_mesh: QuadMesh
 var _spark_mesh: QuadMesh
 var _saved_speed := 1.0
 var _freeze_until := 0
+# Milestone 8: the finisher's hit stops (real-time ms; the speed to go back to).
+var _stop_until := 0
+var _stop_saved := 1.0
+var stopping := false
 
 
 func _ready() -> void:
@@ -47,9 +51,15 @@ func watch(f: D4Fight, cam: D4Camera) -> void:
 	f.counter_strike_started.connect(_on_counter_strike)
 	# The hit freeze on knockdowns too (GDD "Impact feel").
 	f.driver_knocked_down.connect(_on_knocked_down)
+	f.finisher_started.connect(_on_finisher_started)
+	f.finisher_landed.connect(_on_finisher_landed)
+	f.finisher_ended.connect(_on_finisher_ended)
 
 
 func _on_strike_landed(driver: Node3D, heavy: bool) -> void:
+	if fight.finisher_running:
+		_finisher_blow(driver, false)
+		return
 	var part := "spine" if driver.last_reaction == "hit_body" else "head"
 	hit_at(_contact(driver, part, fight.player), heavy)
 	if heavy:
@@ -74,6 +84,8 @@ func hit_at(at: Vector3, heavy: bool) -> void:
 ## The hit freeze: the game nearly stops for a moment (real time), then
 ## goes on at the speed it had (slow motion stays slow motion).
 func freeze(time := -1.0) -> void:
+	if fight and fight.finisher_running:
+		return  # the finisher owns the game speed (Milestone 8)
 	if time <= 0.0:
 		time = _n.freeze_time
 	if not frozen:
@@ -84,6 +96,9 @@ func freeze(time := -1.0) -> void:
 
 
 func _process(_delta: float) -> void:
+	if stopping and Time.get_ticks_msec() >= _stop_until:
+		stopping = false
+		Engine.time_scale = _stop_saved
 	if not frozen:
 		return
 	# Real time: the game's own clock is nearly stopped.
@@ -94,6 +109,8 @@ func _process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if stopping:
+		Engine.time_scale = _stop_saved
 	if frozen:
 		Engine.time_scale = _saved_speed
 
@@ -127,7 +144,9 @@ func _flash(at: Vector3, size: float) -> void:
 	t.chain().tween_callback(m.queue_free)
 
 
-func _sparks(at: Vector3, count: int) -> void:
+func _sparks(at: Vector3, count: int, speed := -1.0) -> void:
+	if speed <= 0.0:
+		speed = _n.spark_speed
 	var p := CPUParticles3D.new()
 	p.mesh = _spark_mesh
 	p.amount = count
@@ -136,8 +155,8 @@ func _sparks(at: Vector3, count: int) -> void:
 	p.lifetime = _n.spark_time
 	p.direction = Vector3.UP
 	p.spread = 180.0
-	p.initial_velocity_min = _n.spark_speed * 0.5
-	p.initial_velocity_max = _n.spark_speed
+	p.initial_velocity_min = speed * 0.5
+	p.initial_velocity_max = speed
 	p.gravity = Vector3(0, -9.0, 0)
 	p.scale_amount_min = 0.6
 	p.scale_amount_max = 1.2
@@ -190,3 +209,46 @@ func _on_counter_strike(_driver: Node3D) -> void:
 func _on_knocked_down(driver: Node3D, _number: int) -> void:
 	hit_at(_contact(driver, "spine", fight.player), true)
 	freeze()
+
+
+## The finisher takes over the game speed: any hit freeze lets go first.
+func _on_finisher_started(_driver: Node3D) -> void:
+	if frozen:
+		frozen = false
+		Engine.time_scale = _saved_speed
+
+
+## The finisher's last blow: the biggest hit of the fight.
+func _on_finisher_landed(driver: Node3D) -> void:
+	_finisher_blow(driver, true)
+
+
+## Milestone 8 (designer change: more massive and aggressive): every blow of
+## the finisher gets a big flash, a burst of fast sparks, a minute camera
+## shake and a short hit stop; the last ([d4_finisher] final_*) more so.
+func _finisher_blow(driver: Node3D, last: bool) -> void:
+	var f := func(k: String) -> float: return float(Config.value("d4_finisher", k))
+	var part := "head" if driver.last_reaction == "hit_head" else "spine"
+	var at := _contact(driver, part, fight.player)
+	_flash(at, f.call("final_flash_size" if last else "blow_flash_size"))
+	_sparks(at, int(f.call("final_sparks" if last else "blow_sparks")), f.call("blow_spark_speed"))
+	if camera:
+		camera.shake(f.call("final_shake" if last else "blow_shake"))
+	_hit_stop(f.call("final_stop" if last else "blow_stop"), f.call("stop_speed"))
+
+
+## The game nearly stops for `time` seconds (real time), then goes on at the
+## finisher's slow-motion speed. (The player's move is shortened to match,
+## so the finisher still lasts its duration.)
+func _hit_stop(time: float, speed: float) -> void:
+	if not stopping:
+		_stop_saved = Engine.time_scale
+		stopping = true
+	_stop_until = Time.get_ticks_msec() + int(time * 1000.0)
+	Engine.time_scale = _stop_saved * speed
+
+
+## The finisher has put the game speed back: a hit stop still running just
+## ends (without putting back the slow-motion speed it saved).
+func _on_finisher_ended(_driver: Node3D, _heal: float) -> void:
+	stopping = false

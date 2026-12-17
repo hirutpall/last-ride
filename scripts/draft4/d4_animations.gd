@@ -54,6 +54,8 @@ static var _library: AnimationLibrary
 static func library() -> AnimationLibrary:
 	if _library == null:
 		_library = load(Config.value("d4_animations", "library"))
+		for clip: String in Config.value("d4_animations", "align_to_stance"):
+			_align(_library, clip, "fight_idle")
 	return _library
 
 
@@ -66,3 +68,110 @@ static func bones() -> Array:
 static func hit_time(anim_name: String) -> float:
 	var a := library().get_animation(anim_name)
 	return a.get_meta("hit_time", 0.0) if a else 0.0
+
+
+## Some imported clips start turned and moved away from the frame every
+## other clip uses (finisher_react starts about 90 degrees round and 1.5 m
+## off), so the model snaps round when it starts. This works out how far
+## the clip's first frame is turned about the vertical (and moved across
+## the ground) from `stance`'s first frame, and turns and moves every hips
+## key back by that much: the clip then starts exactly as he stands, facing
+## the way he faces, and plays on from there. (In memory only; the file on
+## disk is unchanged.)
+static func _align(lib: AnimationLibrary, clip: String, stance: String) -> void:
+	var anim := lib.get_animation(clip)
+	var ref := lib.get_animation(stance)
+	if anim == null or ref == null or anim.has_meta("aligned"):
+		return
+	var rot := _hips_track(anim, Animation.TYPE_ROTATION_3D)
+	var pos := _hips_track(anim, Animation.TYPE_POSITION_3D)
+	var ref_rot := _hips_track(ref, Animation.TYPE_ROTATION_3D)
+	var ref_pos := _hips_track(ref, Animation.TYPE_POSITION_3D)
+	if rot < 0 or ref_rot < 0:
+		return
+	# The turn between the two first frames, about the vertical only.
+	var q0: Quaternion = anim.track_get_key_value(rot, 0)
+	var r0: Quaternion = ref.track_get_key_value(ref_rot, 0)
+	var facing: Vector3 = Basis(q0 * r0.inverse()) * Vector3.FORWARD
+	var yaw := atan2(-facing.x, -facing.z)
+	# A designer turn on top ([d4_animations] align_extra_turn, degrees, +
+	# = to his left).
+	var extra: Dictionary = Config.value("d4_animations", "align_extra_turn")
+	var undo := Quaternion(Vector3.UP, -yaw + deg_to_rad(float(extra.get(clip, 0.0))))
+	for i in anim.track_get_key_count(rot):
+		anim.track_set_key_value(rot, i, (undo * (anim.track_get_key_value(rot, i) as Quaternion)).normalized())
+	if pos >= 0:
+		var p0: Vector3 = anim.track_get_key_value(pos, 0)
+		var start := Vector3(p0.x, 0.0, p0.z)
+		var home := Vector3.ZERO
+		if ref_pos >= 0:
+			var rp: Vector3 = ref.track_get_key_value(ref_pos, 0)
+			home = Vector3(rp.x, 0.0, rp.z)
+		for i in anim.track_get_key_count(pos):
+			var p: Vector3 = anim.track_get_key_value(pos, i)
+			anim.track_set_key_value(pos, i, undo * (p - start) + home)
+	anim.set_meta("aligned", rad_to_deg(yaw))
+
+
+static func _hips_track(anim: Animation, kind: int) -> int:
+	for t in anim.get_track_count():
+		if anim.track_get_type(t) == kind and str(anim.track_get_path(t)).ends_with("mixamorig_Hips"):
+			return t
+	return -1
+
+
+## Milestone 8 (designer report: the finisher's blows didn't connect).
+## Where each blow of `clip` lands, measured from the clip itself. `hints` is
+## [[clip seconds, bone], ...] from [d4_finisher] blows; the exact contact is
+## the moment within `search` seconds of each hint when that hand (or knee:
+## the "Leg" bone starts at the knee) is furthest forward. Returns one
+## {time, forward, left, up} per blow: clip seconds, and metres from the
+## character's root in his own frame (forward = the way he faces, left = to
+## his left). Cached on the clip.
+static func blows(clip: String, hints: Array, search: float) -> Array:
+	var anim := library().get_animation(clip)
+	if anim == null:
+		return []
+	if anim.has_meta("blows"):
+		return anim.get_meta("blows")
+	var out := []
+	var step := 1.0 / 120.0
+	for h: Array in hints:
+		var bone: String = "mixamorig_" + String(h[1])
+		var best := -INF
+		var best_t: float = h[0]
+		var at := Vector3.ZERO
+		var t: float = maxf(0.0, float(h[0]) - search)
+		while t <= minf(anim.length, float(h[0]) + search):
+			var p: Vector3 = _pose(anim, t)[bone].origin
+			if p.z > best:
+				best = p.z
+				best_t = t
+				at = p
+			t += step
+		# Mixamo characters face +Z with their left at +X.
+		out.append({"time": best_t, "forward": at.z, "left": at.x, "up": at.y, "bone": String(h[1])})
+	anim.set_meta("blows", out)
+	return out
+
+
+## Every bone's pose in skeleton space at time `t` (forward kinematics over
+## the shared skeleton).
+static func _pose(anim: Animation, t: float) -> Dictionary:
+	var tracks := {}
+	for i in anim.get_track_count():
+		tracks[[String(anim.track_get_path(i).get_concatenated_subnames()), anim.track_get_type(i)]] = i
+	var out := {}
+	for b: Array in bones():
+		var rest: Transform3D = b[2]
+		var pos := rest.origin
+		var rot := rest.basis.get_rotation_quaternion()
+		var pk := [b[0], Animation.TYPE_POSITION_3D]
+		var rk := [b[0], Animation.TYPE_ROTATION_3D]
+		if tracks.has(pk):
+			pos = anim.position_track_interpolate(tracks[pk], t)
+		if tracks.has(rk):
+			rot = anim.rotation_track_interpolate(tracks[rk], t)
+		var local := Transform3D(Basis(rot), pos)
+		out[b[0]] = out[b[1]] * local if b[1] != "" else local
+	return out

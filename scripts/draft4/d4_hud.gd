@@ -9,15 +9,28 @@ extends CanvasLayer
 ##    counter icon shows while he is off screen.
 ##  - Combo counter near the top left (display only; resets when Player 1
 ##    is hit).
+##  - Milestone 9: Player 1's health bar, top left (the only health bar;
+##    red below [d4_health] low_health_fraction), with the combo counter
+##    under it; the full-screen end screen when the police arrive, with
+##    Restart.
 ##  - A small debug readout, filled in by the owner.
 
 signal attack_pressed
 signal dash_pressed
 signal counter_pressed
+signal restart_pressed
+
+const HEALTH_BAR_SIZE := Vector2(420, 30)
 
 var touch: TouchControls
 var debug_label: Label
 var combo_label: Label
+## Milestone 7: "Drivers left: N", top right.
+var drivers_left_label: Label
+## Milestone 10: the countdown, top centre (red in the last [countdown]
+## warning_time seconds).
+var countdown_label: Label
+var _warning_time := 10.0
 var player: D4Player
 ## For the edge arrows (Milestone 5).
 var fight: D4Fight
@@ -25,6 +38,11 @@ var _edge: Control
 var _edge_margin := 60.0
 
 var _root: Control
+var _health_back: ColorRect
+var _health_fill: ColorRect
+var _health_text: Label
+var _low_fraction := 0.25
+var _end_screen: Control
 
 
 func _ready() -> void:
@@ -45,8 +63,10 @@ func _ready() -> void:
 	_edge.draw.connect(_draw_edge_arrows)
 	_root.add_child(_edge)
 
+	_make_health_bar()
+
 	combo_label = Label.new()
-	combo_label.position = Vector2(40, 30)
+	combo_label.position = Vector2(40, 75)
 	combo_label.add_theme_font_size_override("font_size", 44)
 	combo_label.add_theme_color_override("font_color", Color(1, 0.85, 0.2))
 	combo_label.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -54,8 +74,32 @@ func _ready() -> void:
 	combo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(combo_label)
 
+	drivers_left_label = Label.new()
+	drivers_left_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	drivers_left_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	drivers_left_label.position = Vector2(-460, 30)
+	drivers_left_label.size = Vector2(420, 60)
+	drivers_left_label.add_theme_font_size_override("font_size", 40)
+	drivers_left_label.add_theme_color_override("font_color", Color(1, 1, 1))
+	drivers_left_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	drivers_left_label.add_theme_constant_override("outline_size", 10)
+	drivers_left_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(drivers_left_label)
+
+	countdown_label = Label.new()
+	countdown_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	countdown_label.position = Vector2(-150, 20)
+	countdown_label.size = Vector2(300, 70)
+	countdown_label.add_theme_font_size_override("font_size", 56)
+	countdown_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	countdown_label.add_theme_constant_override("outline_size", 12)
+	countdown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(countdown_label)
+	_warning_time = float(Config.value("countdown", "warning_time"))
+
 	debug_label = Label.new()
-	debug_label.position = Vector2(40, 100)
+	debug_label.position = Vector2(40, 140)
 	debug_label.add_theme_font_size_override("font_size", 22)
 	debug_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	debug_label.add_theme_constant_override("outline_size", 6)
@@ -66,6 +110,9 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if player:
 		combo_label.text = "%d HITS" % player.combo if player.combo >= 2 else ""
+		set_health(player.health, player.max_health)
+	if fight:
+		drivers_left_label.text = "Drivers left: %d" % fight.drivers_left()
 	_edge.queue_redraw()
 
 
@@ -122,3 +169,100 @@ func _draw_edge_arrows() -> void:
 		_edge.draw_colored_polygon(PackedVector2Array([spot + dir * 48.0, spot + dir * 28.0 + side * 14.0, spot + dir * 28.0 - side * 14.0]), col)
 		if not light:
 			_edge.draw_string(ThemeDB.fallback_font, spot + Vector2(-6, 12), "!", HORIZONTAL_ALIGNMENT_CENTER, -1, 34, Color(0.1, 0.05, 0.0))
+
+
+## Milestone 9: the health bar, top left.
+func _make_health_bar() -> void:
+	_low_fraction = float(Config.value("d4_health", "low_health_fraction"))
+	_health_back = ColorRect.new()
+	_health_back.color = Color(0, 0, 0, 0.6)
+	_health_back.position = Vector2(40, 30)
+	_health_back.size = HEALTH_BAR_SIZE + Vector2(6, 6)
+	_health_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_health_back)
+	_health_fill = ColorRect.new()
+	_health_fill.position = Vector2(3, 3)
+	_health_fill.size = HEALTH_BAR_SIZE
+	_health_fill.color = Color(0.2, 0.8, 0.3)
+	_health_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_health_back.add_child(_health_fill)
+	_health_text = Label.new()
+	_health_text.position = Vector2(10, 0)
+	_health_text.size = HEALTH_BAR_SIZE
+	_health_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_health_text.add_theme_font_size_override("font_size", 20)
+	_health_text.add_theme_color_override("font_outline_color", Color.BLACK)
+	_health_text.add_theme_constant_override("outline_size", 6)
+	_health_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_health_back.add_child(_health_text)
+
+
+## Fills Player 1's health bar.
+func set_health(health: float, max_health: float) -> void:
+	var share := clampf(health / max_health, 0.0, 1.0) if max_health > 0.0 else 0.0
+	_health_fill.size.x = HEALTH_BAR_SIZE.x * share
+	_health_fill.color = Color(0.9, 0.2, 0.15) if share < _low_fraction else Color(0.2, 0.8, 0.3)
+	_health_text.text = "PLAYER 1   %d / %d" % [roundi(health), roundi(max_health)]
+
+
+## The health bar's fill share (for tests).
+func health_share() -> float:
+	return _health_fill.size.x / HEALTH_BAR_SIZE.x
+
+
+## True once the end screen is showing.
+func is_end_screen_shown() -> bool:
+	return _end_screen != null and _end_screen.visible
+
+
+## Full-screen end screen (the police arrived): title, text and a Restart
+## button. The fight buttons and stick are hidden.
+func show_end_screen(title: String, text: String) -> void:
+	for child in _root.get_children():
+		if child is TouchButton or child == touch:
+			child.visible = false
+	_end_screen = ColorRect.new()
+	(_end_screen as ColorRect).color = Color(0, 0, 0, 0.75)
+	_end_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_end_screen)
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end_screen.add_child(centre)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 30)
+	centre.add_child(box)
+	var t := Label.new()
+	t.text = title
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 64)
+	t.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
+	box.add_child(t)
+	var body := Label.new()
+	body.text = text
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_theme_font_size_override("font_size", 30)
+	box.add_child(body)
+	var again := Button.new()
+	again.text = "  RESTART  "
+	again.add_theme_font_size_override("font_size", 36)
+	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	again.custom_minimum_size = Vector2(300, 90)
+	for look in ["normal", "hover", "pressed", "focus"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.85, 0.2, 0.15) if look != "pressed" else Color(0.6, 0.12, 0.1)
+		style.set_corner_radius_all(16)
+		again.add_theme_stylebox_override(look, style)
+	again.pressed.connect(func() -> void: restart_pressed.emit())
+	box.add_child(again)
+
+
+## Milestone 10: shows the countdown ("2:59"), red near the end.
+func set_countdown(seconds: float) -> void:
+	countdown_label.text = clock(seconds)
+	countdown_label.add_theme_color_override("font_color", Color(1, 0.25, 0.2) if seconds <= _warning_time else Color.WHITE)
+
+
+## Seconds as m:ss, rounded up (it shows 0:00 only when time is up).
+static func clock(seconds: float) -> String:
+	var s := ceili(maxf(seconds, 0.0))
+	return "%d:%02d" % [s / 60, s % 60]

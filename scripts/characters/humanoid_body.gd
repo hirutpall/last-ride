@@ -1,8 +1,10 @@
 class_name HumanoidBody
 extends RefCounted
-## Gives a ride-and-shop character (Player, Driver) the Draft 3 jointed
-## humanoid instead of its old capsule, so Player 1 and Driver A look the
-## same in the auto, at the shops, at the snap and in the fight.
+## Gives a ride-and-shop character (Player, Driver) a jointed humanoid
+## instead of its old capsule, so Player 1 and Driver A look the same in the
+## auto, at the shops, at the snap and in the fight. With [draft4] fight on
+## that is the Draft 4 model (D4Rig: Player 1's look, Driver A as the Fat
+## build); otherwise the Draft 3 one (HumanoidRig).
 ##
 ##   rig = HumanoidBody.dress(model_node, HumanoidBody.Who.PLAYER)
 ##   HumanoidBody.animate(rig, character_velocity)   # every physics frame
@@ -16,17 +18,38 @@ enum Who { PLAYER, DRIVER_A }
 const WALK_ABOVE := 0.3
 
 
+## True when the real game uses the Draft 4 models and fight.
+static func draft4() -> bool:
+	return bool(Config.value("draft4", "fight"))
+
+
 ## A humanoid in the outfit of `who` (Driver A: khaki shirt, his own
 ## trousers and towel), added to `model`. Hides the old capsule meshes.
-static func dress(model: Node3D, who: Who) -> HumanoidRig:
+static func dress(model: Node3D, who: Who) -> Node3D:
 	for child in model.get_children():
 		if child is MeshInstance3D:
 			child.visible = false
-	var rig := HumanoidRig.new()
+	var rig := make(who)
 	rig.name = "Humanoid"
-	outfit(rig, who)
 	model.add_child(rig)
 	rig.play("idle")
+	return rig
+
+
+## A humanoid (not yet in the scene) in the outfit of `who`.
+static func make(who: Who) -> Node3D:
+	if draft4():
+		var d4 := D4Rig.new()
+		if who == Who.PLAYER:
+			d4.setup(HumanoidRig.Look.PLAYER, Config.value("humanoid", "player_shirt_color"))
+		else:
+			d4.build = D4Builds.from_name(str(Config.value("d4_builds", "driver_a_build")))
+			var towels: Array = Config.value("humanoid", "driver_towels")
+			var trousers: Array = Config.value("humanoid", "driver_trouser_colors")
+			d4.setup(HumanoidRig.Look.DRIVER, Config.value("humanoid", "driver_shirt_color"), towels[0], trousers[0])
+		return d4
+	var rig := HumanoidRig.new()
+	outfit(rig, who)
 	return rig
 
 
@@ -42,7 +65,7 @@ static func outfit(rig: HumanoidRig, who: Who) -> void:
 
 
 ## Walk while moving, stand while still.
-static func animate(rig: HumanoidRig, velocity: Vector3) -> void:
+static func animate(rig: Node3D, velocity: Vector3) -> void:
 	if rig == null:
 		return
 	var moving := Vector2(velocity.x, velocity.z).length() > WALK_ABOVE

@@ -1341,3 +1341,262 @@ Everything is OK: `wave`, `kd`, `m1`–`m6`, `m5b`, `m6b`, `test_d3_m1` and `tes
 - The smallest gap between light wind-ups was 0.100 s.
 
 The other tests weren't rerun; the designer is testing in the arena.
+
+## Draft 4 · Milestone 7: helpers, wobble, slump and limp, stage circle, "Drivers left", the last driver
+
+**What's new** (`[d4_help]`, `[d4_cues]`; the strike counts, knockdowns and get-up were built earlier with the heavy-counter rule)
+- **Helpers** (`D4Brain._send_helpers()`, `D4Driver.start_help()` / `_help()` / `begin_help()`):
+  - **Who:** when a driver goes down, the nearest waiting driver is sent within the first 3 s. He must have no attacker slot, not be attacking or in a heavy wave, and not be owed a counter-strike.
+  - **The pull:** he runs over at 4 m/s and stops 0.85 m away. The downed driver gets up 2 s after his knockdown instead of 4 s (at once if the helper arrives later). Both play the pull-up (`helped_up` / `help_up`) together during the 1 s get-up.
+  - **While helping:** he holds no slot and can't be put in a wave.
+  - **Hitting the helper** stops the help. The normal 4 s comes back, and that knockdown gets no other helper (my reading of "Player 1 can stop it by hitting the helper").
+  - No one helps a driver who is out.
+- **Wobble:** a driver one strike from a knockdown sways (7°, 1.6 times a second, eased in and out; `D4Rig.wobble`).
+- **Slump and limp:** `rig.injury` = knockdowns. It uses the rig's existing slump, head droop and limp, and he moves 7% slower per knockdown (`[knockdowns]` speed_loss_per_knockdown).
+- **Stage circle:**
+  - Draft 3's `DriverMarkers` (reused unchanged) now floats 0.3 m above each driver's head: red, orange, yellow, blue towards knockdowns 1–4.
+  - After the 4th knockdown, once he is up, it blinks green; this is the finisher-ready icon (`finisher_ready()`).
+  - It hides while his "!" shows and once he is out.
+- **Out for good:**
+  - `D4Driver.put_out()` (for the finisher in Milestone 8; the arena's new **J** key for now): he goes down for good, can't be hit and gets no helper.
+  - New `driver_out` signal; `D4Fight.drivers_left()` and `is_last()`.
+- **"Drivers left: N"** shows at the top right of the HUD.
+- **The last driver:** when only one is left, he lies 2 s, and Player 1 can strike him on the ground. Those strikes count, and completing a count knocks him down again with a restarted timer.
+- **Arena:** J puts the nearest driver out. The readout shows HELPING X, OUT and FINISHER READY. K uses the real down time.
+
+**Tested:** new `test_d4_m7.gd`, all OK.
+- A helper (a waiting driver) was sent at once; the downed driver was up after 3.0 s instead of 5. Both pull-up clips played, the helper held no slot, then he went back to waiting.
+- After the helper was hit: no other helper came, and the driver was up after 4.9 s.
+- At 5 of 6 strikes he wobbles (0.059 rad of sway). At the 6th he is knocked down with injury 1, a 7% slower limp and an orange circle.
+- After the 4th knockdown: blue while down, then blinking green (lit 31 of 60 frames) once up. The circle hides under the "!".
+- `put_out`: Drivers left dropped 2 → 1 on the HUD, the circle hid, he can't be hit and stays down.
+- Last driver: he can be struck on the ground, 4 strikes there counted, the 5th gave the 2nd knockdown, and he was up 2.8 s later.
+- Screenshot: all five circle colours.
+
+**Tests updated:**
+- `test_d4_m4`: the "closest waiting driver takes the slot" check skips helpers.
+- `test_d4_kd`: parks a second driver far away, so the practice driver isn't the last driver.
+
+Everything is OK: `m7`, `kd`, `wave`, `m1`–`m6`, `m5b`, `m6b`, `test_d3_m1` and `test_d3_m7`.
+
+## Draft 4 · Milestone 7 follow-up: wobble only at the end, 40% smaller
+
+**Designer changes:**
+- **When he wobbles:** only once he is finisher-ready (4 knockdowns and up), or once struck while working towards his 4th, last knockdown (`count > 0` at knockdowns 3). Before, he wobbled whenever he was one strike from any knockdown.
+- **How much:** the sway is 40% smaller, `[d4_cues] wobble_angle` 7° → 4.2°.
+
+**Not tested:** the designer is testing in the arena. The `test_d4_m7` wobble check still expects the old rule.
+
+## Draft 4 · Milestone 8: the finisher (and the death clip re-aligned)
+
+**What's new** (`[d4_finisher]`)
+- **Starting it:** tapping Attack at a finisher-ready driver (green circle: up after his 4th knockdown; `D4Driver.finisher_open()`) plays the `finisher` move instead of a strike. If he is far, Player 1 dashes in first. The last driver lying after his 4th knockdown can be finished on the ground.
+- **The move** (`D4Player._begin_finisher()` / `_process_finisher()`, new state FINISHER):
+  - It lasts **2.0 s as the player sees it** at **0.5× game speed**, so 1.0 s of game time.
+  - Player 1 can't be hit, and Attack, Counter and Dash do nothing during it.
+  - The blow can't be blocked or countered.
+- **The driver:** `take_finisher()` plays his fall (`finisher_react`) and puts him **out for good**. "Drivers left" drops and no one helps him.
+- **The others:** every other standing driver is **stunned** (new STUNNED state, `stunned` clip), then resumes. A punch in progress is cut off harmlessly. A driver who is down stays down, and the brain pauses meanwhile.
+- **The camera:** it zooms to 3 m, aimed between them, and frames the move **from the side** (70° off their line), then eases back.
+  - At first it was 2.2 m from behind Player 1. The screenshots showed the driver's body hiding the move, so I changed it to 3 m and the side view.
+- **Signals:** `finisher_started` / `finisher_landed` / `finisher_ended(driver, heal)`.
+  - The countdown (Milestone 10) will pause between start and end, and health (Milestone 9) will add the heal of 15. Until then the arena readout counts "health regained".
+  - The hit freeze lets go of the game speed when a finisher starts and doesn't trigger during it.
+
+**Designer report fixed: the driver turned around in the finisher's death fall.**
+- **The cause:** the imported `finisher_react` clip was recorded in a different frame. Its first frame is turned **103°** about the vertical and **1.5 m** off compared with the fighting stance, so the model snapped round when it started.
+- **The fix** (`D4Animations._align()`, listed in `[d4_animations] align_to_stance`): when the library loads, it measures that turn and offset and turns and moves every hips key back by it. This happens in memory; the file is unchanged.
+- **Measured** (the chest's direction relative to Player 1):
+  - Before: 74° away at the start, up to 140° mid-fall, ending 105° away.
+  - After: 0° at the start, at most 60° of twist mid-fall, ending at −2° (on his back, facing him).
+
+**Tested:** new `test_d4_m8.gd`, all OK.
+- From 2.5 m he dashed in, then the finisher started at 0.50× speed. Every other driver was stunned and Player 1 couldn't be hit.
+- The camera zoomed from 6.6 to 2.3 m (a 2.2 m zoom then) and came back out afterwards.
+- It lasted 2.02 s as seen, with the blow landing inside it. With defence at 50% block and 50% counter, nothing was blocked or countered.
+- A was out (finisher_react) and Drivers left went from 5 to 4. Heal 15 came by signal and stats.
+- B's punch in progress was cut off, with no hit. Normal speed returned, B recovered and Player 1 was free. A stayed down with no helper.
+- An ordinary driver isn't finished. The last driver, lying after his 4th knockdown, was finished on the ground: Drivers left 0.
+
+**Tests updated:** `test_d4_m7`'s wobble checks follow the new rule: none early, a sway when struck at the last stage, and a sway when finisher-ready.
+
+Everything is OK: `m8`, `m7`, `kd`, `m1`–`m6`, `m5b`, `m6b`, `wave`, `test_d3_m1` and `test_d3_m7`.
+
+## Milestone 8 follow-up: death fall turned 90° left; the finisher's blows connect
+
+**Designer report 1: the death fall still faced the wrong way.**
+- **The change:** a new setting, `[d4_animations] align_extra_turn = {"finisher_react": 90.0}`, turns the re-aligned clip another 90° to the driver's left.
+
+**Designer report 2: the finisher's punches and kicks didn't connect.**
+- **Measured from the clip** (4.5 s long, played in 1.0 s of game time). It holds six blows:
+
+  | Clip time | Blow | Out from Player 1 | To his right | Angle |
+  | --- | --- | --- | --- | --- |
+  | 0.87 s | hook | 0.63 m | 0.24 m | 21° |
+  | 1.32 s | knee | 0.45 m | 0.12 m | 15° |
+  | 1.70 s | knee | 0.43 m | 0.14 m | 18° |
+  | 2.17 s | knee | 0.43 m | 0.14 m | 18° |
+  | 2.82 s | punch | 0.37 m | 0.21 m | 29° |
+  | 3.33 s | punch | 0.47 m | 0.09 m | 10° |
+
+- **The old code had three faults:**
+  - Player 1 faced the driver square on, so every blow went past his right side.
+  - He stood at one distance for all six blows.
+  - The driver reacted only once, at 1.32 s, and was already falling for the other blows.
+- **The fix** (`D4Player._finisher_blows()` / `_blow_at()`, `D4Animations.blows()`, `D4Driver.take_finisher_blow()`):
+  - **Measuring:** when the finisher starts, the game measures each blow's exact contact point. It looks within 0.12 s of the times listed in `[d4_finisher] blows` for the moment that limb is furthest forward.
+  - **Placing Player 1:** for each blow he turns left by `atan2(sideways, forward)` and stands `√(forward² + sideways²) + body_gap (0.25) − contact_depth (0.08)` from the driver's centre. That puts the limb 8 cm into the driver's body. Between blows he eases (smoothstep) from one spot to the next, so he is exactly in place as each blow lands.
+  - **The driver's reactions:** each of the first five blows jolts him in place, facing Player 1 (`hit_head` for the hook and punches, `hit_body` for the knees). These play 3× fast, because the blows come about 0.09 s of game time apart and a reaction recoils about 0.25 s in (0.25 ÷ 0.09 ≈ 3). The sixth blow fells him, out for good as before.
+  - **Feedback:** each blow counts as a landed strike and adds to the combo, and the first five show the usual strike effect.
+- **Not run:** no tests, at the designer's request. `test_d4_m8` checks one blow landing in the 2 s; with six blows the stats now count 6 landed.
+
+## Milestone 8 follow-up: massive finisher hits, a minute shake on each
+
+**Designer change:** the finisher's hits should feel more massive and aggressive, with a minute camera shake on every hit that lands. The numbers are in `[d4_finisher]`.
+
+| | Flash | Sparks | Spark speed | Shake | Hit stop |
+| --- | --- | --- | --- | --- | --- |
+| Ordinary heavy hit (unchanged) | 0.8 m | 16 | 4 m/s | 0.07 | — |
+| Each of the first 5 finisher blows | 1.1 m | 24 | 6.5 m/s | 0.045 (minute) | 0.05 s |
+| The last finisher blow | 1.6 m | 44 | 6.5 m/s | 0.16 | 0.12 s |
+
+- **The hit stop** (`D4Impact._hit_stop()`): the game drops to 0.15× its slow-motion speed for a moment in real time, then goes on in slow motion. This gives every blow a crunch. When the finisher ends, any stop still running is dropped.
+- **Still 2.0 s:** each stop costs its length × (1 − 0.15) of real time. That is 5 × 0.05 × 0.85 + 0.12 × 0.85 = 0.31 s in all, so `D4Player._finisher_length()` plays the move that much faster and it still lasts 2.0 s as seen.
+- **Test updated:** `test_d4_m8` now checks six blows: five strike-landed events that each jolt A (`hit_head` / `hit_body`), the sixth felling him, and 6 landed strikes in the stats.
+- **Not run,** at the designer's request.
+
+## Milestone 8 complete (designer tested); Draft 4 · Milestone 9: health, defeat, the police and the end screen
+
+**What's new** (`[d4_health]`, plus Draft 3's `[defeat]` timings)
+- **Health** (`D4Player.health` / `set_health()`): 800 to start.
+  - Each driver blow takes its build's damage (Fat 15, Normal 10, Thin 7; a light attack 70% of that).
+  - Each finisher gives back 15, never above 800 (`stats.healed` counts what was really regained).
+  - Every change goes out on `D4Fight.player_health_changed`.
+- **Health bar** (`D4Hud`): top left, reading "PLAYER 1 n / 800", red below a quarter. The combo counter moved under it.
+- **Defeat** (`D4Player._defeat()`, new state DEFEATED): at 0 he falls (the `knockdown` clip) and stays down. He can't be hit, and Attack, Dash and Counter do nothing.
+- **The fight ends** (`D4Fight.end_fight()`): the brain stops, a punch already on its way hits nothing, and no driver attacks again.
+- **The police ending** (new `D4Ending`; it reuses Draft 3's `PoliceCar`, unchanged):
+  - **Triggers:** Player 1 defeated, or "Drivers left" reaching 0.
+  - **Timing:** after 1.5 s the police drive in across the camera's view and stop 7 m in front of Player 1. 1.5 s after they stop, the full-screen end screen shows with Restart; the fight buttons are hidden.
+  - **Countdown:** `police_arrive("time_up")` is ready for Milestone 10's countdown.
+- **Test arena:**
+  - L sets Player 1's health to 200, 50, 10, then 800.
+  - The readout shows health and "FIGHT OVER".
+  - The X key's effects toggle now unhooks all its signals (it failed when switched back on).
+
+**Tested:** new `test_d4_m9.gd`, all OK.
+- **Health:** 800 to start, with a full green bar reading "800 / 800". A Fat heavy hit takes 15 → 785. A Fat light hit takes 10.5 → 774.5, and the bar follows. At 150 the bar is red.
+- **Finisher heal:** a finisher takes 700 to 715 and the fight goes on. At 795 it stops at 800, counting +5.
+- **Defeat at 5 health:**
+  - Defeated (state 7) on the knockdown clip, with the fight over and the brain off.
+  - The punch already on its way hit nothing, and no driver attacked again.
+  - Attack, Dash and Counter did nothing.
+  - No police at first; then the police were called ("defeated"), the car drove in, and the end screen showed with the buttons hidden.
+- **Restart:** health back to 800, no end screen.
+- **All five put out:** Drivers left 0, no police at first; then "all_out", the fight over, and the end screen.
+
+## Draft 4 · Milestone 10: the call, five autos parked in a line, navigation, the 180 s countdown
+
+**Designer request (mid-milestone):** the countdown must work with today's combat rules. It is built for them:
+- **Game time:** it counts in game time (`D4Ending._process`), so a hit freeze or debug slow motion slows it with the game. The frozen bystanders of a heavy counter chain are slowed one by one, not the whole game, so the clock keeps running then.
+- **Finishers:** it is paused for the whole of every finisher, including its five hit stops. Measured: 0.011 s gone over a 1.99 s finisher.
+- **Stops:** it stops for good the moment Player 1 is defeated (Milestone 9) or the last driver goes out, even mid-finisher. The all-out end screen shows the time left.
+- **0:00:** police "time_up" and the end screen.
+- **Fight over** (`D4Player.stand_down()`, `D4Fight.end_fight()`): Attack, Dash and Counter do nothing and Player 1 stands. A buffered strike or counter chain is dropped; a strike or finisher already under way plays out.
+- **HUD:** the clock sits top centre ("2:57", `D4Hud.set_countdown` / `clock()`), red in the last 10 s (`[countdown] warning_time`). P in the arena takes 10 s off.
+
+**The fight start** (new `D4Reinforcements`, `[reinforcements]`, `[d4_parking]`; test scene `scenes/test/d4_fight_start.tscn`: Driver A alone by a road):
+- **The trigger:** Player 1's first strike on A (or a counter-strike) sets it off, once.
+- **Driver A** (`D4Driver.lunge_back_and_call()`, new state CALLING):
+  - He hits back with a heavy attack (with the "!").
+  - Then, as soon as he is free, he calls for 2 s: the `phone_call` clip, the phone in hand and the "naninina" bubble.
+  - While calling he can't be hit, stunned or given a slot, and the call always completes.
+  - "Drivers left" counts the five on the way from the call (`D4Fight.incoming`).
+- **The autos:**
+  - Five autos drive in along the road over 1 s, 2 from behind and 3 from ahead, each in its own lane. Each swings into its spot over the last 30%.
+  - **Parking:** five fixed spots in a straight row on the fight's side, 3.5 m from the road's centre line, level with the fight, 4.6 m apart. An auto is 2.9 m long, so that leaves a 1.7 m gap.
+  - Autos from behind take the rear spots, so none drives through another's spot.
+  - If a spot would be within 2 m of anyone, the row slides along the road.
+- **Drivers B to F:** they get out on the fight side, with builds from `D4Builds.pick_for_fight`. All six are in play about 3 s after the call starts.
+- **Debug:** N brings the five autos and Drivers B to F at once.
+
+**Navigation** (new `D4Navigation`, `[d4_navigation]`):
+- **The mesh:** when the autos park, a navigation mesh is baked at run time from a flat 60 m square round the fight, with each auto's footprint cut out (projected obstructions widened by 0.5 m). It works on any flat ground, the real road included.
+- **Steering** (`D4Driver._navigate`): each driver walks the first bend of the shortest path at the speed he wanted. Walking in to punch, the path goes to Player 1; otherwise it goes to a point 1.5 m ahead on his way.
+- **Getting unstuck:** a driver who wants to move but stays within 0.25 m for 2 s is nudged 0.8 m along his path to a clear spot.
+- **Player 1** slides along the autos' collision boxes.
+- **Two bugs fixed on the way:** the ground triangles have to be wound one way, because the other way baked nothing. The agent radius and height are now whole cells (0.5, 2.0), which stops Godot's precision warnings.
+
+**Also:** Player 1's defeat now plays the Mixamo `defeated` clip instead of `knockdown`.
+
+**Tested:** new `test_d4_m10.gd`, all OK.
+- **Countdown:**
+  - 3:00 at the start, and 1.00 s gone per second.
+  - Finishers: 0.011 s gone over a 1.99 s finisher, running again after it.
+  - A 0.5 s hit freeze took only 0.015 s.
+  - Red at 0:08, then police "time_up" at 0:00, with the fight over, Attack ignored and the end screen.
+  - All drivers out: the clock stopped at 179.9 and stayed put.
+- **Fight start:**
+  - One driver and Drivers left 1. The first strike triggered A's heavy, then the call (CALLING, `phone_call`, can't be hit) with Drivers left 6.
+  - The call took 2.02 s and the autos 1.08 s; all six were in 3.11 s.
+  - Five autos in a straight row, gaps 4.6, on the fight's side.
+  - The mesh is ready. From behind an auto the path goes round (6.6 m for 4.5 m straight, never through it), and steering turns aside.
+  - After 4 s no driver was left behind the row, and a stuck driver was nudged 0.87 m.
+- **Tests updated:** `test_d4_m8` starts the finisher at 700 health, because health can't go above 800 now; it checks 715. `test_d4_m9` expects the `defeated` clip.
+
+## Draft 4 · Milestone 11: audio wiring (plus the designer's extra sounds)
+
+**The sounds.** The project had no fight sound files: Draft 3 listed its cues but never wired them. So, as in Draft 2, `scripts/tools/make_placeholder_sounds.gd` now also generates **47 new placeholder `.wav` files** from simple waveforms (thuds, whooshes, bells, engines, a siren, and voices made from a buzzy pulse through two vowel resonances, scaled to a fixed peak). Each sits in `audio/` under the GDD's file name. A real recording dropped in under the same name replaces it, and the tool never overwrites an existing file.
+- **Draft 3 cues:** `fight_start`, `phone_call`, `autos_arrive`, `strike_light`, `strike_heavy`, `counter_warning`, `counter_success`, `player_hit`, `knockdown`, `getup`, `finisher_ready`, `finisher`, `driver_out`, `player_low_health`, `timer_warning`, `police_siren`.
+- **Draft 4 cues:** `dash_whoosh`, `dodge_back`, `chain_dodge`, `counter_chained`, `counter_blocked`, `driver_block`, `driver_counter`, `strike_miss_blocked`, `fat_swing`, `normal_swing`, `thin_swing`, `driver_help_run`, `driver_pull_up`, `finisher_slowmo_in`, `finisher_slowmo_out`, `autos_park`.
+- **Designer additions (mid-milestone request):** `footstep`, `auto_start`, `auto_stop`, `auto_brake`, `autos_engine`, `player_punch_swing`, `player_kick_swing`, `player_punch`, `player_kick`, `player_hurt`, `driver_hurt`, `driver_yell`, `slowmo_engage`, `player_death`, `driver_death`.
+
+**The wiring** (new `D4Audio`, `[d4_audio]`): it only listens to the fight's signals and plays cues through the `AudioCues` autoload on the SFX bus. A missing file is silent and logged once.
+- **New fight signals:** `driver_got_up`, `driver_help_started` and `driver_pulled_up`.
+- **Player 1's strikes:**
+  - Each strike gets a punch or kick whoosh. The kicks are front kick, roundhouse and knee (`kick_moves`).
+  - When it lands: a punch or kick impact, plus `strike_light`, or `strike_heavy` on heavy hits. Every finisher blow counts as heavy.
+  - The driver grunts (`driver_hurt`).
+- **Driver punches:** the whoosh by build plays 0.15 s before the blow, on a pool of **3 players**, so the three attackers never stack more sounds than that. A heavy also gets `counter_warning` at its start.
+- **Voices** (grunts, yells, deaths) play on 4 voice players, pitched by build (Fat 0.85, Normal 1.0, Thin 1.15, ±6%).
+- **Player 1 hit:** `player_hit` plus `player_hurt`. The last blow plays `player_death` instead.
+- **The finisher:** `slowmo_engage` and `finisher_slowmo_in` at the start, `finisher` on the last blow, then `driver_out` and `driver_death`, then `finisher_slowmo_out`.
+- **The fight start:** `phone_call` when A calls. `autos_engine` as the autos race in, `autos_arrive` (the screech) as they swing into their spots, `autos_park` when parked, then each of B to F yells, spread over 0.6 s.
+- **Footsteps:** each character gets its own 3D player. A step plays every 0.75 m walked, or 1.3 m above 3 m/s, nothing below 0.4 m/s.
+- **Low health:** the heartbeat loops below a quarter health and stops above it or when the fight ends.
+- **Countdown:** it ticks each second of the last 10.
+- **Police:** the car plays the `police_siren` file instead of its built-in siren (`AudioCues.stream_of`).
+- **Not covered:** drivers have no kicks yet, so there is no driver-kick sound.
+
+**The real game's auto** (`main.gd`, `[auto_sounds]`; designer request):
+- `engine_rev` now runs whenever the auto moves (before, only during the snap's burst), its pitch going from 0.6 to 2.0 as speed rises to the burst's top.
+- `auto_start` plays as it pulls away and `auto_stop` as it halts.
+- `auto_brake` plays when it slows faster than 4 m/s² from above 3 m/s, at most every 2 s.
+- The snap's own `brake_screech` is unchanged.
+
+**Fixes on the way:**
+- `D4Navigation.bake()` no longer errors if the scene is left mid-bake.
+- `test_d4_m6b` and `test_d4_wave` now give Player 1 endless health and time. Their 150 s passive fights (97 hits taken) ended in defeat once Milestone 9's health existed, which made their later checks fail.
+
+**Tested:** new `test_d4_m11.gd`, all OK.
+- **Files:** all 44 cues `D4Audio` plays are found, and asking for a cue with no file does nothing.
+- **Fight start:** `fight_start`, the first strike's `strike_light`, A's heavy (`counter_warning`, `fat_swing`), `phone_call`, `autos_engine`, `autos_arrive`, `autos_park`, and 5 yells.
+- **Movement and strikes:** `dash_whoosh`; footsteps while running; 9 strikes giving 4 punches and 2 kicks with swings, impacts and grunts.
+- **Counters:** a countered heavy chain gave `counter_success`, `dodge_back`, `chain_dodge`, `counter_chained`, `knockdown`, then `getup`.
+- **Defence and health:** block and counter cues; the heartbeat on below 150 and off at 800; `player_hit` with `player_hurt`; a helper's `driver_help_run` and `driver_pull_up`.
+- **Finisher:** `slowmo_engage`, five `strike_heavy` blows, `finisher`, `driver_out` + `driver_death`, and the slow-motion sounds; `finisher_ready` after a 4th get-up.
+- **Limits and endings:** 3 whooshes at most after asking for 6; 4 timer ticks; the police siren from its file; `player_death` on defeat with no grunt.
+- **Real game:** the auto driving at 9.4 m/s with the engine on, after `auto_start`.
+
+## Draft 4: the real game switched over; Draft 4 models from the start
+
+**Designer decisions (2026-12-18):** the real game now uses Draft 4. Milestone 12 (Android Emulator performance run) is postponed again, so Draft 4 ends at Milestone 11 for now.
+
+- **The switch:** `[draft4] fight = true`. Set it to false to bring back Draft 3 exactly as it was (`[draft3] freeflow_fight` then decides as before). No Draft 3 code was changed.
+- **The fight after the snap:** new `D4Session` builds a whole Draft 4 fight where the snap leaves Player 1 and Driver A. That means Player 1, Fat Driver A, the brain, camera, HUD, impact and blur, the call and the five autos, the 180 s countdown and police ending, and the sounds. It is the same pieces as the test arena, with keys F, Q and Space plus the touch buttons and stick. Debug keys: N (autos now), P (clock −10 s), L (health cycle), R (restart), T (fast ×4). `main.gd` hides the Draft 2 characters and HUD and shows the session's readout.
+- **The same models from the very start** (designer request): with Draft 4 on, `HumanoidBody` dresses the ride-and-shop Player 1 and Driver A in the Draft 4 model (`D4Rig`). Player 1 keeps his look, and Driver A is the Fat build like in the fight. This covers walking at the shops and the snap. The pair seated in the auto are Draft 4 models too.
+- **Sitting:** Draft 4 has no Mixamo sitting clip, so `D4Rig.sit("drive" | "ride")` builds the pose from idle's first frame. It aims the spine upright, the thighs forward, the shins down, and the arms forward to the handlebar (driver) or onto the thighs (passenger). The numbers are in `[d4_seated]`, including where the hips sit on the seat. Draft 3's parked autos still use the Draft 3 seated humanoids.
+- **Tested:**
+  - New `test_d4_main.gd`, all OK: Draft 4 models seated and on foot, Driver A Fat, the snap opens the Draft 4 fight with old characters and HUD hidden, the countdown runs, F strikes, the call starts the reinforcements, and sounds play.
+  - Screenshots of the seated pair and of the fight.
+  - `test_d3_m7` now switches Draft 4 off before checking the Draft 3 real-game path.

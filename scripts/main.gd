@@ -1,7 +1,8 @@
 extends Node3D
 ## Main scene for Mission 1 (Draft 2 ride and snap; Draft 3 fight).
 ##
-## When the snap ends, the Draft 3 freeflow fight (FreeflowSession) takes
+## When the snap ends, the Draft 4 fight (D4Session; [draft4] fight = false
+## brings back Draft 3) or the Draft 3 freeflow fight (FreeflowSession) takes
 ## over where the auto stopped: Player 1 against Driver A, the call, five
 ## autos, the countdown and the police. ([draft3] freeflow_fight = false
 ## brings back the Draft 2 fight.) During the freeflow fight only R and T
@@ -36,8 +37,13 @@ const DEBUG_TIMER_STEP := 10.0
 
 var ride_time := 0.0
 var arrived_at_end := false
+## Designer request (Draft 4 Milestone 11): the auto's own sounds.
+var _auto_moving := false
+var _auto_last_speed := 0.0
+var _brake_wait := 0.0
 ## The Draft 3 fight, once it has started (null before).
 var freeflow: FreeflowSession
+var d4: D4Session  # Draft 4 fight ([draft4] fight = true)
 
 @onready var auto: AutoRickshaw = $AutoRickshaw
 @onready var ride: RideController = $RideController
@@ -93,19 +99,40 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not arrived_at_end:
 		ride_time += delta
-	_update_engine_sound()
+	_update_engine_sound(delta)
 	_update_debug_text()
 
 
-## Engine revs during the snap's burst, pitch rising with speed.
-func _update_engine_sound() -> void:
-	if auto.snap_phase == AutoRickshaw.Snap.BURST:
+## The auto's sounds ([auto_sounds]; designer request, Draft 4 Milestone 11):
+##  - starting: auto_start when it pulls away from a stop;
+##  - driving: the engine_rev loop whenever it moves, pitch rising with
+##    speed (to the top of the snap's burst);
+##  - braking: auto_brake when it slows hard (at most every brake_cooldown s);
+##  - stopping: auto_stop when it comes to a halt.
+## The snap's own brake_screech is played where the snap stops it.
+func _update_engine_sound(delta: float) -> void:
+	var c := func(k: String) -> float: return float(Config.value("auto_sounds", k))
+	var speed: float = auto.current_speed
+	var moving: bool = speed > c.call("moving_speed")
+	if moving and not _auto_moving:
+		AudioCues.play("auto_start")
+	elif not moving and _auto_moving:
+		AudioCues.play("auto_stop")
+	_auto_moving = moving
+	if moving:
 		if not AudioCues.is_playing("engine_rev"):
 			AudioCues.play("engine_rev")
 		var top: float = float(Config.value("auto", "speed")) * float(Config.value("snap", "speed_multiplier"))
-		AudioCues.set_pitch("engine_rev", 0.7 + 1.3 * auto.current_speed / top)
+		var low: float = c.call("engine_min_pitch")
+		AudioCues.set_pitch("engine_rev", low + (c.call("engine_max_pitch") - low) * clampf(speed / top, 0.0, 1.0))
 	elif AudioCues.is_playing("engine_rev"):
 		AudioCues.stop("engine_rev")
+	_brake_wait = maxf(_brake_wait - delta, 0.0)
+	if delta > 0.0 and _brake_wait <= 0.0 and _auto_last_speed > c.call("brake_min_speed") \
+			and (_auto_last_speed - speed) / delta > c.call("brake_decel"):
+		AudioCues.play("auto_brake")
+		_brake_wait = c.call("brake_cooldown")
+	_auto_last_speed = speed
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -117,8 +144,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	if freeflow:
-		# Freeflow fight: only restart and fast-forward from here.
+	if freeflow or d4:
+		# Draft 3 or 4 fight: only restart and fast-forward from here.
 		match event.physical_keycode:
 			KEY_T:
 				Engine.time_scale = 1.0 if Engine.time_scale > 1.0 else FAST_FORWARD_SCALE
@@ -223,6 +250,9 @@ func _on_shop_finished(_shop_index: int) -> void:
 
 
 func _on_fight_ready() -> void:
+	if HumanoidBody.draft4():
+		_start_draft4_fight()
+		return
 	if Config.value("draft3", "freeflow_fight"):
 		_start_freeflow_fight()
 		return
@@ -248,6 +278,24 @@ func _start_freeflow_fight() -> void:
 	freeflow.restart_requested.connect(_restart)
 
 
+## Draft 4: the fight (D4Session) starts where the snap left Player 1 and
+## Driver A, already in their Draft 4 models. The Draft 2 characters, HUD
+## and cameras step aside.
+func _start_draft4_fight() -> void:
+	var player_at := player.global_position
+	var driver_at := driver.global_position
+	for who: Node3D in [player, driver]:
+		who.visible = false
+		who.process_mode = Node.PROCESS_MODE_DISABLED
+		who.global_position += Vector3.DOWN * 100.0  # out of the way of the fight
+	hud.visible = false
+	debug_label.visible = false
+	d4 = D4Session.new()
+	d4.name = "Draft4Fight"
+	add_child(d4)
+	d4.start(player_at, driver_at, Track.point(confrontation.fight_distance), Track.point(1.0) - Track.point(0.0))
+	d4.restart_requested.connect(_restart)
+
 func _restart() -> void:
 	Engine.time_scale = 1.0
 	AudioCues.stop_all()  # AudioCues lives on across restarts
@@ -272,6 +320,12 @@ func _toggle_camera() -> void:
 
 
 func _update_debug_text() -> void:
+	if d4:
+		if d4.running:
+			var d4_lines: Array[String] = ["DRAFT 4 - the fight    (R restart, T fast x4)"]
+			d4_lines.append_array(d4.debug_lines())
+			d4.hud.debug_label.text = "\n".join(d4_lines)
+		return
 	if freeflow:
 		var fight_lines: Array[String] = ["DRAFT 3 - the fight    (R restart, T fast x4)"]
 		fight_lines.append_array(freeflow.debug_lines())

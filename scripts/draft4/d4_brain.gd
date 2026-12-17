@@ -93,8 +93,11 @@ func _physics_process(delta: float) -> void:
 		extra = null
 		_fill_wait = 0.0
 		return
+	if fight.finisher_running:
+		return  # everyone else is stunned (Milestone 8)
 	if extra and (not is_instance_valid(extra) or not extra.has_slot):
 		extra = null
+	_send_helpers()
 	var chain := in_chain()
 	var holding := 0
 	for d: D4Driver in fight.drivers:
@@ -191,7 +194,7 @@ func _start_wave(lead: D4Driver) -> void:
 	var holders: Array = []
 	var others: Array = []
 	for d: D4Driver in fight.drivers:
-		if d == lead or not d.can_defend() or fight.player.is_queued(d):
+		if d == lead or not d.can_defend() or d.is_helping() or d.out or fight.player.is_queued(d):
 			continue
 		(holders if d.has_slot else others).append(d)
 	holders.shuffle()
@@ -288,3 +291,26 @@ func forget(d: Node3D) -> void:
 		_wave_lead = null
 	if extra == d:
 		extra = null
+
+
+## Milestone 7: each driver who goes down gets the nearest inactive driver
+## (waiting with no slot, not in a heavy wave, not owed a counter-strike) as
+## his helper, while help can still save time on the ground.
+func _send_helpers() -> void:
+	var window: float = Config.value("d4_help", "help_send_window")
+	for d: D4Driver in fight.drivers:
+		if not d.is_down() or d.out or d.helper != null or d.state_time > window or d._help_refused:
+			continue
+		var best: D4Driver = null
+		var best_dist := INF
+		for h: D4Driver in fight.drivers:
+			if h == d or h.has_slot or not h.can_fight() or h.is_attacking() or h.state != D4Driver.State.IDLE:
+				continue
+			if in_wave_plan(h) or fight.player.is_queued(h):
+				continue
+			var dist := D4Player.flat_distance(h.global_position, d.global_position)
+			if dist < best_dist:
+				best_dist = dist
+				best = h
+		if best:
+			best.start_help(d)

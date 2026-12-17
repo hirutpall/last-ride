@@ -1,5 +1,6 @@
 extends Node
-## Global "AudioCues" (autoload): plays the Draft 2 sound cues by name.
+## Global "AudioCues" (autoload): plays the sound cues by name (Draft 2, and
+## the Draft 3 / Draft 4 fight cues that D4Audio plays).
 ##
 ## Each cue is a file in the audio folder with the GDD's file name:
 ##     res://audio/snap_scream.wav   (or .ogg)
@@ -17,9 +18,22 @@ const BUS := "SFX"
 const CUE_NAMES := [
 	"convo_start", "driver_mumble", "choice_tick", "reply_calm", "reply_snappy",
 	"reply_timeout", "snap_scream", "engine_rev", "brake_screech", "door_slam",
+	# The Draft 3 and Draft 4 fight cues (Draft 4 Milestone 11; D4Audio).
+	"fight_start", "phone_call", "autos_arrive", "strike_light", "strike_heavy",
+	"counter_warning", "counter_success", "player_hit", "knockdown", "getup",
+	"finisher_ready", "finisher", "driver_out", "player_low_health", "timer_warning",
+	"police_siren", "dash_whoosh", "dodge_back", "chain_dodge", "counter_chained",
+	"counter_blocked", "driver_block", "driver_counter", "strike_miss_blocked",
+	"fat_swing", "normal_swing", "thin_swing", "driver_help_run", "driver_pull_up",
+	"finisher_slowmo_in", "finisher_slowmo_out", "autos_park",
+	# Designer request (Milestone 11): more sounds.
+	"footstep", "auto_start", "auto_stop", "auto_brake", "autos_engine",
+	"player_punch_swing", "player_kick_swing", "player_punch", "player_kick",
+	"player_hurt", "player_death", "slowmo_engage", "driver_yell", "driver_hurt",
+	"driver_death",
 ]
 ## Cues that repeat until stopped.
-const LOOPING_CUES := ["engine_rev"]
+const LOOPING_CUES := ["engine_rev", "player_low_health", "police_siren"]
 ## Cues that belong to a conversation (cut off when the snap starts).
 const CONVERSATION_CUES := [
 	"convo_start", "driver_mumble", "choice_tick", "reply_calm", "reply_snappy", "reply_timeout",
@@ -109,3 +123,10 @@ func _make_looping(stream: AudioStream) -> void:
 func _warn_missing(cue_name: String) -> void:
 	push_warning("AudioCues: no sound file for '%s' (looked for %s%s.wav / .ogg). It will be silent."
 			% [cue_name, AUDIO_FOLDER, cue_name])
+
+
+## The cue's sound (null if its file is missing): for players of its own,
+## such as D4Audio's attack-sound pool or the police car's siren.
+func stream_of(cue_name: String) -> AudioStream:
+	var player: AudioStreamPlayer = _players.get(cue_name)
+	return player.stream if player else null

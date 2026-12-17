@@ -50,6 +50,10 @@ var look_target: Node3D
 ## How beaten up he looks: 0 = fresh, 4 = after four knockdowns. Adds a
 ## forward slump, a drooping head and a limp, on top of any animation.
 var injury := 0
+## Milestone 7: he is one strike from a knockdown and wobbles.
+var wobble := false
+var _wobble_t := 0.0
+var _wobble_amount := 0.0
 ## The phone in his left hand (shown during "phone_call").
 var phone: MeshInstance3D
 ## A node riding on each main bone, by Draft 3 joint name ("head",
@@ -146,6 +150,16 @@ func _process(delta: float) -> void:
 	var sunk := -(_lowest_point() - _posture.position.y)
 	_ground_lift = maxf(sunk, 0.0)
 	_posture.position.y = _limp_y + _ground_lift
+	# The wobble (Milestone 7): a slow sway, eased in and out.
+	_wobble_amount = move_toward(_wobble_amount, 1.0 if wobble else 0.0, delta * 3.0)
+	if _wobble_amount > 0.0:
+		_wobble_t += delta
+		var ang := deg_to_rad(float(Config.value("d4_cues", "wobble_angle"))) * _wobble_amount
+		var w := TAU * float(Config.value("d4_cues", "wobble_rate")) * _wobble_t
+		_posture.rotation.z += ang * sin(w)
+		_posture.rotation.x = ang * 0.5 * sin(w * 0.5)
+	else:
+		_posture.rotation.x = 0.0
 
 
 # --- skeleton ---------------------------------------------------------------
@@ -366,3 +380,91 @@ func _lowest_point() -> float:
 		if p.visible:
 			low = minf(low, (p.global_transform * p.get_aabb()).position.y)
 	return low - global_position.y
+
+
+# --- seated in the auto -------------------------------------------------------
+
+## Sits him in the auto: `kind` "drive" (hands on the handlebar) or "ride"
+## (the passenger, hands on his thighs). Draft 4 has no Mixamo sitting
+## clip, so the pose is made here from "idle"'s first frame with the legs
+## and arms turned to point where [d4_seated] says. Place the rig with
+## seated_hip_height() so his hips rest on the seat.
+func sit(kind: String) -> void:
+	var clip := "seat/sit_" + kind
+	if not anim.has_animation(clip):
+		if not anim.has_animation_library("seat"):
+			anim.add_animation_library("seat", AnimationLibrary.new())
+		anim.get_animation_library("seat").add_animation("sit_" + kind, _seated_clip(kind))
+	play(clip)
+
+
+## Height of his hips above the rig's origin when seated (metres).
+func seated_hip_height() -> float:
+	var idle := anim.get_animation("idle")
+	for t in idle.get_track_count():
+		if idle.track_get_type(t) == Animation.TYPE_POSITION_3D and String(idle.track_get_path(t)).ends_with(B + "Hips"):
+			return (idle.track_get_key_value(t, 0) as Vector3).y * skeleton.motion_scale
+	return MIXAMO_HIP_HEIGHT * skeleton.motion_scale
+
+
+func _seated_clip(kind: String) -> Animation:
+	var idle := anim.get_animation("idle")
+	var c := func(k: String) -> Vector3: return Config.value("d4_seated", k)
+	# Every bone's rotation in idle's first frame.
+	var rot := {}
+	for t in idle.get_track_count():
+		if idle.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+			rot[String(idle.track_get_path(t)).get_slice(":", 1)] = idle.track_get_key_value(t, 0)
+	# Where each limb bone should point, in his own frame (x = his left,
+	# y = up, z = forward); the numbers are for his left side.
+	# Sit up straight first (the legs and arms are aimed after, so they hang
+	# off the straightened body).
+	_aim_bone(rot, B + "Hips", B + "Spine", c.call(kind + "_spine").normalized())
+	_aim_bone(rot, B + "Spine", B + "Spine1", c.call(kind + "_spine").normalized())
+	_aim_bone(rot, B + "Spine1", B + "Spine2", c.call(kind + "_spine").normalized())
+	var aims := [["UpLeg", "Leg", c.call("thigh")], ["Leg", "Foot", c.call("shin")],
+			["Foot", "ToeBase", c.call("foot")],
+			["Arm", "ForeArm", c.call(kind + "_upper_arm")], ["ForeArm", "Hand", c.call(kind + "_forearm")]]
+	for side in ["Left", "Right"]:
+		for a: Array in aims:
+			var aim: Vector3 = a[2]
+			if side == "Right":
+				aim.x = -aim.x
+			_aim_bone(rot, B + side + a[0], B + side + a[1], aim.normalized())
+	var out := Animation.new()
+	out.length = 1.0
+	out.loop_mode = Animation.LOOP_LINEAR
+	for t in idle.get_track_count():
+		var type := idle.track_get_type(t)
+		if type != Animation.TYPE_ROTATION_3D and type != Animation.TYPE_POSITION_3D:
+			continue
+		var path := idle.track_get_path(t)
+		var bone := String(path).get_slice(":", 1)
+		var value: Variant = idle.track_get_key_value(t, 0)
+		if type == Animation.TYPE_ROTATION_3D:
+			value = rot[bone]
+		elif bone == B + "Hips":
+			value = Vector3(0.0, (value as Vector3).y, 0.0)  # straight above his feet
+		var n := out.add_track(type)
+		out.track_set_path(n, path)
+		out.track_insert_key(n, 0.0, value)
+	return out
+
+
+## Turns `bone` (in `rot`, bone name -> local rotation) so the way to its
+## child `toward` points along `aim` (in the skeleton's frame).
+func _aim_bone(rot: Dictionary, bone: String, toward: String, aim: Vector3) -> void:
+	var i := skeleton.find_bone(bone)
+	var child := skeleton.find_bone(toward)
+	if i < 0 or child < 0:
+		return
+	var parent := Basis.IDENTITY
+	var p := skeleton.get_bone_parent(i)
+	while p >= 0:
+		parent = Basis(rot.get(skeleton.get_bone_name(p), skeleton.get_bone_rest(p).basis.get_rotation_quaternion())) * parent
+		p = skeleton.get_bone_parent(p)
+	var local: Quaternion = rot.get(bone, skeleton.get_bone_rest(i).basis.get_rotation_quaternion())
+	var bone_basis := parent * Basis(local)
+	var now := (bone_basis * skeleton.get_bone_rest(child).origin).normalized()
+	var turn := Quaternion(now, aim)
+	rot[bone] = (parent.inverse() * Basis(turn) * bone_basis).get_rotation_quaternion()

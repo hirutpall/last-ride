@@ -1,5 +1,5 @@
 extends Node3D
-## Draft 4 test scene, Milestones 2-6: Player 1's freeflow moves against
+## Draft 4 test scene, Milestones 2-9: Player 1's freeflow moves against
 ## five drivers (Driver A always Fat, B to E random builds) run by the
 ## driver brain: at most three attack at once (circling, attacking,
 ## retreating); the rest wait on the outer ring, and block or counter
@@ -22,9 +22,11 @@ extends Node3D
 ##                                with the stick untouched)
 ##            drag the right side of the screen to turn the camera
 ## Debug:     B                   driver brain on / off (off: they stand)
-##            K                   knock the nearest driver down for 3 s
-##                                (stand-in for Milestone 7) to watch a
-##                                waiting driver take his slot
+##            K                   knock the nearest driver down (4 s + 1 s,
+##                                no strike count) to watch helpers and a
+##                                waiting driver taking his slot
+##            J                   put the nearest driver out for good
+##                                (stand-in for Milestone 8's finisher)
 ##            G / H               every standing driver throws a heavy /
 ##                                light punch now
 ##            T / Y               add / remove a driver (up to six)
@@ -34,7 +36,16 @@ extends Node3D
 ##            1 / 2 / 3           Driver A becomes Fat / Normal / Thin
 ##            X                   impact effects and blur on / off (compare)
 ##            Z                   slow motion (x1, x0.5, x0.25, x0.1)
+##            L                   Player 1's health to 200, 50, 10, then 800
+##                                (Milestone 9: test the red bar and defeat)
+##            N                   (fight start) the five autos and B-F now
+##            P                   countdown -10 s
 ##            R                   restart
+
+## Milestone 10: start as the real fight does (scenes/test/d4_fight_start.tscn):
+## Driver A alone by a road; Player 1's first strike on him brings the call
+## and the five autos. Off (d4_arena.tscn): five drivers from the start.
+@export var start_with_call := false
 
 const SPEEDS := [1.0, 0.5, 0.25, 0.1]
 const LETTERS := ["A", "B", "C", "D", "E", "F"]
@@ -45,6 +56,13 @@ var camera: D4Camera
 var hud: D4Hud
 var impact: D4Impact
 var blur: D4Blur
+## Milestone 9: the police ending.
+var ending: D4Ending
+const TEST_HEALTH := [200.0, 50.0, 10.0, 800.0]
+var _health_step := -1
+var reinforcements: D4Reinforcements
+var nav: D4Navigation
+var audio: D4Audio
 var effects_on := true
 var _speed := 0
 var _last_event := ""
@@ -59,8 +77,16 @@ func _ready() -> void:
 	player = D4Player.new()
 	fight.set_player(player)
 	var builds := D4Builds.pick_for_fight(_rng)
-	for i in 5:
-		add_driver(LETTERS[i], builds[i], _ring_spot(i, 5))
+	if start_with_call:
+		_build_road()
+		add_driver("A", builds[0], Vector3(0, 0, -float(Config.value("d4_arena", "driver_a_distance"))))
+	else:
+		for i in 5:
+			add_driver(LETTERS[i], builds[i], _ring_spot(i, 5))
+	# Milestone 10: the parked autos are obstacles (baked when they park).
+	nav = D4Navigation.new()
+	add_child(nav)
+	fight.nav = nav
 	camera = D4Camera.new()
 	add_child(camera)
 	player.view = camera
@@ -73,6 +99,25 @@ func _ready() -> void:
 	hud.counter_pressed.connect(player.counter)
 	hud.fight = fight
 	hud.touch.look_dragged.connect(camera.add_look)
+	hud.restart_pressed.connect(_restart)
+	# Milestone 9: health, defeat, the police and the end screen.
+	ending = D4Ending.new()
+	add_child(ending)
+	ending.begin(fight, hud, camera)
+	if start_with_call:
+		reinforcements = D4Reinforcements.new()
+		add_child(reinforcements)
+		var road_z := -float(Config.value("d4_arena", "road_distance"))
+		reinforcements.begin(fight, add_driver, Vector3(0, 0, road_z), Vector3.RIGHT, builds.slice(1))
+		reinforcements.call_started.connect(func() -> void: _last_event = "Driver A is CALLING")
+		reinforcements.autos_arriving.connect(func() -> void: _last_event = "the autos are coming")
+		reinforcements.arrived.connect(func() -> void: _last_event = "Drivers B-F are in")
+	# Milestone 11: the fight's sounds.
+	audio = D4Audio.new()
+	add_child(audio)
+	audio.watch(fight, ending, reinforcements)
+	fight.player_defeated.connect(func() -> void: _last_event = "PLAYER 1 DEFEATED")
+	ending.police_called.connect(func(why: String) -> void: _last_event = "POLICE CALLED (%s)" % why)
 	# Milestone 3: impact feel and blur.
 	impact = D4Impact.new()
 	add_child(impact)
@@ -146,7 +191,7 @@ func _process(_delta: float) -> void:
 		D4Player.State.keys()[player.state], player.move, player.chain_step % 9 + 1,
 		("Driver " + player.target.letter) if player.target else "none"])
 	for d: D4Driver in fight.drivers:
-		lines.append("Driver %s (%s): %s%s%s   %s   strikes taken %d   knockdowns %d (%s)   punches %d (hit %d, cut short %d)" % [d.letter, D4Builds.name_of(d.build), D4Driver.Mind.keys()[d.mind], " (HEAVY)" if d.is_attacking() and d.heavy else (" (light)" if d.is_attacking() else ""), "  [ATTACKER]" if d.has_slot else "", D4Driver.State.keys()[d.state], d.strikes_taken, d.knockdowns, "finisher only" if d.needs_finisher() else "%d to next" % d.strikes_to_knockdown(), d.punches, d.punches_landed, d.punches_interrupted])
+		lines.append("Driver %s (%s): %s%s%s   %s   strikes taken %d   knockdowns %d (%s)   punches %d (hit %d, cut short %d)" % [d.letter, D4Builds.name_of(d.build), "OUT" if d.out else (D4Driver.Mind.keys()[d.mind] + (" " + d.helping.letter if d.helping else "")), " (HEAVY)" if d.is_attacking() and d.heavy else (" (light)" if d.is_attacking() else ""), "  [ATTACKER]" if d.has_slot else "", D4Driver.State.keys()[d.state], d.strikes_taken, d.knockdowns, ("FINISHER READY" if d.finisher_ready() else "finisher only") if d.needs_finisher() else "%d to next" % d.strikes_to_knockdown(), d.punches, d.punches_landed, d.punches_interrupted])
 	var s := player.stats
 	lines.append("Driver defence %s: blocked %d   countered %d (of %d strikes that reached a driver)" % ["on" if fight.drivers_defend else "OFF", s.blocked, s.countered, s.landed - s.counters_landed + s.blocked + s.countered])
 	lines.append("Strikes %d   landed %d   missed %d   glides %d   switch dashes %d   dashes %d   hits taken %d (damage %d)   attackers %d" % [s.strikes, s.landed, s.missed, s.lunges, s.switch_dashes, s.dashes, s.hits_taken, s.damage_taken, fight.brain.attackers().size()])
@@ -158,7 +203,9 @@ func _process(_delta: float) -> void:
 		lt += d.lights
 	lines.append("Driver attacks: heavy %d   light %d (%d%% heavy)   heavy waves %d" % [hv, lt, roundi(100.0 * hv / maxf(hv + lt, 1)), fight.brain.waves])
 	lines.append("Counters %d   chain dodges %d   counter-strikes landed %d   blocked %d   countered %d" % [s.counters, s.chain_dodges, s.counters_landed, s.counters_blocked, s.counters_countered])
-	lines.append("WASD move  F attack  Q counter  Space dash  |  B brain %s  K knock down  G/H heavy/light punch  T/Y add/remove driver  V defence  O practice  1/2/3 build A  X effects %s  Z slow-mo  R restart" % ["on" if fight.brain.enabled else "OFF", "on" if effects_on else "OFF"])
+	lines.append("Health %d / %d   finishers %d   health regained %d%s%s" % [player.health, player.max_health, s.finishers, int(s.healed), "   FINISHER PLAYING" if fight.finisher_running else "", "   FIGHT OVER" if fight.over else ""])
+	lines.append("Countdown %s%s   %s   nudges %d" % [D4Hud.clock(ending.time_left), " (paused)" if fight.finisher_running and ending.counting else ("" if ending.counting else " (stopped)"), ("reinforcements: " + D4Reinforcements.Phase.keys()[reinforcements.phase]) if reinforcements else "", fight.drivers.reduce(func(t, x): return t + x.nudges, 0)])
+	lines.append("WASD move  F attack  Q counter  Space dash  |  B brain %s  K knock down  J put out  G/H heavy/light punch  T/Y add/remove driver  V defence  O practice  1/2/3 build A  X effects %s  Z slow-mo  L health  P clock -10 s  N autos now  R restart" % ["on" if fight.brain.enabled else "OFF", "on" if effects_on else "OFF"])
 	hud.debug_label.text = "\n".join(lines)
 
 
@@ -184,6 +231,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				var near: Node3D = fight.nearest_driver(player.global_position)
 				if near:
 					near.knock_down()
+			KEY_J:
+				var target: Node3D = fight.nearest_driver(player.global_position)
+				if target:
+					target.put_out()
 			KEY_Y:
 				if fight.drivers.size() > 1:
 					fight.remove_driver(fight.drivers[-1])
@@ -202,9 +253,16 @@ func _unhandled_input(event: InputEvent) -> void:
 					impact._saved_speed = SPEEDS[_speed]  # applied when the freeze ends
 				else:
 					Engine.time_scale = SPEEDS[_speed]
+			KEY_N:
+				if reinforcements:
+					reinforcements.arrive_now()
+			KEY_P:
+				ending.skip_time(10.0)
+			KEY_L:
+				_health_step = (_health_step + 1) % TEST_HEALTH.size()
+				player.set_health(TEST_HEALTH[_health_step])
 			KEY_R:
-				Engine.time_scale = 1.0
-				get_tree().reload_current_scene()
+				_restart()
 
 
 ## Debug: swap Driver A's build, keeping where he stands.
@@ -232,6 +290,10 @@ func _toggle_effects() -> void:
 		fight.strike_landed.disconnect(impact._on_strike_landed)
 		fight.player_hit.disconnect(impact._on_player_hit)
 		fight.counter_strike_started.disconnect(impact._on_counter_strike)
+		fight.driver_knocked_down.disconnect(impact._on_knocked_down)
+		fight.finisher_started.disconnect(impact._on_finisher_started)
+		fight.finisher_landed.disconnect(impact._on_finisher_landed)
+		fight.finisher_ended.disconnect(impact._on_finisher_ended)
 		blur.player = null
 
 
@@ -252,3 +314,31 @@ func practice() -> void:
 	player.global_position = Vector3.ZERO
 	player.rotation.y = 0.0
 	fight.drivers[0].global_position = Vector3(0, 0, -4.0)
+
+
+func _restart() -> void:
+	Engine.time_scale = 1.0
+	get_tree().reload_current_scene()
+
+
+## Milestone 10: a road across the view, [d4_arena] road_distance metres in
+## front of Player 1's start, for the autos.
+func _build_road() -> void:
+	var road := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(60, float(Config.value("d4_arena", "road_width")))
+	road.mesh = plane
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.22, 0.22, 0.24)
+	road.material_override = m
+	road.position = Vector3(0, 0.01, -float(Config.value("d4_arena", "road_distance")))
+	add_child(road)
+	var line := MeshInstance3D.new()
+	var lp := PlaneMesh.new()
+	lp.size = Vector2(60, 0.15)
+	line.mesh = lp
+	var lm := StandardMaterial3D.new()
+	lm.albedo_color = Color(0.9, 0.85, 0.5)
+	line.material_override = lm
+	line.position = road.position + Vector3(0, 0.005, 0)
+	add_child(line)

@@ -130,6 +130,13 @@ func _update(delta: float, snap: bool) -> void:
 		focus = chest.lerp(target.global_position + Vector3.UP * 1.2, _focus_toward)
 		if to.length() > 0.3:
 			want_yaw = atan2(-to.x, -to.z)
+	# Milestone 8: the finisher is framed from the side, so neither body hides
+	# the other.
+	if fight.finisher_running and fight.finisher_target:
+		var line := fight.finisher_target.global_position - p.global_position
+		line.y = 0.0
+		if line.length() > 0.1:
+			want_yaw = atan2(-line.x, -line.z) + deg_to_rad(float(Config.value("d4_finisher", "side_angle")))
 	var k := 1.0 if snap else clampf(_turn_smoothing * delta, 0.0, 1.0)
 	_yaw = lerp_angle(_yaw, want_yaw, k)
 
@@ -146,6 +153,12 @@ func _update(delta: float, snap: bool) -> void:
 	if _push_left > 0.0:
 		_push_left -= delta
 		want_distance -= _push_in * clampf(_push_left / _push_length * 2.0, 0.0, 1.0)
+	# Milestone 8: zoom in on the finisher, aimed between the two.
+	if fight.finisher_running and fight.finisher_target:
+		want_distance = Config.value("d4_finisher", "zoom_distance")
+		focus = chest.lerp(fight.finisher_target.global_position + Vector3.UP * 1.0, float(Config.value("d4_finisher", "zoom_focus")))
+		# Game time runs slowly: zoom at the real pace.
+		delta /= maxf(Engine.time_scale, 0.05)
 	_current_distance = lerpf(_current_distance, want_distance, 1.0 if snap else clampf(3.0 * delta, 0.0, 1.0))
 
 	_focus = _focus.lerp(focus, 1.0 if snap else clampf(_follow_smoothing * delta, 0.0, 1.0))

@@ -124,6 +124,8 @@ The fight starts as in Draft 3. The only changes are how the reinforcement autos
 | A driver cannot find a route | He circles in place until a gap opens, then the unstuck nudge applies |
 | Player 1 never attacks | Driver A attacks after about 3 s and the fight continues as in Draft 3 |
 
+*As built (Milestone 10; test scene `scenes/test/d4_fight_start.tscn`):* Player 1's first strike on Driver A (a counter-strike counts) sets it off once. A hits back with a heavy attack (the "!", so it can be countered), then, as soon as he is free (up again if he was knocked down), takes out his phone for 2 s with the "naninina" bubble. He can't be hurt or stunned while calling, holds no attacker slot, and the call always completes. "Drivers left" counts the five on the way from the moment the call starts. Five autos drive in along the road over 1 s, 2 from behind and 3 from ahead (no auto drives through another's spot), each in its own lane, and swing into five fixed spots in a straight row on the fight's side of the road, 3.5 m from the centre line, level with the fight, 4.6 m apart (a 1.7 m gap between autos). If a spot would land within 2 m of Player 1 or a driver, the whole row slides along the road a spot at a time. Drivers B to F get out on the fight side; all six are in play 3 s after the call starts. When the autos park, a navigation mesh is baked at run time (a flat 60 m square round the fight with each auto's footprint cut out, widened by 0.5 m), and every driver walks the shortest way round them. A driver who wants to move but stays within 0.25 m for 2 s is nudged 0.8 m along his path to a clear spot. Player 1 slides along an auto's side. *The countdown with the Draft 4 fight (designer request):* 3:00 at the top centre from the moment the fight begins, red in the last 10 s. It counts in game time, so a hit freeze or debug slow motion slows it too. It is paused for the whole of every finisher, its hit stops included, so a finisher costs no clock time. It stops for good when Player 1 is defeated or the last driver goes out, even mid-finisher (the all-out end screen gives the time left). At 0:00 the police come, and Player 1 and the drivers stop fighting: a buffered strike or counter chain is dropped, a strike or finisher already playing finishes, then he stands.
+
 ## Player 1 moves
 
 Player 1 fights freeflow style: one Attack button, the stick picks the target, and he glides to the target as the strike plays.
@@ -233,6 +235,7 @@ The drivers fight back: they attack, circle, counter, block and help each other.
 - Player 1 can stop it by hitting the helper.
 - No driver helps after a finisher, after a driver is out for good, or when a driver’s health is completely depleted.
 - The helper counts as inactive, so he cannot be one of the three attackers while he helps.
+- *As built (Milestone 7):* the brain sends the nearest waiting driver (no attacker slot, not in a heavy wave) the moment a driver goes down, within the first 3 s. He runs over (4 m/s) and stands beside him; the downed driver gets up 2 s after the knockdown (or at once, if the helper arrives later), and both play the pull-up together over the 1 s get-up. Once Player 1 hits a helper, that knockdown gets no other helper and the normal 4 s comes back.
 
 ## Knockdowns, strike counts and the finisher
 
@@ -271,8 +274,9 @@ That is 19 strikes per driver and 114 for all six drivers. Drivers show no healt
 **Cues instead of health bars**
 
 - Drivers slump and limp more with each knockdown.
-- A driver **one strike from a knockdown** wobbles.
+- A driver wobbles once he is **finisher-ready**, or once he is struck while working towards his **last (4th) knockdown** (designer change; was: one strike from any knockdown).
 - After his 4th knockdown and getting up, a **finisher-ready icon** shows above his head.
+- *As built (Milestone 7):* the knockdown-stage circle (kept from Draft 3) floats just above each head: red, orange, yellow, then blue while he works towards knockdowns 1 to 4. After his 4th knockdown, once he is up, it glows and blinks green: this is the finisher-ready icon. It hides while his "!" shows and once he is out. The wobble is a slow sway (4.2°, 1.6 times a second; designer change: 40% less); the slump, head droop and limp grow with each knockdown, and he moves 7% slower per knockdown.
 - A “Drivers left: N” counter shows how many drivers are still in the fight.
 
 **The finisher**
@@ -282,10 +286,13 @@ That is 19 strikes per driver and 114 for all six drivers. Drivers show no healt
 - The other drivers are **stunned** for the length of the move, then resume attacking. The finisher cannot be blocked or countered.
 - The driver is out for good and Player 1 regains **15 health**.
 - No driver helps him afterwards.
+- *As built (Milestone 8):* the finisher plays when Attack picks a finisher-ready driver (dashing in first if he is far), or the last driver lying after his 4th knockdown. The game runs at half speed for it, so the 2.0 s move is 1.0 s of game time; the camera zooms to 3 m and frames it from the side (70° off the line between them), so neither body hides the other. A punch already under way from another driver is cut off harmlessly. Health (Milestone 9) and the countdown (Milestone 10) will use the new finisher_started / finisher_ended signals; until then the 15 health is counted in the readout. The imported death clip (finisher_react) is re-aligned when loaded: it started 103° round and 1.5 m off, so the driver snapped round; now he starts as he stands, facing Player 1, and ends on his back facing him. *Designer changes:* the death fall is turned another 90° to the left; the finisher's six blows (a hook, three knees, two punches) each land on the driver: measured from the clip, each lands 10–29° to Player 1's right and 0.43–0.67 m out, so he turns left by that angle and stands at that reach plus the driver's body radius at every contact; the driver jolts at each and the last fells him. Every finisher blow hits massively: a big flash, a burst of fast sparks, a minute camera shake and a short hit stop (the game all but stops for 0.05 s); the last blow more so (0.12 s). The move is shortened by the time the stops take, so it still lasts 2.0 s.
 
 ## Health, damage and balance numbers
 
 Player 1 starts with **800 health**. All numbers below go in the one data file and are starting points to tune by playtesting.
+
+*As built (Milestone 9):* Player 1 has 800 health (`[d4_health]`), shown by the health bar at the top left (it turns red below a quarter) with the combo counter under it. Each driver blow takes its build's damage (Fat 15, Normal 10, Thin 7; a light attack 70% of that). Each finisher gives 15 back, never above 800. At 0 he is defeated: he falls and stays down, Attack, Dash and Counter do nothing, a punch already on its way hits nothing, and the drivers stand down. 1.5 s later the police drive in across the view and stop in front of him, and 1.5 s after they stop the end screen shows with Restart. When "Drivers left" reaches 0 the police come the same way. The countdown (and its police at 00:00) comes with Milestone 10. Test arena: L sets health to 200, 50, 10, then 800.
 
 | Setting | Value |
 | --- | --- |
@@ -352,10 +359,21 @@ A player who counters about half of all attacks wins comfortably. A player who c
 | `driver_pull_up` | A helper pulls a driver up |
 | `finisher_slowmo_in`, `finisher_slowmo_out` | The finisher zoom starts and ends |
 | `autos_park` | The five autos finish parking in a line |
+| `footstep` | Each stride Player 1 or a driver walks or runs (designer addition) |
+| `auto_start`, `auto_stop`, `auto_brake` | The real game's auto pulls away, halts, brakes hard (designer addition) |
+| `autos_engine` | The five autos race in (designer addition) |
+| `player_punch_swing`, `player_kick_swing` | Player 1 throws a punch or kick (designer addition) |
+| `player_punch`, `player_kick` | Player 1's punch or kick lands (designer addition) |
+| `player_hurt`, `driver_hurt` | Grunts when hit (designer addition) |
+| `driver_yell` | Each of Drivers B to F as he gets out of his auto (designer addition) |
+| `slowmo_engage` | The finisher's slow motion starts (designer addition) |
+| `player_death`, `driver_death` | Player 1 is defeated; a driver is put out (designer addition) |
 
 Plus the Draft 3 fight cues, including `fight_start`, `phone_call`, `autos_arrive`, `strike_light`, `strike_heavy`, `counter_warning`, `counter_success`, `player_hit`, `knockdown`, `getup`, `finisher_ready`, `finisher`, `driver_out`, `player_low_health`, `timer_warning` and `police_siren`.
 
 Rules: effects channel, a limit on how many attack sounds play at once (the three attackers), a missing file is skipped quietly and logged, short cues as mono `.wav` or `.ogg`, loops as `.ogg`.
+
+*As built (Milestone 11):* every cue above has a placeholder `.wav` in the `audio` folder, generated from simple waveforms by `scripts/tools/make_placeholder_sounds.gd` (Godot ships no sounds). A real recording dropped in under the same name replaces it, and the tool never overwrites a file. `D4Audio` plays them from the fight's signals on the SFX bus. Driver whooshes play by build just before the blow lands, at most 3 at once. The heartbeat loops while health is under a quarter, the timer ticks each second of the last 10, and the police car plays `police_siren`. *Designer additions:* `footstep` (Player 1 and every driver, positional, one per stride walked or run); the auto's `auto_start`, `auto_stop` and `auto_brake`, with `engine_rev` now running whenever the real game's auto moves, its pitch rising with speed; `autos_engine` as the five autos race in, with the braking screech timed to their swing into the spots; Player 1's `player_punch_swing` and `player_kick_swing`, then `player_punch` and `player_kick` impacts; grunts `player_hurt` and `driver_hurt`; `driver_yell` as each of B to F gets out; `slowmo_engage` as the finisher starts; and `player_death` and `driver_death`. Voices are pitched by build (Fat lower, Thin higher). Drivers have no kicks yet, so there is no driver-kick sound. Numbers: `[d4_audio]` and `[auto_sounds]`.
 
 **HUD**
 
@@ -415,7 +433,9 @@ There is no HUD cue for a driver’s block or counter, by design.
 9. Player 1 health (800), defeat, the police and the end screen.
 10. The call, the five autos parking in a line, navigation around them, and the 180 s countdown.
 11. Audio wiring.
-12. An Android Emulator performance run with six drivers and five autos.
+12. An Android Emulator performance run with six drivers and five autos. *(Postponed by the designer on 2026-12-18; Draft 4 ends at Milestone 11 for now.)*
+
+*As built (after Milestone 11):* the real game now plays the Draft 4 fight after the snap (`D4Session`; `[draft4] fight = false` brings back Draft 3). Player 1 and Driver A use the Draft 4 models from the very start: seated in the auto (a sitting pose built from the bones, `[d4_seated]`), walking at the shops and at the snap. Driver A is the Fat build throughout.
 
 **Worked examples**
 

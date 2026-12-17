@@ -33,6 +33,24 @@ signal strike_blocked(driver: Node3D)
 signal strike_countered(driver: Node3D)
 ## A driver is knocked down (his `number`-th knockdown).
 signal driver_knocked_down(driver: Node3D, number: int)
+## A driver is out for good (Milestone 8's finisher; the arena's J key now).
+signal driver_out(driver: Node3D)
+## Milestone 8: the finisher starts (Player 1 on `driver`), its blow lands,
+## and it ends (the countdown pauses between start and end; Player 1 regains
+## `heal` health at the end).
+signal finisher_started(driver: Node3D)
+signal finisher_landed(driver: Node3D)
+signal finisher_ended(driver: Node3D, heal: float)
+## Milestone 9: Player 1's health changed; he is defeated (health 0); the
+## fight is over (no more attacks: the drivers stand down).
+signal player_health_changed(health: float, max_health: float)
+signal player_defeated
+signal fight_over
+## Milestone 11 (audio): a driver is on his feet again; a driver sets off to
+## help a downed one; a helper pulls `driver` up.
+signal driver_got_up(driver: Node3D)
+signal driver_help_started(helper: Node3D)
+signal driver_pulled_up(driver: Node3D)
 
 const DRIVER_LAYER := 4  # physics layer 3: drivers (for the target cast)
 
@@ -46,6 +64,12 @@ var brain: D4Brain
 ## Milestone 6: drivers block and counter ordinary strikes (off in
 ## practice).
 var drivers_defend := true
+## Milestone 9: true once Player 1 is defeated or the police are called.
+var over := false
+## Milestone 10: the parked autos as obstacles (null: open ground).
+var nav: D4Navigation
+## Milestone 10: drivers called but not here yet (counted in Drivers left).
+var incoming := 0
 
 var _cast: ShapeCast3D
 var _cast_range := 5.0
@@ -191,3 +215,64 @@ func remove_driver(d: Node3D) -> void:
 		player.forget(d)
 	brain.forget(d)
 	d.queue_free()
+
+
+## Milestone 7: drivers not yet out for good (the HUD's "Drivers left").
+func drivers_left() -> int:
+	return drivers.filter(func(d: Node3D) -> bool: return not d.out).size() + incoming
+
+
+## `d` is the only driver left in the fight.
+func is_last(d: Node3D) -> bool:
+	return not d.out and drivers_left() == 1
+
+
+## Milestone 8: a finisher is playing (the others are stunned, the game is
+## in slow motion), on `finisher_target`.
+var finisher_running := false
+var finisher_target: Node3D = null
+var _speed_before_finisher := 1.0
+
+
+## The finisher begins: the others are stunned and the game slows down.
+func start_finisher(d: Node3D) -> void:
+	finisher_running = true
+	finisher_target = d
+	finisher_started.emit(d)  # (the hit freeze lets go of the game speed first)
+	_speed_before_finisher = Engine.time_scale
+	Engine.time_scale = _speed_before_finisher * float(Config.value("d4_finisher", "slow_motion"))
+	for o: Node3D in drivers:
+		if o != d:
+			o.stun(true)
+
+
+## The finisher is over: normal speed, the others recover and resume.
+func end_finisher() -> void:
+	var d := finisher_target
+	Engine.time_scale = _speed_before_finisher
+	finisher_running = false
+	finisher_target = null
+	for o: Node3D in drivers:
+		if is_instance_valid(o):
+			o.stun(false)
+	finisher_ended.emit(d, float(Config.value("d4_finisher", "heal")))
+
+
+## Milestone 9: Player 1's health ran out (D4Player._defeat()).
+func defeat_player() -> void:
+	player_defeated.emit()
+	end_fight()
+
+
+## Milestone 9: the fight stops: the brain hands out no more attacks and
+## every driver stands down (a punch already on its way hits nothing).
+func end_fight() -> void:
+	if over:
+		return
+	over = true
+	brain.enabled = false
+	for d: D4Driver in drivers:
+		d.stand_down()
+	if player:
+		player.stand_down()
+	fight_over.emit()

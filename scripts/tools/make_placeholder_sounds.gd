@@ -1,6 +1,7 @@
 extends SceneTree
 ## TOOL (not part of the game): writes simple placeholder sound files into
-## the audio folder, one per Draft 2 cue, made from basic waveforms.
+## the audio folder, one per Draft 2 cue and (Draft 4 Milestone 11) one per
+## Draft 3 and Draft 4 fight cue, made from basic waveforms.
 ## Godot has no built-in sound library, so these stand in until real
 ## free-licence recordings are added under the same file names.
 ##
@@ -26,6 +27,56 @@ func _initialize() -> void:
 		"engine_rev": _engine(),
 		"brake_screech": _screech(),
 		"door_slam": _door(),
+		# Draft 3 fight cues (Draft 4 Milestone 11).
+		"fight_start": _gong(),
+		"phone_call": _ring(),
+		"autos_arrive": _multi_screech(),
+		"strike_light": _thud(150.0, 26.0, 0.25, 0.12),
+		"strike_heavy": _thud(75.0, 12.0, 0.45, 0.3),
+		"counter_warning": _wav(_bell(1500.0, 0.18, 0.45, 14.0)),
+		"counter_success": _counter_success(),
+		"player_hit": _player_hit(),
+		"knockdown": _knockdown(),
+		"getup": _sweep(180.0, 320.0, 0.35, 0.3, 0.25),
+		"finisher_ready": _triad(),
+		"finisher": _boom(),
+		"driver_out": _falling_bell(),
+		"player_low_health": _heartbeat(),
+		"timer_warning": _tick(),
+		"police_siren": _siren(),
+		# Draft 4 cues (Milestone 11).
+		"dash_whoosh": _whoosh(500.0, 2200.0, 0.22, 0.5),
+		"dodge_back": _whoosh(1800.0, 600.0, 0.2, 0.45),
+		"chain_dodge": _double_whoosh(),
+		"counter_chained": _counter_chained(),
+		"counter_blocked": _counter_blocked(),
+		"driver_block": _clack(900.0, 0.12),
+		"driver_counter": _driver_counter(),
+		"strike_miss_blocked": _thud(110.0, 30.0, 0.05, 0.15),
+		"fat_swing": _whoosh(250.0, 700.0, 0.32, 0.45),
+		"normal_swing": _whoosh(400.0, 1100.0, 0.25, 0.4),
+		"thin_swing": _whoosh(700.0, 1800.0, 0.18, 0.35),
+		"driver_help_run": _footsteps(),
+		"driver_pull_up": _sweep(140.0, 260.0, 0.4, 0.35, 0.15),
+		"finisher_slowmo_in": _sweep(900.0, 120.0, 0.6, 0.4, 0.35),
+		"finisher_slowmo_out": _sweep(120.0, 900.0, 0.45, 0.35, 0.35),
+		"autos_park": _autos_park(),
+		# Designer request (Milestone 11): more sounds.
+		"footstep": _footstep(),
+		"auto_start": _auto_start(),
+		"auto_stop": _auto_stop(),
+		"auto_brake": _brake_squeal(),
+		"autos_engine": _autos_engine(),
+		"player_punch_swing": _whoosh(600.0, 2000.0, 0.14, 0.4),
+		"player_kick_swing": _whoosh(300.0, 1300.0, 0.24, 0.5),
+		"player_punch": _punch(),
+		"player_kick": _kick(),
+		"player_hurt": _voice(210.0, 150.0, 0.28, 700.0, 1150.0, 0.25, 0.55),
+		"player_death": _voice(230.0, 90.0, 1.1, 650.0, 1050.0, 0.3, 0.6),
+		"slowmo_engage": _slowmo_engage(),
+		"driver_yell": _voice(170.0, 260.0, 0.55, 750.0, 1200.0, 0.2, 0.6),
+		"driver_hurt": _voice(140.0, 100.0, 0.25, 600.0, 1000.0, 0.3, 0.55),
+		"driver_death": _voice(150.0, 60.0, 1.2, 550.0, 900.0, 0.35, 0.6),
 	}
 	for cue_name: String in sounds:
 		var path := ProjectSettings.globalize_path(FOLDER + cue_name + ".wav")
@@ -160,6 +211,390 @@ func _door() -> AudioStreamWAV:
 		var clack := randf_range(-1.0, 1.0) * exp(-t * 60.0) * 0.5
 		s.append(thump + clack)
 	return _wav(s)
+
+
+# --- fight cues (Draft 4 Milestone 11) ---------------------------------------
+
+## A punch: a low sine thump (`freq` Hz, falling `decay`) with a noise
+## crack of `crack` loudness, `seconds` long.
+func _thud(freq: float, decay: float, crack: float, seconds: float) -> AudioStreamWAV:
+	var n := int(RATE * seconds)
+	var s := PackedFloat32Array()
+	for i in n:
+		var t := float(i) / RATE
+		var body := sin(TAU * freq * t * (1.0 - 0.4 * t)) * exp(-t * decay) * 0.85
+		var hit := randf_range(-1.0, 1.0) * exp(-t * 70.0) * crack
+		s.append(body + hit)
+	return _wav(s)
+
+
+## Air: filtered noise whose brightness sweeps from `from` to `to` Hz.
+func _whoosh_samples(from: float, to: float, seconds: float, volume: float) -> PackedFloat32Array:
+	var n := int(RATE * seconds)
+	var s := PackedFloat32Array()
+	var low := 0.0
+	for i in n:
+		var t := float(i) / n
+		var cutoff := lerpf(from, to, t)
+		var k := clampf(TAU * cutoff / RATE, 0.0, 1.0)
+		low += (randf_range(-1.0, 1.0) - low) * k
+		s.append(low * sin(PI * t) * volume * 2.0)
+	return s
+
+
+func _whoosh(from: float, to: float, seconds: float, volume: float) -> AudioStreamWAV:
+	return _wav(_whoosh_samples(from, to, seconds, volume))
+
+
+func _double_whoosh() -> AudioStreamWAV:
+	var s := _whoosh_samples(800.0, 2400.0, 0.12, 0.45)
+	_append(s, _whoosh_samples(900.0, 2800.0, 0.12, 0.45))
+	return _wav(s)
+
+
+## A tone gliding from `from` to `to` Hz (with a little noise).
+func _sweep(from: float, to: float, seconds: float, volume: float, noise: float) -> AudioStreamWAV:
+	var n := int(RATE * seconds)
+	var s := PackedFloat32Array()
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / n
+		phase += TAU * lerpf(from, to, t) / RATE
+		var env := minf(1.0, t * 20.0) * minf(1.0, (1.0 - t) * 6.0)
+		s.append((sin(phase) * volume + randf_range(-1.0, 1.0) * noise * volume) * env)
+	return _wav(s)
+
+
+func _clack_samples(freq: float, seconds: float) -> PackedFloat32Array:
+	var n := int(RATE * seconds)
+	var s := PackedFloat32Array()
+	for i in n:
+		var t := float(i) / RATE
+		s.append((sin(TAU * freq * t) * 0.5 + randf_range(-1.0, 1.0) * 0.4) * exp(-t * 45.0))
+	return s
+
+
+func _clack(freq: float, seconds: float) -> AudioStreamWAV:
+	return _wav(_clack_samples(freq, seconds))
+
+
+func _gong() -> AudioStreamWAV:
+	var n := int(RATE * 1.2)
+	var s := PackedFloat32Array()
+	for i in n:
+		var t := float(i) / RATE
+		var tone := sin(TAU * 110.0 * t) + 0.5 * sin(TAU * 167.0 * t) + 0.3 * sin(TAU * 233.0 * t)
+		s.append(tone * exp(-t * 3.0) * minf(1.0, t / 0.01) * 0.4)
+	return _wav(s)
+
+
+func _ring() -> AudioStreamWAV:
+	# A phone ringing: two bursts of 440 + 480 Hz.
+	var s := PackedFloat32Array()
+	for burst in 2:
+		var n := int(RATE * 0.4)
+		for i in n:
+			var t := float(i) / RATE
+			s.append((sin(TAU * 440.0 * t) + sin(TAU * 480.0 * t)) * 0.22 * minf(1.0, (0.4 - t) * 30.0))
+		for i in int(RATE * 0.2):
+			s.append(0.0)
+	return _wav(s)
+
+
+func _multi_screech() -> AudioStreamWAV:
+	# Several brakes at once, slightly out of step.
+	var length := 1.0
+	var n := int(RATE * length)
+	var s := PackedFloat32Array()
+	var phases := [0.0, 0.0, 0.0]
+	var pitches := [2100.0, 2450.0, 2800.0]
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		for k in 3:
+			phases[k] += TAU * (pitches[k] + 200.0 * sin(TAU * (11.0 + k * 3.0) * t)) / RATE
+			v += sin(phases[k]) * 0.18
+		var env := minf(1.0, t / 0.05) * clampf((length - t) / 0.4, 0.0, 1.0)
+		s.append((v + randf_range(-1.0, 1.0) * 0.1) * env)
+	return _wav(s)
+
+
+func _counter_success() -> AudioStreamWAV:
+	var s := _whoosh_samples(1200.0, 3000.0, 0.1, 0.4)
+	_append(s, _bell(1760.0, 0.25, 0.4, 12.0))
+	return _wav(s)
+
+
+func _counter_chained() -> AudioStreamWAV:
+	var s := _bell(1980.0, 0.08, 0.35, 20.0)
+	_append(s, _bell(2640.0, 0.2, 0.35, 14.0))
+	return _wav(s)
+
+
+func _counter_blocked() -> AudioStreamWAV:
+	var s := _clack_samples(700.0, 0.1)
+	var n := int(RATE * 0.25)
+	for i in n:
+		var t := float(i) / RATE
+		s.append(signf(sin(TAU * 120.0 * t)) * 0.25 * minf(1.0, (0.25 - t) * 20.0))
+	return _wav(s)
+
+
+func _driver_counter() -> AudioStreamWAV:
+	var s := _clack_samples(800.0, 0.06)
+	var n := int(RATE * 0.22)
+	for i in n:
+		var t := float(i) / RATE
+		s.append(sin(TAU * 85.0 * t) * exp(-t * 16.0) * 0.8 + randf_range(-1.0, 1.0) * exp(-t * 60.0) * 0.4)
+	return _wav(s)
+
+
+func _player_hit() -> AudioStreamWAV:
+	# A thud and a short low grunt.
+	var n := int(RATE * 0.35)
+	var s := PackedFloat32Array()
+	for i in n:
+		var t := float(i) / RATE
+		var thud := sin(TAU * 90.0 * t) * exp(-t * 15.0) * 0.7
+		var grunt := (sin(TAU * 130.0 * t) + 0.5 * sin(TAU * 260.0 * t)) * exp(-pow((t - 0.12) / 0.07, 2.0)) * 0.3
+		s.append(thud + grunt + randf_range(-1.0, 1.0) * exp(-t * 60.0) * 0.3)
+	return _wav(s)
+
+
+func _knockdown() -> AudioStreamWAV:
+	var n := int(RATE * 0.7)
+	var s := PackedFloat32Array()
+	for i in n:
+		var t := float(i) / RATE
+		var body := sin(TAU * 55.0 * t) * exp(-t * 6.0) * 0.8
+		var rumble := randf_range(-1.0, 1.0) * exp(-t * 8.0) * 0.25
+		s.append(body + rumble)
+	return _wav(s)
+
+
+func _triad() -> AudioStreamWAV:
+	var s := _bell(660.0, 0.1, 0.35, 12.0)
+	_append(s, _bell(830.0, 0.1, 0.35, 12.0))
+	_append(s, _bell(990.0, 0.35, 0.4, 8.0))
+	return _wav(s)
+
+
+func _boom() -> AudioStreamWAV:
+	var n := int(RATE * 1.0)
+	var s := PackedFloat32Array()
+	for i in n:
+		var t := float(i) / RATE
+		var body := sin(TAU * 45.0 * t * (1.0 - 0.3 * t)) * exp(-t * 4.0) * 0.85
+		var crack := randf_range(-1.0, 1.0) * exp(-t * 25.0) * 0.6
+		s.append(body + crack)
+	return _wav(s)
+
+
+func _falling_bell() -> AudioStreamWAV:
+	var s := _bell(880.0, 0.12, 0.35, 10.0)
+	_append(s, _bell(660.0, 0.12, 0.35, 10.0))
+	_append(s, _bell(440.0, 0.4, 0.4, 6.0))
+	return _wav(s)
+
+
+func _heartbeat() -> AudioStreamWAV:
+	# Lub-dub, once a second; loops.
+	var n := RATE
+	var s := PackedFloat32Array()
+	for i in n:
+		var t := float(i) / RATE
+		var lub := sin(TAU * 60.0 * t) * exp(-pow((t - 0.05) / 0.03, 2.0))
+		var dub := sin(TAU * 50.0 * t) * exp(-pow((t - 0.3) / 0.035, 2.0)) * 0.8
+		s.append((lub + dub) * 0.8)
+	var wav := _wav(s)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = n
+	return wav
+
+
+func _siren() -> AudioStreamWAV:
+	var half := int(RATE * 0.4)
+	var s := PackedFloat32Array()
+	for i in half * 2:
+		var t := float(i) / RATE
+		s.append(0.3 * signf(sin(TAU * (700.0 if i < half else 950.0) * t)))
+	var wav := _wav(s)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = half * 2
+	return wav
+
+
+func _footsteps() -> AudioStreamWAV:
+	var s := PackedFloat32Array()
+	for step in 4:
+		_append(s, _clack_samples(180.0, 0.06))
+		for i in int(RATE * 0.07):
+			s.append(0.0)
+	return _wav(s)
+
+
+func _autos_park() -> AudioStreamWAV:
+	# A handbrake ratchet, then an engine dying away.
+	var s := PackedFloat32Array()
+	for k in 5:
+		_append(s, _clack_samples(1400.0, 0.03))
+	var n := int(RATE * 0.6)
+	for i in n:
+		var t := float(i) / RATE
+		var saw := 2.0 * fmod(t * lerpf(60.0, 25.0, t / 0.6), 1.0) - 1.0
+		s.append(saw * 0.3 * (1.0 - t / 0.6))
+	return _wav(s)
+
+
+# --- more sounds (designer request, Milestone 11) ----------------------------
+
+## One footstep: a soft low tap with a gritty scuff.
+func _footstep() -> AudioStreamWAV:
+	var n := int(RATE * 0.09)
+	var s := PackedFloat32Array()
+	var low := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		low += (randf_range(-1.0, 1.0) - low) * 0.25
+		s.append((sin(TAU * 95.0 * t) * 0.5 + low * 0.9) * exp(-t * 55.0))
+	return _wav(s)
+
+
+## An auto rickshaw engine: a chugging saw at `rate` Hz.
+func _engine_samples(from_hz: float, to_hz: float, seconds: float, fade_in: float, fade_out: float, volume: float) -> PackedFloat32Array:
+	var n := int(RATE * seconds)
+	var s := PackedFloat32Array()
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var hz := lerpf(from_hz, to_hz, t / seconds)
+		phase += hz / RATE
+		var saw := 2.0 * fmod(phase, 1.0) - 1.0
+		var chug := 0.7 + 0.3 * sin(TAU * hz * 0.25 * t)
+		var env := minf(1.0, t / maxf(fade_in, 0.001)) * minf(1.0, (seconds - t) / maxf(fade_out, 0.001))
+		s.append((saw * 0.5 + randf_range(-1.0, 1.0) * 0.08) * chug * env * volume)
+	return s
+
+
+func _auto_start() -> AudioStreamWAV:
+	# A starter cough, then the engine catching and revving up.
+	var s := PackedFloat32Array()
+	for k in 3:
+		_append(s, _clack_samples(160.0, 0.07))
+	_append(s, _engine_samples(30.0, 75.0, 0.9, 0.05, 0.2, 0.7))
+	return _wav(s)
+
+
+func _auto_stop() -> AudioStreamWAV:
+	# The engine winding down and a last shudder.
+	var s := _engine_samples(70.0, 18.0, 0.8, 0.02, 0.3, 0.7)
+	_append(s, _clack_samples(120.0, 0.08))
+	return _wav(s)
+
+
+func _brake_squeal() -> AudioStreamWAV:
+	var length := 0.6
+	var n := int(RATE * length)
+	var s := PackedFloat32Array()
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		phase += TAU * (1900.0 + 120.0 * sin(TAU * 17.0 * t) - 300.0 * t) / RATE
+		var env := minf(1.0, t / 0.04) * clampf((length - t) / 0.25, 0.0, 1.0)
+		s.append((sin(phase) * 0.28 + randf_range(-1.0, 1.0) * 0.06) * env)
+	return _wav(s)
+
+
+func _autos_engine() -> AudioStreamWAV:
+	# Several engines racing in together.
+	var a := _engine_samples(70.0, 95.0, 0.75, 0.1, 0.15, 0.4)
+	var b := _engine_samples(82.0, 110.0, 0.75, 0.1, 0.15, 0.35)
+	for i in a.size():
+		a[i] += b[i]
+	return _wav(a)
+
+
+func _punch() -> AudioStreamWAV:
+	# A meaty smack: a short crack over a solid thump.
+	var n := int(RATE * 0.18)
+	var s := PackedFloat32Array()
+	for i in n:
+		var t := float(i) / RATE
+		var smack := randf_range(-1.0, 1.0) * exp(-t * 90.0) * 0.7
+		var body := sin(TAU * 120.0 * t * (1.0 - 1.5 * t)) * exp(-t * 22.0) * 0.8
+		s.append(smack + body)
+	return _wav(s)
+
+
+func _kick() -> AudioStreamWAV:
+	# Heavier and lower than a punch.
+	var n := int(RATE * 0.26)
+	var s := PackedFloat32Array()
+	for i in n:
+		var t := float(i) / RATE
+		var smack := randf_range(-1.0, 1.0) * exp(-t * 60.0) * 0.6
+		var body := sin(TAU * 80.0 * t * (1.0 - t)) * exp(-t * 14.0) * 0.9
+		s.append(smack + body)
+	return _wav(s)
+
+
+func _slowmo_engage() -> AudioStreamWAV:
+	# A deep boom that drags down in pitch, with air rushing out.
+	var length := 0.9
+	var n := int(RATE * length)
+	var s := PackedFloat32Array()
+	var phase := 0.0
+	var low := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		phase += TAU * lerpf(160.0, 40.0, t / length) / RATE
+		low += (randf_range(-1.0, 1.0) - low) * lerpf(0.3, 0.02, t / length)
+		var env := minf(1.0, t / 0.01) * exp(-t * 2.5)
+		s.append((sin(phase) * 0.75 + low * 0.6) * env)
+	return _wav(s)
+
+
+## A voice (grunt, yell, groan): a buzzy pulse gliding from `from` to `to`
+## Hz, shaped by two vowel resonances (`f1`, `f2` Hz), with `breath` noise.
+func _voice(from: float, to: float, seconds: float, f1: float, f2: float, breath: float, volume: float) -> AudioStreamWAV:
+	var n := int(RATE * seconds)
+	var s := PackedFloat32Array()
+	var phase := 0.0
+	var r1 := _resonator(f1, 90.0)
+	var r2 := _resonator(f2, 120.0)
+	var st1 := [0.0, 0.0]
+	var st2 := [0.0, 0.0]
+	for i in n:
+		var t := float(i) / n
+		phase += lerpf(from, to, t) * (1.0 + 0.03 * sin(TAU * 6.0 * t * seconds)) / RATE
+		var pulse := 1.0 if fmod(phase, 1.0) < 0.12 else -0.14
+		var src := pulse + randf_range(-1.0, 1.0) * breath
+		var y1 := _resonate(r1, st1, src)
+		var y2 := _resonate(r2, st2, src)
+		var env := minf(1.0, t * seconds / 0.03) * minf(1.0, (1.0 - t) * seconds / 0.15)
+		s.append((y1 + y2 * 0.6) * env)
+	# Scaled so its loudest point is `volume` (resonators ring loudly).
+	var peak := 0.0
+	for v in s:
+		peak = maxf(peak, absf(v))
+	if peak > 0.0:
+		for i in s.size():
+			s[i] = s[i] / peak * volume
+	return _wav(s)
+
+
+func _resonator(freq: float, width: float) -> Array:
+	var r := exp(-PI * width / RATE)
+	return [2.0 * r * cos(TAU * freq / RATE), -r * r]
+
+
+func _resonate(coef: Array, state: Array, x: float) -> float:
+	var y: float = x + float(coef[0]) * float(state[0]) + float(coef[1]) * float(state[1])
+	state[1] = state[0]
+	state[0] = y
+	return y
 
 
 # --- helpers ---------------------------------------------------------------

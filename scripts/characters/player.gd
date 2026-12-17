@@ -25,7 +25,7 @@ var _turn_speed: float
 var _gravity: float
 var _touch_block := false
 var _dodge_requested := false
-var _rig: HumanoidRig
+var _rig: Node3D  # HumanoidRig or D4Rig (HumanoidBody)
 
 @onready var fighter: Fighter = $Fighter
 @onready var _model: Node3D = $Model

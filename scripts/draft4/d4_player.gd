@@ -24,9 +24,13 @@ extends CharacterBody3D
 ##    (0.6 s after the first dodge, 0.4 s after the next ones),
 ##    then counter-strike each in turn (the third may block it, 50%; the
 ##    fourth may block and hit back, 50%).
+## Milestone 9: health ([d4_health] max_health, 800): each driver blow takes
+## its damage, each finisher gives heal back (never above the most); at 0
+## he is defeated: he falls, can do nothing more, and the fight ends (the
+## police come: D4Ending).
 ## Numbers: [d4_freeflow], [d4_reactions] and [d4_counter] in the data file.
 
-enum State { FREE, STRIKE, DASH, HIT, DASH_IN, COUNTER }
+enum State { FREE, STRIKE, DASH, HIT, DASH_IN, COUNTER, FINISHER, DEFEATED }
 
 var fight: D4Fight
 ## Camera used to turn stick input into a world direction.
@@ -46,16 +50,26 @@ var move := ""
 var chain_step := 0
 ## Strikes landed in a row without being hit (the HUD's combo counter).
 var combo := 0
+## Milestone 9: Player 1's health ([d4_health]).
+var health := 800.0
+var max_health := 800.0
 ## For tests and the debug readout.
 var stats := {"strikes": 0, "landed": 0, "missed": 0, "dashes": 0, "hits_taken": 0, "lunges": 0, "switch_dashes": 0, "damage_taken": 0.0,
 		"counters": 0, "chain_dodges": 0, "counter_strikes": 0, "counters_landed": 0, "counters_blocked": 0, "counters_countered": 0,
-		"blocked": 0, "countered": 0}
+		"blocked": 0, "countered": 0, "finishers": 0, "healed": 0.0}
 
 var _n := {}
 var _chain: Array = []
 var _lunge_moves: Array = []
 var _lunge_turn := 0
 var _hit_at := 0.0
+## Milestone 8: the finisher's blows in game time, each {at, yaw, dist}:
+## when it lands, how far Player 1 turns left of the driver so the limb
+## meets him, and how far from the driver's centre he stands.
+var _blow_keys: Array = []
+var _blow_next := 0
+var _blow_glide := 0.0
+var _finisher_dir := Vector3.FORWARD
 var _impact_done := false
 var _heavy := false
 var _buffered_attack := false
@@ -99,6 +113,8 @@ func _ready() -> void:
 			"switch_dash_max_time"]:
 		_n[key] = float(Config.value("d4_freeflow", key))
 	_n.reaction_speed = float(Config.value("d4_reactions", "reaction_speed"))
+	max_health = float(Config.value("d4_health", "max_health"))
+	health = max_health
 	_chain = Config.value("d4_freeflow", "chain")
 	_lunge_moves = Config.value("d4_freeflow", "lunge_moves")
 	for key: String in ["dodge_distance", "dodge_time", "dodge_clip_speed", "chain_max",
@@ -123,11 +139,13 @@ func _ready() -> void:
 ## True while he can't be hurt (dashing, dashing across to a target, or
 ## dodging in a counter).
 func is_invulnerable() -> bool:
-	return state == State.DASH or state == State.DASH_IN or state == State.COUNTER
+	return state == State.DASH or state == State.DASH_IN or state == State.COUNTER or state == State.FINISHER or state == State.DEFEATED
 
 
 ## The Attack button.
 func attack() -> void:
+	if fight and fight.over:
+		return  # Milestone 10: the fight has ended (police, defeat)
 	match state:
 		State.FREE:
 			_start_strike()
@@ -136,13 +154,17 @@ func attack() -> void:
 				_start_strike()
 			else:
 				_buffered_attack = true
+		State.FINISHER:
+			pass  # Milestone 8: nothing until the finisher ends
 		State.DASH, State.DASH_IN, State.COUNTER:
 			_buffered_attack = true
 
 
 ## The Dash button.
 func dash() -> void:
-	if state == State.DASH or state == State.DASH_IN or state == State.HIT or state == State.COUNTER or _dash_ready_in > 0.0:
+	if fight and fight.over:
+		return
+	if state == State.DASH or state == State.DASH_IN or state == State.HIT or state == State.COUNTER or state == State.FINISHER or state == State.DEFEATED or _dash_ready_in > 0.0:
 		return
 	if state == State.STRIKE and not _impact_done:
 		return  # mid-swing: the blow comes out first
@@ -164,6 +186,8 @@ func dash() -> void:
 
 ## A driver's blow connects for `damage`. Returns false if he can't be hit.
 func take_hit(from: Node3D, damage := 0.0, force := false) -> bool:
+	if state == State.DEFEATED:
+		return false
 	if is_invulnerable() and not force:
 		return false
 	_stop_tween()
@@ -176,7 +200,13 @@ func take_hit(from: Node3D, damage := 0.0, force := false) -> bool:
 	_face(from.global_position - global_position)
 	rig.play("hit_head", _n.reaction_speed, 0.0)
 	stats.hits_taken += 1
-	stats.damage_taken += damage  # health comes with Milestone 9
+	stats.damage_taken += damage
+	set_health(health - damage)
+	if health <= 0.0:
+		_end_counter()
+		fight.player_hit.emit(from)
+		_defeat()
+		return true
 	_end_counter()
 	fight.player_hit.emit(from)
 	return true
@@ -207,6 +237,10 @@ func _physics_process(delta: float) -> void:
 			_process_free(delta)
 		State.STRIKE:
 			_process_strike()
+		State.FINISHER:
+			_process_finisher()
+		State.DEFEATED:
+			velocity = Vector3.ZERO
 		State.DASH:
 			velocity = _dash_dir * (_n.dash_distance / _n.dash_time)
 			if state_time >= _n.dash_time:
@@ -235,6 +269,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _process_free(delta: float) -> void:
+	if fight and fight.over:
+		velocity = Vector3.ZERO  # the fight has ended: he stands
+		_play_loop("fight_idle")
+		return
 	var dir := move_direction()
 	var running: bool = dir.length() > _n.run_from_stick
 	velocity = dir.normalized() * (_n.run_speed if running else _n.walk_speed) if dir.length() > 0.05 else Vector3.ZERO
@@ -253,6 +291,9 @@ func _start_strike() -> void:
 	var dir := move_direction()
 	target = fight.pick_target(self, dir, view)
 	move = _chain[chain_step % _chain.size()]
+	var finishing: bool = target != null and target.finisher_open()
+	if finishing:
+		move = "finisher"  # Milestone 8
 	var glide := 0.0
 	var to := Vector3.ZERO
 	if target:
@@ -263,7 +304,7 @@ func _start_strike() -> void:
 		# away; otherwise glide in while the strike plays.
 		var far: bool = glide > _n.long_lunge
 		var dash_in: bool = far or (target != _last_target and glide > _n.switch_dash_min)
-		if far:
+		if far and not finishing:
 			move = _lunge_moves[_lunge_turn % _lunge_moves.size()]
 			_lunge_turn += 1
 			glide = to.length() - _stop_distance(move)
@@ -310,6 +351,9 @@ func _arrive() -> void:
 ## Plays the chosen strike (`move`) at `target`: faces him, glides `glide`
 ## metres to striking distance, and the blow lands after the windup.
 func _begin_strike(dir: Vector3, to: Vector3, glide: float) -> void:
+	if move == "finisher":
+		_begin_finisher(to)
+		return
 	_stop_tween()
 	_last_target = target
 	if _counter_move:
@@ -396,7 +440,9 @@ func _process_strike() -> void:
 ## it is auto-dodged too (up to four in all), and each dodge restarts the
 ## window. When it closes he counter-strikes each of them in turn.
 func counter() -> void:
-	if state == State.HIT or state == State.COUNTER or state == State.DASH:
+	if fight and fight.over:
+		return
+	if state == State.HIT or state == State.COUNTER or state == State.DASH or state == State.FINISHER or state == State.DEFEATED:
 		return
 	var d := _counterable()
 	if d == null:
@@ -660,3 +706,164 @@ func forget(d: Node3D) -> void:
 	_leftover = _leftover.filter(func(e: Array) -> bool: return e[0] != d)
 	if target == d:
 		target = null
+
+
+## Milestone 8: the finisher on `target` (finisher-ready). One move lasting
+## [d4_finisher] duration as the player sees it, in slow motion; he can't be
+## hit; the others are stunned; the blows can't be blocked or countered.
+## Each of its blows lands on the driver (see _finisher_blows); the last
+## fells him.
+func _begin_finisher(to: Vector3) -> void:
+	_stop_tween()
+	_last_target = target
+	var game_len := _finisher_length()
+	var speed: float = rig.length_of("finisher") / game_len
+	rig.play("finisher", speed, 0.0)
+	state = State.FINISHER
+	state_time = 0.0
+	_impact_done = false
+	_buffered_attack = false
+	velocity = Vector3.ZERO
+	stats.strikes += 1
+	_finisher_dir = to.normalized()
+	_finisher_dir.y = 0.0
+	_blow_keys = _finisher_blows(speed)
+	_blow_next = 0
+	var first: Dictionary = _blow_keys[0]
+	_aim_finisher(first.yaw)
+	var stop: Vector3 = target.global_position - _finisher_dir * float(first.dist)
+	stop.y = 0.0
+	_blow_glide = minf(0.15, float(first.at) * 0.8)
+	_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	_tween.tween_property(self, "global_position", stop, _blow_glide).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	fight.start_finisher(target)
+	fight.strike_started.emit(target, move)
+
+
+## The finisher's blows ([d4_finisher] blows, measured from the clip by
+## D4Animations.blows()) in game time, with where Player 1 must be for each
+## to land: a blow that lands `left` metres to his side and `forward` ahead
+## sits atan2(left, forward) off his facing, so he turns by minus that to
+## put it on the driver; it reaches sqrt(forward² + left²) from his centre,
+## so he stands that far plus the driver's body radius ([d4_freeflow]
+## body_gap), less contact_depth so the limb sinks in.
+func _finisher_blows(speed: float) -> Array:
+	var hints: Array = Config.value("d4_finisher", "blows")
+	var keys := []
+	for b: Dictionary in D4Animations.blows("finisher", hints, float(Config.value("d4_finisher", "blow_search"))):
+		var reach := Vector2(b.left, b.forward).length()
+		keys.append({
+			"at": float(b.time) / speed,
+			"yaw": -atan2(float(b.left), float(b.forward)),
+			"dist": reach + _n.body_gap - float(Config.value("d4_finisher", "contact_depth")),
+			"clip": "hit_body" if String(b.bone).ends_with("Leg") or String(b.bone).ends_with("Foot") else "hit_head"})
+	if keys.is_empty():  # no blows listed: one blow at the clip's hit moment
+		keys.append({"at": D4Animations.hit_time("finisher") / speed, "yaw": 0.0, "dist": _stop_distance("finisher"), "clip": "hit_head"})
+	return keys
+
+
+## Faces the driver, turned `yaw` radians to the left.
+func _aim_finisher(yaw: float) -> void:
+	rotation.y = atan2(-_finisher_dir.x, -_finisher_dir.z) + yaw
+
+
+func _process_finisher() -> void:
+	velocity = Vector3.ZERO
+	var valid := is_instance_valid(target)
+	# Between blows he eases from one blow's spot and angle to the next, so
+	# he is exactly placed as each one lands (and stays put once the driver
+	# falls).
+	if not _impact_done and valid:
+		var key := _blow_at(state_time)
+		_aim_finisher(key.yaw)
+		if state_time >= _blow_glide:
+			var spot: Vector3 = target.global_position - _finisher_dir * float(key.dist)
+			global_position = Vector3(spot.x, global_position.y, spot.z)
+	while not _impact_done and _blow_next < _blow_keys.size() and state_time >= float(_blow_keys[_blow_next].at):
+		var last := _blow_next == _blow_keys.size() - 1
+		var key: Dictionary = _blow_keys[_blow_next]
+		_blow_next += 1
+		_since_last_strike = 0.0
+		if not valid:
+			continue
+		stats.landed += 1
+		combo += 1
+		if last:
+			_impact_done = true
+			target.take_finisher(self)
+			fight.finisher_landed.emit(target)
+		else:
+			target.take_finisher_blow(self, key.clip)
+			fight.strike_landed.emit(target, false)
+	if state_time >= _finisher_length():
+		fight.end_finisher()
+		stats.finishers += 1
+		var heal := float(Config.value("d4_finisher", "heal"))
+		stats.healed += minf(heal, max_health - health)
+		set_health(health + heal)
+		chain_step = 0
+		target = null
+		_finish()
+
+
+## Where he should be at `t`: the next blow's spot and angle, eased in from
+## the one before (smoothstep), so he arrives as it lands.
+func _blow_at(t: float) -> Dictionary:
+	var keys := _blow_keys
+	if t <= float(keys[0].at):
+		return keys[0]
+	for i in range(1, keys.size()):
+		if t < float(keys[i].at):
+			var a: Dictionary = keys[i - 1]
+			var b: Dictionary = keys[i]
+			var w := smoothstep(float(a.at), float(b.at), t)
+			return {"yaw": lerpf(a.yaw, b.yaw, w), "dist": lerpf(a.dist, b.dist, w)}
+	return keys[keys.size() - 1]
+
+
+## The finisher's length in game time (the game runs slowly meanwhile).
+## Its hit stops (D4Impact) hold the game nearly still for a moment at each
+## blow; each costs its length x (1 - stop_speed) of real time, so the move
+## is shortened by that much to still last [d4_finisher] duration as seen.
+func _finisher_length() -> float:
+	var f := func(k: String) -> float: return float(Config.value("d4_finisher", k))
+	var blows: int = (Config.value("d4_finisher", "blows") as Array).size()
+	var lost: float = (maxi(blows - 1, 0) * f.call("blow_stop") + f.call("final_stop")) * (1.0 - f.call("stop_speed"))
+	return maxf(f.call("duration") - lost, 0.5) * f.call("slow_motion")
+
+
+
+
+## Milestone 9: sets his health (0 to max_health) and tells the fight.
+func set_health(value: float) -> void:
+	health = clampf(value, 0.0, max_health)
+	if fight:
+		fight.player_health_changed.emit(health, max_health)
+
+
+func is_defeated() -> bool:
+	return state == State.DEFEATED
+
+
+## Milestone 9: health ran out. He falls ([d4_health] defeat_clip) and
+## stays down; nothing he does counts any more; the fight ends.
+func _defeat() -> void:
+	_stop_tween()
+	state = State.DEFEATED
+	state_time = 0.0
+	_buffered_attack = false
+	chain_step = 0
+	combo = 0
+	target = null
+	velocity = Vector3.ZERO
+	rig.play(String(Config.value("d4_health", "defeat_clip")), 1.0, 0.0)
+	fight.defeat_player()
+
+
+## Milestone 10: the fight has ended (the police came, or every driver is
+## out): a counter chain or buffered strike is dropped; a strike or
+## finisher already playing finishes, then he stands.
+func stand_down() -> void:
+	_buffered_attack = false
+	if state != State.FINISHER and state != State.DEFEATED:
+		_end_counter()

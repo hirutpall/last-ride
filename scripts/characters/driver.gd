@@ -38,7 +38,7 @@ var _block_timer := 0.0
 var _stuck_time := 0.0
 var _sidestep_time := 0.0
 var _sidestep_sign := 1.0
-var _rig: HumanoidRig
+var _rig: Node3D  # HumanoidRig or D4Rig (HumanoidBody)
 
 @onready var fighter: Fighter = $Fighter
 @onready var _model: Node3D = $Model

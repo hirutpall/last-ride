@@ -94,6 +94,9 @@ static func seat_humanoids(auto: Node3D, driver_index := 0, passenger := true) -
 	var seats := [["DriverSeat/DriverPlaceholder", "sit_drive"]]
 	if passenger:
 		seats.append(["PassengerSeat/PlayerPlaceholder", "sit_ride"])
+	if driver_index == 0 and HumanoidBody.draft4():
+		_seat_draft4(auto, seats)
+		return
 	for seat: Array in seats:
 		var holder: MeshInstance3D = auto.get_node(seat[0])
 		holder.mesh = null
@@ -113,6 +116,20 @@ static func seat_humanoids(auto: Node3D, driver_index := 0, passenger := true) -
 		rig.position = Vector3(0, Config.value("humanoid", "seated_rig_height") - 0.4, 0)
 		holder.add_child(rig)
 		rig.play(seat[1])
+
+
+## The real game's own auto with [draft4] fight on: Player 1 and Driver A
+## sit in the Draft 4 models (D4Rig.sit), hips on the seat.
+static func _seat_draft4(auto: Node3D, seats: Array) -> void:
+	for seat: Array in seats:
+		var holder: MeshInstance3D = auto.get_node(seat[0])
+		holder.mesh = null
+		var who := HumanoidBody.Who.PLAYER if seat[1] == "sit_ride" else HumanoidBody.Who.DRIVER_A
+		var rig: D4Rig = HumanoidBody.make(who)
+		rig.name = "Humanoid"
+		holder.add_child(rig)
+		rig.sit("ride" if who == HumanoidBody.Who.PLAYER else "drive")
+		rig.position = Vector3(0, float(Config.value("d4_seated", "hip_height")) - rig.seated_hip_height(), 0)
 
 
 ## Shows or hides the seated player (hidden while on foot).
