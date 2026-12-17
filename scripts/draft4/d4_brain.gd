@@ -42,9 +42,13 @@ var wave_sizes: Array = []
 var followers_started := 0
 var _wave_on := false
 var _wave_clock := 0.0
-var _wave_times: Array = []
-var _wave_used: Array = []
+## The planned followers still to start: [driver, time into the wave].
+var wave_plan: Array = []
+var _wave_lead: D4Driver = null
 var _a := {}
+## Game time, and when the last light wind-up started.
+var _clock := 0.0
+var _last_light := -100.0
 ## Every attack so far, and the heavy ones (followers included), to keep
 ## the heavy share on target.
 var attacks_total := 0
@@ -56,7 +60,7 @@ func _ready() -> void:
 	_chain_attackers = Config.value("d4_counter", "chain_attackers")
 	_fill_delay = Config.value("d4_brain", "slot_fill_delay")
 	_far = Config.value("d4_brain", "far_distance")
-	for key: String in ["heavy_share", "follow_chance", "wave_time", "share_correction"]:
+	for key: String in ["heavy_share", "follow_chance", "wave_time", "share_correction", "light_gap"]:
 		_a[key] = float(Config.value("d4_attacks", key))
 	_a.followers_min = int(Config.value("d4_attacks", "followers_min"))
 	_a.followers_max = int(Config.value("d4_attacks", "followers_max"))
@@ -80,6 +84,7 @@ func in_chain() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	_clock += delta
 	if fight == null or fight.player == null:
 		return
 	if not enabled:
@@ -156,6 +161,12 @@ func choose_heavy(d: D4Driver, paused := false) -> bool:
 	# The worked-out chance, nudged towards heavy_share by how far off the
 	# fight has been so far (overlapping waves start fewer followers than the
 	# sum assumes).
+	# During a wave only its planned drivers attack heavy (designer change).
+	if _wave_on:
+		if paused:
+			return false
+		attacks_total += 1
+		return false
 	var chance: float = own_heavy_chance
 	if attacks_total >= 8:
 		var off: float = _a.heavy_share - float(attacks_heavy) / attacks_total
@@ -171,61 +182,109 @@ func choose_heavy(d: D4Driver, paused := false) -> bool:
 	return is_heavy
 
 
+## Plans the wave when it starts (designer change): how many follow, which
+## drivers (shuffled, so it looks random) and when each starts his heavy.
+## Slot holders are picked first; one more may take the extra slot.
 func _start_wave(lead: D4Driver) -> void:
 	if randf() >= _a.follow_chance:
 		return
-	var count := randi_range(_a.followers_min, _a.followers_max)
+	var holders: Array = []
+	var others: Array = []
+	for d: D4Driver in fight.drivers:
+		if d == lead or not d.can_defend() or fight.player.is_queued(d):
+			continue
+		(holders if d.has_slot else others).append(d)
+	holders.shuffle()
+	others.shuffle()
+	var pool: Array = holders.duplicate()
+	if extra == null and not others.is_empty():
+		pool.append(others[0])  # a 4th attacker, let in for the wave
+	var count := mini(randi_range(_a.followers_min, _a.followers_max), pool.size())
+	if count == 0:
+		return
+	var picked: Array = pool.slice(0, count)
+	picked.shuffle()  # the order they come in
 	waves += 1
 	wave_sizes.append(count)
 	_wave_on = true
 	_wave_clock = 0.0
-	_wave_used = [lead]
-	_wave_times.clear()
+	_wave_lead = lead
+	wave_plan.clear()
 	var t := 0.0
-	for i in count:
+	for d: D4Driver in picked:
 		t += randf_range(_a.follow_gap[0], _a.follow_gap[1])
-		_wave_times.append(minf(t, _a.wave_time))
+		wave_plan.append([d, minf(t, _a.wave_time)])
 
 
-## Starts each follower's heavy when his time comes (a free slot holder
-## who hasn't attacked in this wave; a third one may take the extra slot).
+## Starts each planned follower's heavy when his time comes (or as soon as
+## he is free after it); one without a slot takes the extra slot.
 ## Returns the attackers now holding a slot.
 func _run_wave(delta: float, holding: int) -> int:
 	_wave_clock += delta
-	if _wave_times.is_empty() or _wave_clock > _a.wave_time:
-		_wave_on = false
-		_wave_times.clear()
+	if wave_plan.is_empty() or _wave_clock > _a.wave_time:
+		_end_wave()
 		return holding
-	if _wave_clock < _wave_times[0]:
+	var next: Array = wave_plan[0]
+	var d: D4Driver = next[0]
+	if not is_instance_valid(d) or not d.can_defend():
+		wave_plan.pop_front()  # knocked down meanwhile: he drops out
 		return holding
-	for d: D4Driver in fight.drivers:
-		if d.has_slot and not _wave_used.has(d) and d.attack_heavy_now():
-			_follow(d)
-			return holding
-	# Nobody free: one more attacker for the wave, if the extra slot is open.
-	if extra == null and holding < _chain_attackers:
-		var pick := _closest_waiting()
-		if pick:
-			pick.take_slot()
-			extra = pick
-			slots_given += 1
-			extra_slots_given += 1
-			if pick.attack_heavy_now():
-				_follow(pick)
-			return holding + 1
+	if _wave_clock < next[1]:
+		return holding
+	if not d.has_slot:
+		if extra != null or holding >= _chain_attackers:
+			return holding  # wait for the extra slot
+		d.take_slot()
+		extra = d
+		slots_given += 1
+		extra_slots_given += 1
+		holding += 1
+	if d.attack_heavy_now():
+		wave_plan.pop_front()
+		followers_started += 1
+		attacks_total += 1
+		attacks_heavy += 1
+		if wave_plan.is_empty():
+			_end_wave()
 	return holding
 
 
-func _follow(d: D4Driver) -> void:
-	_wave_used.append(d)
-	_wave_times.pop_front()
-	followers_started += 1
-	attacks_total += 1
-	attacks_heavy += 1
-	if _wave_times.is_empty():
-		_wave_on = false
+func _end_wave() -> void:
+	_wave_on = false
+	wave_plan.clear()
+	_wave_lead = null
+
+
+## Driver `d` is in the running wave: its lead, or planned to follow.
+func in_wave_plan(d: Node3D) -> bool:
+	if not _wave_on:
+		return false
+	if d == _wave_lead:
+		return true
+	for e: Array in wave_plan:
+		if e[0] == d:
+			return true
+	return false
 
 
 ## A heavy wave is running (its followers may include a 4th attacker).
 func in_wave() -> bool:
 	return _wave_on
+
+
+## Light wind-ups come at least light_gap seconds apart (designer change).
+func light_free() -> bool:
+	return _clock - _last_light >= float(_a.light_gap) - 0.0001
+
+
+func note_light() -> void:
+	_last_light = _clock
+
+
+## Driver `d` leaves the fight: out of the wave plan and the extra slot.
+func forget(d: Node3D) -> void:
+	wave_plan = wave_plan.filter(func(e: Array) -> bool: return e[0] != d)
+	if _wave_lead == d:
+		_wave_lead = null
+	if extra == d:
+		extra = null

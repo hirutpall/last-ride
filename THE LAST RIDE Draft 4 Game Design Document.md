@@ -192,8 +192,11 @@ The drivers fight back: they attack, circle, counter, block and help each other.
 **Attack.** Every driver throws the same quick punch, with speed and damage set by his build (see Characters and models). *Designer change (after Milestone 6):* each attack is **light** or **heavy**.
 
 - **Heavy (40% of all attacks).** The full punch: his build’s wind-up (0.6 s or more) and full damage. The counter icon **"!"** shows for the last 0.6 s of the wind-up. Countering it can **chain** up to four drivers.
-- **Light (60%).** Quicker and weaker: a shorter wind-up (Fat 0.5 s, Normal 0.45 s, Thin 0.4 s) and 70% of his build’s damage. A **glowing spark near his head** shows for the whole wind-up. Pressing Counter then dodges and counters him **alone**: a light attack is never chained, and a light attacker never joins a chain.
+- **Light (60%).** Quicker and weaker: a shorter wind-up (Fat 0.55 s, Normal 0.5 s, Thin 0.45 s; *designer change:* 0.05 s more than first set) and 70% of his build’s damage. A **glowing spark near his head** shows for the whole wind-up. Pressing Counter then counter-strikes him **alone**: a light attack is never chained into counter-strikes, and a light attacker never joins a heavy chain. *Designer change:* any other light attacks under way (or starting before the counter-strike) are **dodged automatically**, one after another just before each blow, like a chain dodge; they get no counter-strike. If a "!" and a spark show together, Counter takes the "!".
 - **Heavy waves.** When a driver starts a heavy attack on his own, there is an 85% chance that others follow with heavies: 1, 2 or 3 of them (random), each 0.25 to 0.6 s after the one before, all within 5 s. The short gaps put them inside the chain windows, so the player can counter and chain them. A third follower may be a fourth attacker, let in for the wave.
+- **Waves are planned in advance (designer change).** When a wave starts, the game decides at once how many drivers follow (1 to 3) and which ones, shuffled so it looks random to the player; slot holders are picked first, and one more driver may take the extra slot. Each planned follower starts his heavy at his planned moment, or as soon as he is free after it; one walking in for a light attack turns it into the heavy. While a wave runs, only its planned drivers attack heavy, and they start no light attack while waiting their turn.
+- **Light attacks are spaced (designer change).** Two light wind-ups (sparks) never start at the same moment: each comes at least 0.1 s after the one before (designer change: was 0.15 s), so several can come almost together and each can still be countered. A driver ready to swing sooner holds his ground for the rest of the gap.
+- **Slow motion for the others (designer change).** From a heavy counter until the last counter-strike of its chain lands, every driver who isn't part of it (not in the chain, not owed a counter-strike, not planned for the running wave) moves and animates at 0.02 of normal speed (designer change: so slow they look frozen), easing in and out over 0.15 s.
 - **The 40% share.** Followers add heavies, so a driver starts a heavy on his own less often: h = 0.4 / (1 + m × 0.6), where m = 0.85 × 2 (average followers) = 1.7, giving h ≈ 20%. Waves that overlap bring fewer followers than that, so the brain also watches the real share during the fight and nudges h to keep it at 40%.
 
 **Brain states** (from the video, one driver brain)
@@ -253,6 +256,8 @@ That is 19 strikes per driver and 114 for all six drivers. Drivers show no healt
 
 *What it does to the numbers.* Without counters a driver takes 6 + 5 + 4 + 3 = 18 strikes to reach the finisher. Each countered heavy ends one of his four counts at once, saving whatever was left of it: at most 5, 4, 3 or 2 strikes (if it comes when his count is at 1). A player who counters one heavy per count from each driver needs only about 4 to 8 strikes per driver to reach the finisher. Heavies are 40% of driver attacks and mostly come in waves, so a two-driver chain knocks down two drivers at once.
 
+**Countering again during counter-strikes.** A driver waiting for his counter-strike starts no new attack. If Player 1 counters a new heavy while counter-strikes from an earlier chain are still to come, the new chain is dodged and struck first, then the earlier chain's remaining counter-strikes follow, each keeping its knockdown. So every heavy wave the player counters knocks down its first two drivers.
+
 **Light attacks during a heavy counter chain (designer change).** From the moment Player 1 counters a heavy until his last chained counter-strike, light attacks are harmless: a light blow that lands then does no damage, and the spark is hidden. No new light attack starts until the chain is over (a driver who rolls light then waits and tries again). Heavy attacks can still start, and can join the chain.
 
 
@@ -299,7 +304,10 @@ Player 1 starts with **800 health**. All numbers below go in the one data file a
 | Driver attacks that are heavy (counterable with "!", chainable) | 40% of all attacks, followers included (designer change) |
 | Own heavy chance (worked out so followers bring the share to 40%) | about 20%, corrected during the fight |
 | Heavy wave: followers after a lead heavy | 85% chance; 1, 2 or 3 (random), 0.25 to 0.6 s apart, within 5 s |
-| Light attack | wind-up Fat 0.5 s, Normal 0.45 s, Thin 0.4 s; 70% of the build damage |
+| Heavy wave plan | decided when it starts: 1 to 3 followers, which drivers and their order (shuffled) (designer change) |
+| Gap between light wind-ups | at least 0.1 s (designer change) |
+| Drivers outside a heavy counter chain | 0.02 speed (look frozen) until its last counter-strike (designer change) |
+| Light attack | wind-up Fat 0.55 s, Normal 0.5 s, Thin 0.45 s; 70% of the build damage (designer change: +0.05 s) |
 | Health regained per driver put out for good | +15 |
 | Time on the ground | 4 s (2 s with a helper, 2 s for the last driver) |
 | Get-up time | 1 s |

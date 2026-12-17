@@ -86,6 +86,10 @@ var _light_windup := 0.45
 var _light_damage := 0.7
 var _needed: Array = [6, 5, 4, 3]
 var _getup_len := 1.0
+## His own speed (1 = normal; [d4_slow] slow_speed while slowed) and the
+## animation speed before it is applied.
+var slow := 1.0
+var _anim_speed := 1.0
 var _tween: Tween
 
 
@@ -195,6 +199,8 @@ func take_strike(from: Node3D, move: String, heavy: bool, knock_out_count := fal
 func swing() -> void:
 	if state != State.IDLE:
 		return
+	if not heavy and fight:
+		fight.brain.note_light()
 	_set_state(State.SWING)
 	_swing_done = false
 	var windup := _windup if heavy else _light_windup
@@ -253,6 +259,7 @@ func needs_finisher() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	delta = _update_slow(delta)
 	state_time += delta
 	mind_time += delta
 	_swing_clock += delta
@@ -318,9 +325,12 @@ func _think(delta: float) -> void:
 				v = _ring(toward, dist, ring, _n.circle_speed, side, delta)
 		Mind.ATTACKING:
 			if dist <= _n.punch_distance + 0.1:
-				swing()
-				return
-			if mind_time > _n.give_up:
+				# Light wind-ups come at least light_gap apart (designer change):
+				# too soon after another, he holds until the gap has passed.
+				if heavy or fight.brain.light_free():
+					swing()
+					return
+			elif mind_time > _n.give_up:
 				_set_mind(Mind.RETREATING)
 			else:
 				v = toward * _n.approach_speed
@@ -332,7 +342,7 @@ func _think(delta: float) -> void:
 			else:
 				v = -toward * _n.retreat_speed
 	v += _separation()
-	velocity = v
+	velocity = v * slow
 	move_and_slide()
 	_face_player(delta)
 	_animate()
@@ -367,6 +377,14 @@ func _separation() -> Vector3:
 func _attack() -> void:
 	# During a heavy counter chain no light attack starts (designer change):
 	# if the roll says light, he waits a moment and tries again.
+	# Waiting for Player 1's counter-strike: no new attack yet.
+	if fight.player and fight.player.is_queued(self):
+		_swing_due = _swing_clock + 0.3
+		return
+	# Planned to follow a heavy wave: he waits for his turn.
+	if fight.brain.in_wave_plan(self):
+		_swing_due = _swing_clock + 0.2
+		return
 	var paused := _lights_off()
 	var is_heavy: bool = fight.brain.choose_heavy(self, paused)
 	if paused and not is_heavy:
@@ -414,11 +432,13 @@ func _animate() -> void:
 func _loop(clip: String, speed: float) -> void:
 	if rig.current() != clip:
 		rig.play(clip)
-	rig.anim.speed_scale = speed
+	_anim_speed = speed
+	rig.anim.speed_scale = speed * slow
 
 
 func _play(clip: String, speed: float, from: float) -> void:
-	rig.anim.speed_scale = 1.0
+	_anim_speed = 1.0
+	rig.anim.speed_scale = slow
 	rig.play(clip, speed, from)
 
 
@@ -550,9 +570,18 @@ func can_defend() -> bool:
 
 
 ## The brain makes him follow a heavy wave: a heavy attack straight away
-## (if he is free to; returns false otherwise).
+## (if he is free to; returns false otherwise). Walking in for a light
+## attack, he turns it into the heavy.
 func attack_heavy_now() -> bool:
-	if state != State.IDLE or mind == Mind.ATTACKING or not has_slot:
+	if not has_slot or (fight.player and fight.player.is_queued(self)):
+		return false
+	if state == State.IDLE and mind == Mind.ATTACKING and not heavy:
+		heavy = true
+		lights -= 1
+		heavies += 1
+		fight.brain.attacks_total -= 1  # the light he gave up isn't counted
+		return true
+	if state != State.IDLE or mind == Mind.ATTACKING:
 		return false
 	_begin_attack(true)
 	return true
@@ -596,3 +625,17 @@ func _update_spark() -> void:
 ## no spark and don't start.
 func _lights_off() -> bool:
 	return fight != null and fight.player != null and fight.player.heavy_chain_running()
+
+
+## Designer change: outside a heavy counter chain while it runs, he slows
+## down. Eases `slow` towards its target and returns his slowed delta.
+func _update_slow(delta: float) -> float:
+	var want := 1.0
+	if fight and fight.is_slowed(self):
+		want = Config.value("d4_slow", "slow_speed")
+	var blend: float = Config.value("d4_slow", "slow_blend")
+	slow = move_toward(slow, want, delta * (1.0 - float(Config.value("d4_slow", "slow_speed"))) / maxf(blend, 0.01))
+	rig.anim.speed_scale = _anim_speed * slow
+	if _tween and _tween.is_valid():
+		_tween.set_speed_scale(slow)
+	return delta * slow

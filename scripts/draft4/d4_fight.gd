@@ -173,3 +173,21 @@ func drivers_near(radius: float) -> int:
 		if not d.is_out() and d.global_position.distance_to(player.global_position) <= radius:
 			n += 1
 	return n
+
+
+## Designer change: while a heavy counter chain runs (until its last
+## counter-strike lands), drivers who aren't part of it play slowly.
+func is_slowed(d: Node3D) -> bool:
+	if player == null or not player.slow_others():
+		return false
+	return not player.chain.has(d) and not player.is_queued(d) and not brain.in_wave_plan(d)
+
+
+## Takes a driver out of the fight for good (the arena's T and practice
+## keys now; knocked-out drivers later): the player and the brain forget him.
+func remove_driver(d: Node3D) -> void:
+	drivers.erase(d)
+	if player:
+		player.forget(d)
+	brain.forget(d)
+	d.queue_free()

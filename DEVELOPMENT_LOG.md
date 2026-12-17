@@ -1269,3 +1269,75 @@ Everything is OK: `m6b`, `m6`, `m5b` (3 runs), `m5`, `m4`, `m3`, `m2`, `m1`, `te
 **Tests updated:** `m2`, `m3`, `m5` and `m6` strike one driver many times, so they set the strikes needed to 1000 (and `m5` turns the heavy-counter knockdown off).
 
 Everything is OK: `kd`, `m1`–`m6`, `m5b`, `m6b`, `test_d3_m1` and `test_d3_m7`.
+
+## Draft 4: light windows +0.05 s, light counters dodge the other lights, heavy-counter knockdowns on every wave
+
+**Designer changes**
+- **Light wind-ups:** 0.5 / 0.45 / 0.4 → **0.55 / 0.5 / 0.45 s** (Fat / Normal / Thin). The old windows felt too fast.
+- **Light counters dodge the other lights.** When Player 1 counters a light attack, every other light attack under way, or starting before his counter-strike, is dodged automatically in turn, just before each blow (`D4Player._light_pending`). These count as chain dodges and do no damage. Only the countered driver gets a counter-strike.
+
+**Bug fix (reported by the designer): only the first heavy wave was knocked down.**
+- **What a traced fight showed:**
+  - While a chain's counter-strikes were running, a dodged chain driver could start a new heavy and show a fresh "!". Countering it cleared the old chain, so its remaining counter-strikes, and their knockdowns, never happened.
+  - Separately, when a "!" and a spark showed together, Counter could pick the light attack, so no one was knocked down.
+- **The fixes:**
+  - A driver waiting for his counter-strike starts no new attack (`D4Player.is_queued()`, used by `D4Driver._attack()` and `attack_heavy_now()`).
+  - A new counter saves the owed counter-strikes (`_leftover`, with their chain place and heavy flag) and runs them after the new chain's own, so their knockdowns still happen.
+  - Counter picks a "!" over a spark.
+- **Re-traced:** every heavy counter in 43 s knocked down its first two drivers, wave after wave.
+
+**Tested:** `test_d4_kd.gd` gained new checks, all OK.
+- A light counter with two other lights under way: 2 chain dodges, no damage, and only A was struck.
+- With a "!" and a spark at once, the heavy is countered.
+- A new heavy counter on C during A and B's counter-strikes: A, B and C were each knocked down.
+
+**Tests updated:**
+- `m6b`: the Fat light wind-up is now 0.55 s; the "countered alone" check starts its heavy after the press.
+- `m5b`: the final attacker count waits for any heavy wave to end.
+
+Everything is OK: `kd`, `m1`–`m6`, `m5b` (2 runs), `m6b`, `test_d3_m1` and `test_d3_m7`.
+
+## Draft 4: heavy waves planned in advance, slow motion outside the chain, light wind-ups 0.15 s apart
+
+**Designer changes**
+- **Waves planned in advance** (`D4Brain._start_wave()`):
+  - When a wave starts, it decides how many follow (1–3), which drivers and their order, shuffled.
+  - Slot holders are picked first; one more driver may take the extra slot.
+  - `_run_wave()` starts each planned follower at his time, or as soon as he is free. One walking in for a light attack turns it into the heavy (`attack_heavy_now()`).
+  - A planned follower starts no light while he waits. While a wave runs, drivers outside the plan roll only lights. A follower knocked down meanwhile drops out.
+- **Slow motion outside the chain** (`[d4_slow]`, `D4Fight.is_slowed()`, `D4Driver._update_slow()`):
+  - From a heavy counter until its chain's last counter-strike lands, every driver outside it plays at **0.25×**. This covers his timers, movement, animation and knockback tweens, and eases over 0.15 s.
+  - "Outside it" means not in the chain, not owed a counter-strike, and not planned for the running wave.
+- **Light wind-ups 0.15 s apart** (`[d4_attacks] light_gap`, `D4Brain.light_free()`):
+  - A driver ready to swing a light attack less than 0.15 s after the last light wind-up holds his ground until the gap has passed.
+  - The gap is measured between wind-ups, when the spark appears, so the sparks are always apart.
+
+**Fix:** `D4Fight.remove_driver()` makes Player 1 and the brain forget a driver who leaves the fight. Before, a driver removed by the arena's practice key could stay in a chain or a wave plan, leaving the heavy chain "running" with lights hidden and harmless. The arena now uses it (T/Y, O, 1/2/3).
+
+**Tested:** new `test_d4_wave.gd`, all OK.
+- 60 s with the brain on, bot countering every "!":
+  - Every wave's followers were planned when it started (1–3, no repeats) and came in their planned order (6 of 6 waves).
+  - No driver outside the plan attacked heavy during a wave.
+  - The plans varied (e.g. D,B / E,A / C,D / E / E,A,C).
+- Slow motion:
+  - Drivers in the chain or plan stayed at full speed (708 of 708 samples).
+  - Outsiders were slowed (30 of 30).
+  - After the last hit, all drivers were back at full speed (99.9%).
+  - A slowed bystander's wind-up ran 0.13 s in 0.5 s, and he was back to 1.0 after the chain.
+- Light gaps: 33 light wind-ups; the smallest gap was 0.150 s, and 5 came within 0.35 s of the one before.
+
+**Tests updated:** `test_d4_kd` turns the slowdown off (its bystander's light outlasted the chain while slowed).
+
+Everything is OK: `wave`, `kd`, `m1`–`m6`, `m5b`, `m6b`, `test_d3_m1` and `test_d3_m7`.
+
+## Draft 4: bystanders look frozen, light gap 0.1 s
+
+**Designer changes:**
+- `[d4_slow] slow_speed` is now 0.25 → **0.02**, so drivers outside a heavy counter chain look frozen until its last hit.
+- `[d4_attacks] light_gap` is now 0.15 → **0.1 s**.
+
+**Tested:** `test_d4_wave` is all OK.
+- A bystander ran 0.01 s of his wind-up in 0.5 s and was back to full speed after the chain.
+- The smallest gap between light wind-ups was 0.100 s.
+
+The other tests weren't rerun; the designer is testing in the arena.

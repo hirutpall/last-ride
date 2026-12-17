@@ -186,8 +186,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					near.knock_down()
 			KEY_Y:
 				if fight.drivers.size() > 1:
-					var last: Node3D = fight.drivers.pop_back()
-					last.queue_free()
+					fight.remove_driver(fight.drivers[-1])
 			KEY_V:
 				fight.drivers_defend = not fight.drivers_defend
 			KEY_O:
@@ -212,8 +211,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _rebuild_driver(build: int) -> void:
 	var old: D4Driver = fight.drivers[0]
 	var at := old.global_position
-	fight.drivers.erase(old)
-	old.queue_free()
+	fight.remove_driver(old)
 	var d := add_driver("A", build, at)
 	fight.drivers.erase(d)
 	fight.drivers.insert(0, d)
@@ -250,8 +248,7 @@ func practice() -> void:
 	fight.brain.enabled = false
 	fight.drivers_defend = false
 	while fight.drivers.size() > 1:
-		var last: Node3D = fight.drivers.pop_back()
-		last.queue_free()
+		fight.remove_driver(fight.drivers[-1])
 	player.global_position = Vector3.ZERO
 	player.rotation.y = 0.0
 	fight.drivers[0].global_position = Vector3(0, 0, -4.0)

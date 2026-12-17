@@ -68,7 +68,9 @@ var _last_target: Node3D
 var _dash_in_time := 0.0
 ## Milestone 5: the chain being dodged (drivers in order), those still to
 ## be dodged, what is left of the chain window, and the counter-strikes
-## still to come ([driver, place in the chain]).
+## still to come ([driver, place in the chain, heavy chain]).
+## A light counter also auto-dodges the other light attacks under way
+## (`_light_pending`, designer change); they get no counter-strike.
 var chain: Array = []
 ## The chain started on a heavy attack (others can join); false: a light
 ## attack, countered alone.
@@ -79,6 +81,11 @@ var _counter_queue: Array = []
 ## The current strike is a counter-strike (on chain place `_counter_place`).
 var _counter_move := false
 var _counter_place := 0
+var _counter_heavy := true
+## Counter-strikes left over from a chain that a new counter cut into: they
+## come after the new chain's own (and keep their knockdowns).
+var _leftover: Array = []
+var _light_pending: Array = []
 ## Dodges so far in this chain (picks the next chain window).
 var _dodges := 0
 var _c := {}
@@ -395,7 +402,15 @@ func counter() -> void:
 	if d == null:
 		return
 	_stop_tween()
+	# Counter-strikes still owed from the chain being cut into wait for the
+	# new chain's, keeping their places (and knockdowns).
+	var owed: Array = []
+	if _counter_move and not _impact_done and is_instance_valid(target):
+		owed.append([target, _counter_place, _counter_heavy])
+	owed.append_array(_counter_queue)
+	owed.append_array(_leftover)
 	_end_counter()
+	_leftover = owed
 	state = State.COUNTER
 	state_time = 0.0
 	_buffered_attack = false
@@ -406,7 +421,8 @@ func counter() -> void:
 	d.dodged = true
 	_dodge_from(d)
 	if not chain_heavy:
-		_window_left = 0.0  # a light attack is countered alone
+		_window_left = 0.0  # a light attack is countered alone, but the other
+		_add_light_dodges()  # light attacks under way are dodged too
 	stats.counters += 1
 	fight.counter_started.emit(d)
 
@@ -416,9 +432,35 @@ func counter() -> void:
 func _counterable() -> Node3D:
 	var best: Node3D = null
 	for d: Node3D in fight.drivers:
-		if (d.counter_open() or d.light_open()) and (best == null or d.time_to_blow() < best.time_to_blow()):
+		if d.counter_open() and (best == null or d.time_to_blow() < best.time_to_blow()):
+			best = d
+	if best:
+		return best  # a heavy "!" comes first (designer change)
+	for d: Node3D in fight.drivers:
+		if d.light_open() and (best == null or d.time_to_blow() < best.time_to_blow()):
 			best = d
 	return best
+
+
+## Light counter: every other light attack under way is dodged in turn.
+func _add_light_dodges() -> void:
+	for d: Node3D in fight.drivers:
+		if not chain.has(d) and not _light_pending.has(d) and d.light_open():
+			_light_pending.append(d)
+			d.dodged = true
+
+
+## Driver `d` waits for a counter-strike from Player 1 (in the chain being
+## dodged or still owed one): he starts no new attack meanwhile.
+func is_queued(d: Node3D) -> bool:
+	if state == State.COUNTER and chain.has(d):
+		return true
+	if _counter_move and target == d and not _impact_done:
+		return true
+	for e: Array in _counter_queue + _leftover:
+		if e[0] == d:
+			return true
+	return false
 
 
 ## A step back away from `d`, facing him; the window restarts (0.6 s after
@@ -465,11 +507,27 @@ func _process_counter(delta: float) -> void:
 			fight.chain_dodged.emit(d)
 		elif d.is_winding_up():
 			d.dodged = true  # no icon: he is already in the chain
+	# Light counters (designer change): other light attacks that start
+	# meanwhile are dodged too, each just before his blow; they get no
+	# counter-strike.
+	if not chain_heavy:
+		_add_light_dodges()
+	for d: Node3D in _light_pending.duplicate():
+		if not is_instance_valid(d) or d.heavy or not d.is_winding_up():
+			_light_pending.erase(d)
+		elif d.time_to_blow() <= _c.dodge_lead:
+			_light_pending.erase(d)
+			_dodge_from(d)
+			_window_left = 0.0
+			stats.chain_dodges += 1
+			fight.chain_dodged.emit(d)
 	_window_left -= delta
-	if _pending.is_empty() and _window_left <= 0.0 and state_time >= _c.dodge_time:
+	if _pending.is_empty() and _light_pending.is_empty() and _window_left <= 0.0 and state_time >= _c.dodge_time:
 		_counter_queue.clear()
 		for i in chain.size():
-			_counter_queue.append([chain[i], i])
+			_counter_queue.append([chain[i], i, chain_heavy])
+		_counter_queue.append_array(_leftover)
+		_leftover.clear()
 		_next_counter()
 
 
@@ -482,6 +540,7 @@ func _next_counter() -> void:
 			continue
 		_counter_move = true
 		_counter_place = next[1]
+		_counter_heavy = next[2]
 		target = d
 		move = "counter_strike"
 		var to := d.global_position - global_position
@@ -516,7 +575,7 @@ func _land_counter() -> void:
 		return
 	# Designer change: a countered heavy knocks the first two of the chain
 	# (the one who started it and the next) down at once.
-	var knock: bool = chain_heavy and _counter_place < int(_c.heavy_counter_knockdowns)
+	var knock: bool = _counter_heavy and _counter_place < int(_c.heavy_counter_knockdowns)
 	d.take_strike(self, move, false, knock)
 	stats.landed += 1
 	stats.counters_landed += 1
@@ -531,10 +590,18 @@ func heavy_chain_running() -> bool:
 	return chain_heavy and not chain.is_empty() and (state == State.COUNTER or _counter_move)
 
 
+## Drivers outside the heavy chain are slowed: from the counter until its
+## last counter-strike lands (designer change).
+func slow_others() -> bool:
+	return heavy_chain_running() and not (_counter_move and _impact_done and _counter_queue.is_empty() and _leftover.is_empty())
+
+
 func _end_counter() -> void:
 	chain.clear()
 	_pending.clear()
 	_counter_queue.clear()
+	_leftover.clear()
+	_light_pending.clear()
 	_counter_move = false
 
 
@@ -582,3 +649,14 @@ func _stop_distance(strike: String) -> float:
 
 static func flat_distance(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## Driver `d` leaves the fight: out of the chain and every list.
+func forget(d: Node3D) -> void:
+	chain.erase(d)
+	_pending.erase(d)
+	_light_pending.erase(d)
+	_counter_queue = _counter_queue.filter(func(e: Array) -> bool: return e[0] != d)
+	_leftover = _leftover.filter(func(e: Array) -> bool: return e[0] != d)
+	if target == d:
+		target = null
