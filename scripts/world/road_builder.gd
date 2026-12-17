@@ -1,7 +1,7 @@
 extends Node3D
 ## Builds the Draft 2 road blockout out of grey placeholder boxes.
 ##
-## Everything is created from the numbers in data/draft2.cfg when the scene
+## Everything is created from the numbers in data/draft3.cfg when the scene
 ## starts, so moving a shop or stop zone in the data file moves it here too.
 ## Solid objects (road, ground, buildings, barriers) get collision so the
 ## characters can walk on / bump into them.

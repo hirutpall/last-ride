@@ -1,6 +1,7 @@
 class_name Player
 extends CharacterBody3D
-## The player on foot (blue capsule placeholder).
+## The player on foot: the Draft 3 jointed humanoid (HumanoidBody), the same
+## Player 1 who fights in the freeflow fight.
 ##
 ## Moves with the left virtual stick (touch) or W A S D (keyboard), relative
 ## to where the follow camera is looking, and turns to face where it walks.
@@ -8,7 +9,7 @@ extends CharacterBody3D
 ## uses its Fighter component: Attack (F), Block (hold Q), Dodge (Space), or
 ## the on-screen buttons.
 ## While riding in the auto the player is switched off (hidden, no collision)
-## and the auto shows its own seated placeholder instead.
+## and the auto shows its own seated humanoid instead.
 
 ## The on-screen stick. Set by the main scene.
 var controls: TouchControls
@@ -24,6 +25,7 @@ var _turn_speed: float
 var _gravity: float
 var _touch_block := false
 var _dodge_requested := false
+var _rig: HumanoidRig
 
 @onready var fighter: Fighter = $Fighter
 @onready var _model: Node3D = $Model
@@ -34,6 +36,7 @@ func _ready() -> void:
 	_walk_speed = Config.value("on_foot", "walk_speed")
 	_turn_speed = Config.value("on_foot", "turn_speed")
 	_gravity = Config.value("on_foot", "gravity")
+	_rig = HumanoidBody.dress(_model, HumanoidBody.Who.PLAYER)
 	set_active(false)
 
 
@@ -96,6 +99,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= _gravity * delta
 	move_and_slide()
+	HumanoidBody.animate(_rig, velocity)
 
 	# Facing: lock onto the opponent in a fight, otherwise face the walk.
 	var face := direction

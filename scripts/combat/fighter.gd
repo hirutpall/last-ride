@@ -6,7 +6,7 @@ extends Node
 ## It owns health and the combat state (attack, block, dodge, stagger,
 ## knocked down). The character's movement script asks it:
 ##   can_move(), move_multiplier()  and adds  push_velocity  (knockback/dodge).
-## All numbers come from one section of data/draft2.cfg (stats_section).
+## All numbers come from one section of data/draft3.cfg (stats_section).
 ##
 ## Placeholder visuals (no animations yet): a fist box punches forward, a
 ## guard box appears while blocking, the body leans back when staggered and
@@ -94,6 +94,7 @@ func start_fight() -> void:
 	health.set_value(health.max_value)
 	state = State.IDLE
 	push_velocity = Vector3.ZERO
+	_update_visuals()
 
 
 func stop_fight() -> void:
@@ -257,8 +258,8 @@ func _update_visuals() -> void:
 			_fist.position = Vector3(0.12, 1.35, -0.95)  # punch out
 		_:
 			_fist.position = Vector3(0.3, 1.2, -0.3)  # rest
-	_fist.visible = state != State.BLOCK and state != State.DOWN
-	_guard.visible = state == State.BLOCK
+	_fist.visible = enabled and state != State.BLOCK and state != State.DOWN
+	_guard.visible = enabled and state == State.BLOCK
 	match state:
 		State.STAGGER:
 			_model.rotation.x = 0.3  # lean back

@@ -1,6 +1,7 @@
 class_name Driver
 extends CharacterBody3D
-## The auto driver on foot (khaki capsule placeholder).
+## The auto driver on foot: the Draft 3 jointed humanoid (HumanoidBody),
+## dressed as Driver A of the freeflow fight.
 ##
 ## Milestone 6: gets out of the auto, walks a few steps onto open ground and
 ## turns to face the player.
@@ -8,7 +9,7 @@ extends CharacterBody3D
 ## (with a slow, readable wind-up), sometimes blocks when the player starts
 ## a punch, and backs off if crowded. Combat itself is his Fighter component.
 ## While driving he is switched off and the auto shows its own seated
-## placeholder instead.
+## humanoid instead.
 
 ## Emitted when he reaches the spot given to walk_to().
 signal reached_walk_target
@@ -37,6 +38,7 @@ var _block_timer := 0.0
 var _stuck_time := 0.0
 var _sidestep_time := 0.0
 var _sidestep_sign := 1.0
+var _rig: HumanoidRig
 
 @onready var fighter: Fighter = $Fighter
 @onready var _model: Node3D = $Model
@@ -53,6 +55,7 @@ func _ready() -> void:
 	_block_chance = Config.value("fight_driver", "block_chance")
 	_block_time = Config.value("fight_driver", "block_time")
 	_keep_distance = Config.value("fight_driver", "keep_distance")
+	_rig = HumanoidBody.dress(_model, HumanoidBody.Who.DRIVER_A)
 	set_active(false)
 
 
@@ -114,6 +117,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= _gravity * delta
 	move_and_slide()
+	HumanoidBody.animate(_rig, velocity)
 
 	if fighter.is_down():
 		return

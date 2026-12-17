@@ -1,0 +1,259 @@
+class_name FightCamera
+extends Camera3D
+## The automatic Draft 3 fight camera, in the style of the Arkham fights
+## (GDD "Camera"):
+##  - close behind Player 1, a little above and to the right (over the shoulder)
+##  - aims between Player 1 and his current target, and swings round smoothly
+##    so both stay in view
+##  - pulls back as more drivers crowd in; pushes in briefly on counters
+##  - drag on the right side of the screen to turn it yourself; it re-centres
+##    about 2 s after the drag ends
+##  - if a driver stands between it and Player 1, it rises and looks down
+##    over him, so Player 1 is never hidden in a crowd
+##  - if something solid (a parked auto, a wall) is in the way, it swings
+##    round Player 1 to the nearest clear angle (or, if none, moves in front
+##    of it)
+## Numbers come from [fight_camera] and [fight_camera_crowd] in the data file.
+
+var fight: FreeflowFight
+
+var _distance: float
+var _height: float
+var _side: float
+var _focus_toward: float
+var _turn_smoothing: float
+var _follow_smoothing: float
+var _pull_back: float
+var _crowd_radius: float
+var _push_in: float
+var _push_time: float
+var _drag_sensitivity: float
+var _recentre_delay: float
+var _recentre_smoothing: float
+
+var _yaw := 0.0
+var _manual_yaw := 0.0
+var _manual_pitch := 0.0
+var _since_drag := 99.0
+var _push_left := 0.0
+var _push_length := 0.5
+var _focus := Vector3.ZERO
+var _shake := 0.0
+var _current_distance := 0.0
+var _lift := 0.0
+## Extra turn (radians) to see past something solid; eases back to 0.
+var _avoid_yaw := 0.0
+var _avoid_want := 0.0
+var _return_clear_for := 0.0
+## Seconds a smaller swing must stay clear before the camera swings back.
+const AVOID_RETURN_DELAY := 0.6
+const AVOID_STEPS := [0.0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.75, -1.75, 2.1, -2.1]
+var _occlusion_lift: float
+var _occlusion_radius: float
+var _occlusion_smoothing: float
+var _occlusion_height: float
+## True while a driver blocks the view of Player 1 (for tests).
+var occluded := false
+
+
+func _ready() -> void:
+	_distance = Config.value("fight_camera", "distance")
+	_height = Config.value("fight_camera", "height")
+	_side = Config.value("fight_camera", "side_offset")
+	_focus_toward = Config.value("fight_camera", "focus_toward_target")
+	_turn_smoothing = Config.value("fight_camera", "turn_smoothing")
+	_follow_smoothing = Config.value("fight_camera", "follow_smoothing")
+	_pull_back = Config.value("fight_camera", "pull_back_per_driver")
+	_crowd_radius = Config.value("fight_camera", "crowd_radius")
+	_push_in = Config.value("fight_camera", "push_in")
+	_push_time = Config.value("fight_camera", "push_in_time")
+	_drag_sensitivity = Config.value("fight_camera", "drag_sensitivity")
+	_recentre_delay = Config.value("fight_camera", "recentre_delay")
+	_recentre_smoothing = Config.value("fight_camera", "recentre_smoothing")
+	_current_distance = _distance
+	_occlusion_lift = Config.value("fight_camera_crowd", "occlusion_lift")
+	_occlusion_radius = Config.value("fight_camera_crowd", "occlusion_radius")
+	_occlusion_smoothing = Config.value("fight_camera_crowd", "occlusion_smoothing")
+	_occlusion_height = Config.value("fight_camera_crowd", "occlusion_height")
+
+
+## Starts behind Player 1, looking the way he faces.
+func begin(f: FreeflowFight) -> void:
+	fight = f
+	_yaw = f.player.rotation.y
+	_focus = f.player.global_position + Vector3.UP * 1.2
+	f.counter_succeeded.connect(func(_d: Node3D) -> void: push())
+	f.finisher_started.connect(func(_d: Node3D, _s: Array) -> void: push(Config.value("finisher", "camera_push_time")))
+	f.strike_landed.connect(func(_d: Node3D, heavy: bool) -> void: shake(0.06 if heavy else 0.03))
+	f.player_hit.connect(func(_d: Node3D) -> void: shake(0.08))
+	make_current()
+	_update(1.0, true)
+
+
+## Manual turn (dragging on the right side of the screen).
+func add_look(relative: Vector2) -> void:
+	_manual_yaw -= relative.x * _drag_sensitivity
+	_manual_pitch = clampf(_manual_pitch - relative.y * _drag_sensitivity, -0.6, 0.5)
+	_since_drag = 0.0
+
+
+## A brief push in (counters; longer for the finisher).
+func push(time := -1.0) -> void:
+	_push_length = _push_time if time <= 0.0 else time
+	_push_left = _push_length
+
+
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+
+## The yaw the camera is turned to (for tests).
+func yaw() -> float:
+	return _yaw + _manual_yaw
+
+
+func _process(delta: float) -> void:
+	if fight == null or fight.player == null:
+		return
+	_update(delta, false)
+
+
+func _update(delta: float, snap: bool) -> void:
+	var p := fight.player
+	var target := _target()
+	var chest := p.global_position + Vector3.UP * 1.2
+
+	# Aim between Player 1 and his target; swing round to look past him at it.
+	var focus := chest
+	var want_yaw := _yaw
+	if target:
+		var to := target.global_position - p.global_position
+		to.y = 0.0
+		focus = chest.lerp(target.global_position + Vector3.UP * 1.2, _focus_toward)
+		if to.length() > 0.3:
+			want_yaw = atan2(-to.x, -to.z)
+	var k := 1.0 if snap else clampf(_turn_smoothing * delta, 0.0, 1.0)
+	_yaw = lerp_angle(_yaw, want_yaw, k)
+
+	# Manual turn fades back out ~2 s after the drag ends.
+	_since_drag += delta
+	if _since_drag > _recentre_delay:
+		var r := clampf(_recentre_smoothing * delta, 0.0, 1.0)
+		_manual_yaw = lerpf(_manual_yaw, 0.0, r)
+		_manual_pitch = lerpf(_manual_pitch, 0.0, r)
+
+	# Distance: pull back for a crowd, push in briefly on counters.
+	var crowd := maxi(fight.drivers_near(_crowd_radius) - 1, 0)
+	var want_distance := _distance + crowd * _pull_back
+	if _push_left > 0.0:
+		_push_left -= delta
+		want_distance -= _push_in * clampf(_push_left / _push_length * 2.0, 0.0, 1.0)
+	_current_distance = lerpf(_current_distance, want_distance, 1.0 if snap else clampf(3.0 * delta, 0.0, 1.0))
+
+	_focus = _focus.lerp(focus, 1.0 if snap else clampf(_follow_smoothing * delta, 0.0, 1.0))
+	# Something solid in the way: swing to the nearest clear angle.
+	var base := _yaw + _manual_yaw
+	if snap or not _view_clear(chest, base + _avoid_want):
+		# Blocked: the clear angle nearest to where the camera is now, so it
+		# never swings through the obstacle.
+		var best := _avoid_want
+		var best_gap := INF
+		for step: float in AVOID_STEPS:
+			var gap := absf(step - _avoid_yaw) + absf(step) * 0.1
+			if gap < best_gap and _view_clear(chest, base + step):
+				best_gap = gap
+				best = step
+		_avoid_want = best
+		_return_clear_for = 0.0
+	else:
+		# Clear: ease back towards straight behind, one step at a time, once
+		# the next step in has stayed clear a moment.
+		var inward := 0.0 if absf(_avoid_want) < 0.01 else _avoid_want - signf(_avoid_want) * 0.35
+		if absf(inward) < 0.01:
+			inward = 0.0
+		if absf(_avoid_want) > 0.01 and _view_clear(chest, base + inward):
+			_return_clear_for += delta
+			if _return_clear_for >= AVOID_RETURN_DELAY:
+				_avoid_want = inward
+				_return_clear_for = 0.0
+		else:
+			_return_clear_for = 0.0
+	_avoid_yaw = lerpf(_avoid_yaw, _avoid_want, 1.0 if snap else clampf(6.0 * delta, 0.0, 1.0))
+	var pos := _camera_point(_yaw + _manual_yaw + _avoid_yaw)
+	# Rise over any driver standing between the camera and Player 1. (Checked
+	# from the normal position, so the camera doesn't bob up and down.)
+	occluded = _is_blocked(pos, chest)
+	var want_lift := _occlusion_lift if occluded else 0.0
+	_lift = lerpf(_lift, want_lift, 1.0 if snap else clampf(_occlusion_smoothing * delta, 0.0, 1.0))
+	pos.y += _lift
+	pos = _clear_of_walls(chest, pos)
+	if _shake > 0.0:
+		pos += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake
+		_shake = maxf(_shake - delta * 0.6, 0.0)
+	global_position = pos
+	look_at(_focus, Vector3.UP)
+
+
+## Where the camera sits when turned to `yaw` (before lift and shake).
+func _camera_point(yaw: float) -> Vector3:
+	var offset := Basis(Vector3.UP, yaw) * Vector3(_side, _height + _manual_pitch * 3.0, _current_distance)
+	var pos := _focus + offset - Vector3.UP * 1.2
+	pos.y = maxf(pos.y, 0.6)
+	return pos
+
+
+## True if nothing solid blocks the view from the camera turned to `yaw`:
+## three sight lines (centre and 0.5 m to each side) must all be clear.
+func _view_clear(chest: Vector3, yaw: float) -> bool:
+	var at := _camera_point(yaw)
+	var side := Basis(Vector3.UP, yaw) * Vector3(0.5, 0, 0)
+	for offset: Vector3 in [Vector3.ZERO, side, -side]:
+		if _clear_of_walls(chest + offset * 0.3, at + offset) != at + offset:
+			return false
+	return true
+
+
+## Moves the camera in front of anything solid between Player 1 and it
+## (the fighters themselves don't count).
+func _clear_of_walls(from: Vector3, to: Vector3) -> Vector3:
+	if not is_inside_tree():
+		return to
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	var skip: Array[RID] = [fight.player.get_rid()]
+	for d in fight.drivers:
+		skip.append(d.get_rid())
+	for d in fight.out_drivers:
+		skip.append(d.get_rid())
+	query.exclude = skip
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return to
+	var back := (from - to).normalized()
+	return hit.position + back * 0.3
+
+
+## True if a standing driver is close to the line from `from` to `to`.
+func _is_blocked(from: Vector3, to: Vector3) -> bool:
+	var line := to - from
+	var flat := Vector2(line.x, line.z)
+	if flat.length() < 0.1:
+		return false
+	for d in fight.drivers:
+		if d.is_down() or d.is_out():
+			continue
+		var rel := Vector2(d.global_position.x - from.x, d.global_position.z - from.z)
+		var t := rel.dot(flat) / flat.length_squared()
+		if t < 0.05 or t > 0.95:
+			continue
+		var gap := (rel - flat * t).length()
+		var y := from.y + line.y * t  # height of the sight line there
+		if gap < _occlusion_radius and y < _occlusion_height:
+			return true
+	return false
+
+
+func _target() -> Node3D:
+	var p := fight.player
+	if p.target and is_instance_valid(p.target) and p.target.global_position.distance_to(p.global_position) < 10.0:
+		return p.target
+	return fight.nearest_driver(p.global_position)

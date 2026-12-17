@@ -67,6 +67,7 @@ func _ready() -> void:
 	end_distance = road_length - margin
 	_side_from = _lane_side
 	_side_to = _lane_side
+	seat_humanoids(self)
 	_place()
 
 
@@ -84,12 +85,42 @@ func pull_over(target: float, to_side: float) -> void:
 	_begin_side_change(to_side, start, _target_distance)
 
 
-## Shows or hides the seated player placeholder (hidden while on foot).
+## Puts the Draft 3 humanoids in the seats of `auto` in place of the old
+## capsules: Driver A at the handlebar, Player 1 behind. Each sits inside its
+## placeholder node, so hiding the placeholder hides him. Static so the
+## parked reinforcement autos (which have no script) can use it too; for
+## those, `driver_index` picks the driver's trousers and towel (1 = B).
+static func seat_humanoids(auto: Node3D, driver_index := 0, passenger := true) -> void:
+	var seats := [["DriverSeat/DriverPlaceholder", "sit_drive"]]
+	if passenger:
+		seats.append(["PassengerSeat/PlayerPlaceholder", "sit_ride"])
+	for seat: Array in seats:
+		var holder: MeshInstance3D = auto.get_node(seat[0])
+		holder.mesh = null
+		var rig := HumanoidRig.new()
+		rig.name = "Humanoid"
+		if seat[1] == "sit_ride":
+			HumanoidBody.outfit(rig, HumanoidBody.Who.PLAYER)
+		elif driver_index == 0:
+			HumanoidBody.outfit(rig, HumanoidBody.Who.DRIVER_A)
+		else:
+			var towels: Array = Config.value("humanoid", "driver_towels")
+			var trousers: Array = Config.value("humanoid", "driver_trouser_colors")
+			rig.setup(HumanoidRig.Look.DRIVER, Config.value("humanoid", "driver_shirt_color"),
+					towels[driver_index], trousers[driver_index])
+		# The placeholder sits 0.4 m above the seat marker (1.0 m up); the rig
+		# stands so his seated pelvis rests on the seat.
+		rig.position = Vector3(0, Config.value("humanoid", "seated_rig_height") - 0.4, 0)
+		holder.add_child(rig)
+		rig.play(seat[1])
+
+
+## Shows or hides the seated player (hidden while on foot).
 func set_passenger_visible(on: bool) -> void:
 	$PassengerSeat/PlayerPlaceholder.visible = on
 
 
-## Shows or hides the seated driver placeholder (hidden once he gets out).
+## Shows or hides the seated driver (hidden once he gets out).
 func set_driver_visible(on: bool) -> void:
 	$DriverSeat/DriverPlaceholder.visible = on
 

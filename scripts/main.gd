@@ -1,5 +1,11 @@
 extends Node3D
-## Main scene for Draft 2, Mission 1.
+## Main scene for Mission 1 (Draft 2 ride and snap; Draft 3 fight).
+##
+## When the snap ends, the Draft 3 freeflow fight (FreeflowSession) takes
+## over where the auto stopped: Player 1 against Driver A, the call, five
+## autos, the countdown and the police. ([draft3] freeflow_fight = false
+## brings back the Draft 2 fight.) During the freeflow fight only R and T
+## of the keys below work; the fight has its own keys (FreeflowSession).
 ##
 ## Connects the pieces: RideController, ShopSequence, ConfrontationSequence
 ## and FightController (rules), the HUD (screen), the auto, the characters
@@ -30,6 +36,8 @@ const DEBUG_TIMER_STEP := 10.0
 
 var ride_time := 0.0
 var arrived_at_end := false
+## The Draft 3 fight, once it has started (null before).
+var freeflow: FreeflowSession
 
 @onready var auto: AutoRickshaw = $AutoRickshaw
 @onready var ride: RideController = $RideController
@@ -108,6 +116,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		shop.interact()
 		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if freeflow:
+		# Freeflow fight: only restart and fast-forward from here.
+		match event.physical_keycode:
+			KEY_T:
+				Engine.time_scale = 1.0 if Engine.time_scale > 1.0 else FAST_FORWARD_SCALE
+			KEY_R:
+				_restart()
 		return
 	match event.physical_keycode:
 		KEY_C:
@@ -207,8 +223,29 @@ func _on_shop_finished(_shop_index: int) -> void:
 
 
 func _on_fight_ready() -> void:
+	if Config.value("draft3", "freeflow_fight"):
+		_start_freeflow_fight()
+		return
 	hud.show_message("FIGHT!", 2.0)
 	fight.start()
+
+
+## Draft 3: the freeflow fight starts where the snap left Player 1 and the
+## driver. The Draft 2 characters, HUD and cameras step aside.
+func _start_freeflow_fight() -> void:
+	var player_at := player.global_position
+	var driver_at := driver.global_position
+	for who: Node3D in [player, driver]:
+		who.visible = false
+		who.process_mode = Node.PROCESS_MODE_DISABLED
+		who.global_position += Vector3.DOWN * 100.0  # out of the way of the fight
+	hud.visible = false
+	debug_label.visible = false
+	freeflow = FreeflowSession.new()
+	freeflow.name = "FreeflowFight"
+	add_child(freeflow)
+	freeflow.start(player_at, driver_at, Track.point(confrontation.fight_distance), Track.point(1.0) - Track.point(0.0))
+	freeflow.restart_requested.connect(_restart)
 
 
 func _restart() -> void:
@@ -235,6 +272,11 @@ func _toggle_camera() -> void:
 
 
 func _update_debug_text() -> void:
+	if freeflow:
+		var fight_lines: Array[String] = ["DRAFT 3 - the fight    (R restart, T fast x4)"]
+		fight_lines.append_array(freeflow.debug_lines())
+		freeflow.hud.debug_label.text = "\n".join(fight_lines)
+		return
 	var lines: Array[String] = []
 	lines.append("Distance: %.1f / %.0f m    Speed: %.1f m/s    Ride time: %.1f s    Game speed: x%.0f" % [
 		auto.distance, auto.end_distance, auto.current_speed, ride_time, Engine.time_scale])

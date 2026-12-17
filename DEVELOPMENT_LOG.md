@@ -455,3 +455,403 @@ The Draft 2 GDD says the fight is "unchanged from Draft 1, except that it happen
 - The end screen's restart button gives a clean ride: rage 30, tokens 10, cap back on, driving, normal speed, sounds stopped.
 
 **Draft 2 status:** Milestones 1-8 are done. Milestone 9 (Android emulator) is postponed by the designer until after Draft 2.
+
+**Draft 2 saved:** commit 73cebcb, tag `draft-2`. Backups outside the project in `C:\game DeV\LAST RIDE\backups\`: a full-history git bundle (restore test OK, 91 files, both tags) and a zip of the files.
+
+# DRAFT 3
+
+Design reference: [`THE LAST RIDE Draft 3 Game Design Document.md`](THE%20LAST%20RIDE%20Draft%203%20Game%20Design%20Document.md), moved into this folder so Git tracks it. Draft 3 rebuilds the fight: freeflow combat (lunge, strike chain, Counter instead of Block, dodge roll, automatic camera), and Drivers A to F with per-driver knockdowns and a finisher. There is a 180 s countdown, jointed humanoid models and 22 new fight sound cues (23 in the GDD as written; `combo_up` was dropped, see below). Everything before the fight stays as Draft 2 built it.
+
+**Notes on the Draft 3 GDD**
+- The project folder it names (`C:\GameDevelopment\THE_LAST_RIDE`) is not the real one. This project stays where it is.
+- Its out-of-scope list includes "the skipped-stop-zone rule", but Draft 2 already built that rule. Since "everything before the fight is unchanged from Draft 2", it stays as it is.
+- Working rule 1: the new fight is built in new scenes and scripts. The Draft 2 fight files are left in place, and the `draft-2` tag is the restore point.
+
+**Designer decisions (assumptions)**
+- All 10 GDD assumptions were confirmed, with two changes:
+  - The phone call lasts about **2 s** (was 3) and the five autos arrive over about **1 s** (was 2), so all six drivers are in play about **3 s** after the call starts (was 5).
+  - **No combo counter** on screen. The `combo_up` sound cue goes with it, and `strike_heavy` now means "the strike that completes a knockdown".
+- The Draft 3 GDD was updated to match: fight steps 4-6, the combo paragraph, the audio table, the HUD table, the assumptions list and the checklist.
+
+**Milestones** (GDD build order): 1 jointed humanoid models with placeholder animations; 2 freeflow combat against one driver, with the automatic camera; 3 per-driver strike counts, knockdowns, get-up and wobble; 4 finisher and stun; 5 Player 1 health, the passive case, and defeat leading to the police; 6 first strike, lunge back, phone call, five autos, reinforcements, two attackers at a time, "Drivers left"; 7 the 180 s countdown and the police end screen; 8 audio wiring; 9 Android Emulator performance run.
+
+## Draft 3 · Milestone 1: jointed humanoids and placeholder animations
+
+**What was built** (all new files; the Draft 2 player, driver and fight are untouched)
+- **Data file renamed** `data/draft2.cfg` → `data/draft3.cfg` (git mv), so every number stays in one file. Draft 2's copy is safe under the `draft-2` tag. The five script comments that named the old file were updated. A new `[humanoid]` section holds body size, blend time, head-turn limits and all outfit colours, including the shirt colours A-F and which drivers wear a towel.
+- `scripts/characters/humanoid_rig.gd` (`HumanoidRig`): a jointed body built in code from boxes.
+  - Joints: pelvis/body > hips > spine > neck > head; shoulder > elbow > wrist (fist with thumb); hip > knee > ankle (foot).
+  - Player 1 wears a T-shirt, trousers and white shoes.
+  - Drivers wear a short-sleeved shirt with pocket and collar, trousers, bare feet on sandals, and a moustache. The towel is optional.
+  - A phone sits in the right hand, shown only during `phone_call`.
+  - The neck is never animated: `look_target` turns the head towards a target (limit 70°).
+  - Meshes and materials are shared between all characters (GDD performance rule).
+  - About 1.8 m tall.
+- `scripts/characters/humanoid_animations.gd`: 26 placeholder animations as key poses, played by Godot's AnimationPlayer with smooth blending.
+  - Movement: idle, walk, run, fight_idle, circle, lunge.
+  - Player 1 strikes and defence: punch_1 / punch_2 / punch_3, kick, counter, dodge_roll.
+  - Reactions: hit_light, hit_heavy.
+  - Driver attacks: attack_windup (0.6 s, the counter window), attack_strike, lunge_back.
+  - Driver states: phone_call (2 s), wobble, knockdown, lying, getup (1 s).
+  - Finisher: finisher (2 s), finisher_react (2 s), stunned.
+  - Player 1 losing: defeated.
+  - The names match the GDD's "Animations needed" table, so a real model can replace them later.
+- **Test scene** `scenes/test/humanoid_showcase.tscn` (F6): Player 1 and Drivers A-F play the same animation.
+  - Left/Right: change animation. Up/Down: slow motion. Space: pause. H: heads follow a yellow ball.
+  - Q/E, right-drag or a touch drag turns the camera; the wheel zooms.
+  - On-screen buttons do the same on a touch screen.
+
+**Tested** (headless `test_d3_m1.gd`, plus windowed screenshots): all checks OK.
+- All 7 characters have every body part on its joint (212 mesh pieces in total).
+- Standing feet are on the ground and the height is 1.80 m.
+- Lying is flat on the ground.
+- All 26 animations exist; finisher, call and get-up are 2 / 2 / 1 s.
+- The phone shows only during the call.
+- The head turns 68° towards a target.
+- Screenshots of the kick, wind-up, phone call, lying and defeated poses all read clearly.
+
+**Known issues**
+- The rig is built by script, so it isn't visible in the editor's 3D view. Run the showcase (F6) to see it.
+- Placeholder limp/slump levels per knockdown come in Milestone 3.
+
+**Next steps**
+- Milestone 2: freeflow combat against one driver (lunge, strike chain, counter with the 0.6 s icon, dodge roll, automatic camera).
+
+## Draft 3 · Milestone 2: freeflow combat against one driver
+
+**What was built** (new files in `scripts/freeflow/`; the Draft 2 fight is untouched)
+- `freeflow_player.gd` (`FreeflowPlayer`, Player 1):
+  - Walks relative to the camera.
+  - **Attack** picks the driver the stick points at (within 60°), or the nearest one. If he is up to **5 m** away, Player 1 lunges to him, then strikes.
+  - Tapping again chains the strikes: **jab → hook → uppercut → kick** (the kick is a heavy hit). After a 0.6 s pause the chain starts again.
+  - He steps in with each strike, so a driver knocked back by the last blow is still in reach.
+  - **Counter** works only while a driver's **red !** shows (the 0.6 s window). It cancels his attack and strikes back, and the counter counts as a strike. Pressed with no icon, it does nothing (no penalty).
+  - **Dodge** rolls 3.5 m away from the nearest driver in 0.5 s; he can't be hit during the roll or a counter.
+  - A landed hit staggers him for 0.4 s.
+- `freeflow_driver.gd` (`FreeflowDriver`, one of A-F):
+  - Keeps about 2.4 m away, circling and facing Player 1, with his head turned to him.
+  - Attacks about **every 2.5 s (x0.7 to x1.3), from one attack's start to the next**: he moves in, winds up with the **!** above his head for 0.6 s, then swings.
+  - A strike staggers him and knocks him back. A strike during his wind-up interrupts it, and that attack is lost.
+  - `may_attack` is ready for the two-attacker rule (Milestone 6). `passive` is for debugging.
+- `freeflow_fight.gd` (`FreeflowFight`): the list of drivers, targeting, which driver can be countered, the nearest driver, and fight statistics. It passes on every fight event as one set of signals for the HUD and camera (and audio in Milestone 8).
+- `fight_camera.gd` (`FightCamera`): an automatic over-the-shoulder camera, close behind Player 1 and a little above and to the right.
+  - It aims between him and his target and swings round smoothly to keep both in view.
+  - It pulls back per extra driver nearby, pushes in on counters, and shakes on hits.
+  - Dragging turns it, and it re-centres about 2 s after the drag ends.
+- `freeflow_hud.gd` (`FreeflowHud`):
+  - The Draft 2 touch stick and look-drag area, plus **ATTACK**, **COUNTER** and **DODGE** buttons.
+  - A red **!** at the screen edge for any attacker winding up off screen or behind the camera.
+  - A debug readout.
+- **Test scene** `scenes/test/freeflow_arena.tscn` (F6): Player 1 against Driver A on a flat roadside strip.
+  - Keys: WASD, F attack, Q counter, Space dodge (Draft 2's existing actions).
+  - Debug: **Z** slow motion (x1 / 0.5 / 0.25 / 0.1), **P** passive driver, **R** restart.
+- **Data** (`draft3.cfg`): new `[freeflow]`, `[freeflow_driver]` and `[fight_camera]` sections. These hold every distance, speed and time, plus the counter window and attack rhythm, and the strike and enemy damage for later milestones.
+
+**Fixed while testing**
+- Driver A first attacked only about every 4 s, because his timer paused during his own wind-up and swing. It now runs start to start (measured average 2.7 s), which keeps the GDD's "passive Player 1 lasts about 100 s" maths.
+- Chained strikes could miss because the previous blow pushed the driver out of reach. Player 1 now steps in with each strike.
+- The camera was moved further over the shoulder (side 1.1 m, height 2.5 m), so Player 1 no longer hides the driver.
+
+**Tested** (headless `test_d3_m2.gd`, plus windowed screenshots): all checks OK.
+- A 4.5 m lunge then strike. The chain order is jab, hook, uppercut, kick, with all 4 landing; it resets after a pause.
+- No lunge beyond 5 m: a strike in the air counts as a miss.
+- The stick chooses the left or right driver; nobody is picked behind the stick direction.
+- The icon window measured 0.58-0.62 s.
+- Not countered: Player 1 is hit.
+- Countered: his attack is cancelled, the counter counts as a strike, and Player 1 isn't hit. Counter with no icon, or after the window, does nothing.
+- The dodge rolled 3.5 m away and his swing missed.
+- A strike during his wind-up interrupts it, with no hit.
+- The attack gap averaged 2.7 s.
+- The camera swings behind Player 1 towards his target (within 9°), with both in view. A drag turns it 109° and it re-centres.
+- The edge icon shows for an attacker behind the camera.
+
+**Known issues / notes**
+- Hits don't do damage yet. Strike counts, knockdowns and the wobble come in Milestone 3; Player 1's health in Milestone 5.
+- The arena is a separate test scene. The real game's snap still leads to the Draft 2 fight until the freeflow fight is wired in (planned with the countdown and police, Milestone 7).
+
+**Next steps**
+- Milestone 3: per-driver strike counts (6/5/4/3), knockdowns (4 s down, 1 s get-up), and the wobble cue one strike before a knockdown.
+
+## Draft 3 · Milestone 3: strike counts, knockdowns, get-up and the wobble
+
+**What was built**
+- **Per-driver strike counts** (`freeflow_driver.gd`):
+  - Each driver keeps his own count towards his next knockdown. It never resets: not when another driver interrupts, not when Player 1 is hit, not over time.
+  - **6, 5, 4 and 3** strikes knock him down for the 1st to 4th time; after each knockdown his count starts again at 0.
+  - A counter counts as a strike.
+  - After the 4th knockdown he is **finisher-ready**; the finisher itself comes in Milestone 4, and until then further strikes only stagger him.
+- **Knocked down:**
+  - He falls, lies **4 s**, then takes **1 s** to get up.
+  - He can't attack, be hit or be targeted during that time, and his collision is off so Player 1 can step over him.
+  - After getting up he goes back to circling with a fresh attack timer.
+- **Last driver rule:**
+  - When he is the only driver left in the fight, he lies only **2 s**, and Player 1 **can hit him on the ground**. Those strikes count.
+  - If one completes his count, he is knocked down again and the timer restarts.
+  - "Drivers left" counts every driver until the finisher can put one out (Milestone 4).
+- **Cues instead of health bars:**
+  - One strike from a knockdown he **wobbles**, whether circling or walking.
+  - Each knockdown adds to his slump (6° forward), his head droop (5°), a limp dip while moving (2.5 cm), and 7% slower movement.
+  - This uses new un-animated `Posture` and `Slump` joints in `humanoid_rig.gd`, so the injury look layers on top of every animation.
+- **Fight** (`freeflow_fight.gd`):
+  - `drivers_left()` and new signals: knocked down, got up, wobbling.
+  - The dodge roll and camera ignore drivers lying on the ground.
+- **Data:** new `[knockdowns]` section with strikes needed [6, 5, 4, 3], the down, get-up and last-driver times, and the slump, droop, limp and speed-loss amounts.
+- **Arena debug** (GDD working rule 8):
+  - **B** brings in Drivers B-F at once. They are passive until the two-attacker rule (Milestone 6).
+  - **K** puts the current target one strike from a knockdown.
+  - **V** shows or hides the strike counts over heads (yellow when wobbling). These counts are debug only; the game itself shows no counts or health bars.
+  - Each driver's count, knockdowns and down time are listed in the debug text.
+
+**Fixed while testing**
+- The wobble only showed while circling. It now also shows while he walks towards Player 1.
+
+**Tested** (headless `test_d3_m3.gd`): all checks OK.
+- **GDD worked example, exactly:**
+  - A 5 of 6 (wobbling).
+  - B struck once: 1 of 6, with A still 5 of 6.
+  - A struck once more: knocked down, next needs 5, and B's 1 of 6 is kept.
+  - A gets up and is struck: 1 of 5.
+- On the ground 4.1 s, getting up 1.0 s. He can't be hit or targeted meanwhile, and strikes on him don't count.
+- Schedule 6 → 5 → 4 → 3. After 4 knockdowns he is finisher-ready at 18 strikes, with injury 4 and a visible slump. Another driver's count is untouched.
+- Six real chained strikes knock A down, with none going to the other drivers. K gives 4 of 5. A counter then completes the count (2nd knockdown).
+- **Last driver:**
+  - Hittable on the ground; ground strikes count (3 of 5); down about 2 s.
+  - Completing a count on the ground knocks him down again and restarts the timer.
+  - Player 1's real strike lands on him lying down.
+- After 3 knockdowns he limps when walking (dip 7.5 cm).
+- **Reruns:** Milestone 1 OK. Milestone 2 OK after giving its targeting check a fresh arena; Driver A had been knocked down by then.
+
+**Known issues / notes**
+- With all six drivers close, one can stand between the camera and Player 1. Crowd camera tuning belongs to Milestone 6.
+- Strikes on a lying driver use the standing punch animations (placeholder).
+
+**Next steps**
+- Milestone 4: the finisher (finisher-ready icon after the 4th knockdown and get-up; tap Attack towards him for a 2 s move; the others are stunned; he is out for good; +15 health).
+
+## Draft 3 · Milestone 4: the finisher and the stun
+
+**What was built**
+- **Finisher-ready icon** (`freeflow_driver.gd`):
+  - A spinning **gold diamond** above a driver's head, shown once he gets up after his 4th knockdown.
+  - It's drawn through other objects, so it's never hidden.
+  - Until he's finished, normal strikes and counters on him only stagger him.
+- **The finisher** (`freeflow_player.gd`):
+  - Tapping **Attack toward** a finisher-ready driver lunges to him (up to 5 m) and plays the `finisher` move for **2.0 s**, automatically, with no timing needed.
+  - Player 1 can't be hurt during it, and Counter and Dodge do nothing.
+  - The driver plays `finisher_react` for the same 2 s, then lies still. He is **out for good**: removed from the fight, not targetable, and not hittable.
+- **Stun** (`freeflow_fight.gd`):
+  - When the finisher starts, every other standing driver is **stunned** for its 2 s (`stunned` animation) and loses any attack he was winding up.
+  - When it ends, they go back to circling with a fresh attack timer and resume attacking.
+  - Drivers already on the ground aren't stunned; their down timer keeps running.
+- **Health:** putting a driver out signals **+15 health**, counted as "health regained" in the debug text. Player 1 has no health yet; it's applied in Milestone 5.
+- **Last driver:** when he's the only one left, he can be finished **while lying on the ground** (GDD: "if it is the finisher, he is out"). The icon shows on him there too, since he's finishable.
+- **Camera:** pushes in for 1.6 s during the finisher.
+- **Data:** new `[finisher]` section with length 2.0, heal_per_driver_out 15 and camera_push_time 1.6.
+- **Arena debug** (GDD working rule 8):
+  - **J** skips the current target (or nearest driver) to his finisher stage (4 knockdowns done).
+  - The over-head label shows FINISHER-READY or OUT.
+  - The debug text shows finishers, drivers out and health regained.
+- **Signals for later milestones** (HUD "Drivers left" and audio): `driver_finisher_ready`, `finisher_started(driver, stunned)`, `driver_out`, `health_regained`.
+
+**Tested** (headless `test_d3_m4.gd`): all 24 checks OK.
+- Finisher-ready only after the 4th knockdown, at 18 strikes. No icon while he's down; the icon shows after he gets up.
+- Not finishable on the ground while 6 drivers are in the fight.
+- Attack with the stick toward him from 3 m: lunge, then the finisher, with his reaction and the icon gone.
+- All 5 others are stunned. Player 1 can't be hit; no warnings or hits during the move.
+- The move takes 2.18 s including the lunge.
+- He's out: lying, out of the drivers list, not targetable or hittable. Drivers left is 5, 1 is out, and +15 health is regained.
+- The stun ends with the move and the others resume attacking.
+- A driver on the ground isn't stunned and stays down.
+- J works and the icon shows. A strike on a finisher-ready driver only staggers him.
+- Last driver: finished while lying down, he's out, 0 left, and Attack with nobody left is a harmless miss.
+- Milestones 1-3 tests rerun: all OK.
+
+**Notes**
+- With no stick, Attack picks the nearest driver, so in a crowd point the stick at the finisher-ready driver (GDD: "tapping Attack toward"). I didn't add any automatic priority for finisher-ready drivers.
+- Out drivers stay lying where they fell. Clearing them away isn't in the GDD.
+- The crowd camera can still be blocked by a nearby driver (to tune in Milestone 6).
+
+**Next steps**
+- Milestone 5: Player 1's health (400), enemy damage, the +15 heal, the passive case, and defeat → police.
+
+## Draft 3 · Milestone 5: Player 1's health, the passive case, defeat → police
+
+**What was built**
+- **Health** (`freeflow_player.gd`):
+  - Player 1 has **400** health. Each driver hit takes **10** (`[freeflow_driver] attack_damage`).
+  - Each driver put out by a finisher gives back **+15**, never above 400.
+  - No damage while rolling, countering or finishing.
+- **Defeat:**
+  - At 0 health Player 1 plays `defeated`, then lies still and can't attack, counter or dodge any more.
+  - The drivers **stand down**: they stop attacking, and any wind-up is cancelled.
+- **The police** (`freeflow_ending.gd`, `FreeflowEnding`):
+  - 1.5 s after the defeat, the Draft 2 placeholder police car drives in with its siren and lights and stops beside the fight.
+  - 1.5 s later the **end screen** shows: "THE POLICE ARRIVED – Player 1 was beaten down… Game over (for now)", with a **RESTART** button.
+  - `police_arrive("time_up")` is ready for the 180 s countdown in Milestone 7.
+- **Passive case:**
+  - Driver A's first attack comes **3 s** after the fight starts (`first_attack_delay`).
+  - If Player 1 never attacks, A keeps attacking about every 2.5 s and Player 1 is defeated in about 100 s.
+- **HUD** (`freeflow_hud.gd`):
+  - Player 1's health bar sits top left. It's the only health bar, and turns red below 25%.
+  - The end screen hides the touch buttons.
+  - The debug text moved under the bar.
+- **Data:**
+  - New `[player_health]` section: max 400, low-health share 0.25, first attack delay 3 s.
+  - New `[defeat]` section: police delay, start distance, drive time, end-screen delay.
+- **Arena debug** (GDD working rule 8):
+  - **H** sets Player 1's health: 400 → 200 → 100 → 20 → 400.
+  - **P** no longer re-arms the drivers after a defeat.
+
+**Changed while testing**
+- **Attack rhythm:** a driver's 2.5 s timer now starts when he **begins moving in** to attack, not when his wind-up starts. Before, his walk-in time was added on top of every gap.
+  - The passive defeat went from 119 s to **100 s** (the GDD says about 100).
+  - The Milestone 2 rhythm check now averages **2.5 s**.
+
+**Tested** (headless `test_d3_m5.gd`): all checks OK.
+- Starts at 400 with a full bar.
+- Passive player:
+  - Driver A's warning appears at 3.5 s (he starts moving in at 3.0 s); the first hit takes 10.
+  - Defeated after **100.2 s and exactly 40 hits**.
+  - He falls, the bar is empty, he can't act, and the drivers stand down with no more hits.
+  - The police car drives in and the end screen shows; he lies still.
+- Heal: finisher 300 → 315; 395 → 400 (capped).
+- H key: 200 (bar half), 100 (25%, still green), 20 (red), 400.
+- No damage while rolling. At 10 health, the next hit defeats him.
+- Tests for Milestones 1-4 rerun: all OK.
+  - The Milestone 4 finisher test is now deterministic: the other drivers start attacking only once the finisher has begun. Before, five drivers attacking at once could hit Player 1 mid-lunge, which the two-attacker rule in Milestone 6 will prevent.
+- Windowed screenshots of the police arriving and the end screen.
+
+**Notes**
+- The police car drives in along the arena's road direction. In the real game (Milestone 7) it will come along the road the way Draft 2's does.
+- The low-health heartbeat loop is audio (Milestone 8).
+
+**Next steps**
+- Milestone 6:
+  - The first-strike trigger and Driver A's lunge back.
+  - The 2 s phone call and five autos arriving over 1 s.
+  - Drivers B-F running in, the two-attacker rule, replacements after about 1 s, and "Drivers left: N".
+
+## Draft 3 · Milestone 6: the call, the autos, the reinforcements and two attackers
+
+**What was built**
+- **The sequence** (`freeflow_reinforcements.gd`, `FreeflowReinforcements`), following GDD "The fight sequence":
+  1. Player 1's **first strike on Driver A** sets it off. A counter counts, and so does the strike.
+  2. **Driver A lunges back**: a normal attack with the red **!**. It can be countered, dodged or interrupted.
+  3. When the lunge back is over, A takes out his **phone and calls for 2 s**. He can't be hurt or targeted while calling, and stuns don't stop him: the call always completes. If he was knocked down during the lunge back, he calls once he's up.
+  4. When the call ends, **five autos** screech in along the road over **1 s**: 3 from one direction and 2 from the other. Each stops 15-20 m from the fight, spread so they don't overlap, and stays as a **static prop**: the Draft 2 auto model with its driving script removed.
+  5. **Drivers B-F** get out on the side facing the fight and run in. All six are in play **3 s after the call starts**.
+  - It happens **once**. If Player 1 never strikes, it never happens, and only Driver A attacks.
+- **Two attackers at a time** (`freeflow_fight.gd`):
+  - At most 2 standing drivers hold an **attack slot**; only they attack.
+  - When an attacker is knocked down, put out or starts the call, his slot is refilled **1 s later** by the nearest circling driver.
+  - A driver who gets up goes back to circling and waits for a free slot.
+  - Passive drivers (debug) and drivers after Player 1's defeat don't hold slots.
+- **Circling** (`freeflow_driver.gd`):
+  - Attackers keep 2.4 m from Player 1; the others circle further out at **4.2 m**.
+  - Drivers keep 1.3 m apart instead of bunching up.
+- **"Drivers left: N"**, top right of the HUD:
+  - It shows drivers not yet out for good, plus any on their way.
+  - It reads 1 before the call, 6 from the moment A dials, and drops with each finisher.
+  - The "last driver" rule uses the same count, so it never applies while reinforcements are coming.
+- **Crowd camera** (`fight_camera.gd`): when a driver stands between the camera and Player 1, the camera rises 1.8 m and looks down over him, then settles back.
+- **Data:**
+  - New `[reinforcements]` section: call 2 s, autos 1 s, stop distances 15-20 m, 3 + 2 autos, lunge-back speed.
+  - New `[attackers]` section: 2 at a time, 1 s replacement, 4.2 m waiting ring, 1.3 m personal space.
+  - New `[fight_camera_crowd]` section.
+- **Arena debug:**
+  - **B** now brings in Drivers B-F at once with their autos already parked (no call); they follow the two-attacker rule.
+  - **C** turns the call on or off, to practise on Driver A alone.
+  - The debug text shows the sequence phase and which drivers are ATTACKERS.
+
+**Fixed while testing**
+- The camera could sit right behind a driver who hid Player 1; added the rise-over (above).
+- Passive drivers held attack slots and blocked the others; they now give up their slot.
+
+**Tested** (headless `test_d3_m6.gd`): all checks OK.
+- **Before the first strike:** only A, "Drivers left: 1", no autos.
+- **First strike:** the sequence starts and A's count is 1. A lunges back with the icon, then calls with the phone in hand. "Drivers left: 6".
+- **The call:** strikes on him while calling don't count. It lasts **2.00 s**.
+- **Arrival:** all six are in play **3.02 s** after the call starts.
+- **The autos:** they stopped at 15.4-19.4 m, 3 + 2 from each direction, and are static. All five drivers ran in.
+- **Over about 10 s of fighting:** never more than 2 attackers, and no driver outside a slot attacked. The others circled at 3.8-4.7 m.
+- **Replacement:** an attacker knocked down lost his slot; a circling driver took it **1.07 s** later.
+- **Once only:** after a finisher, "Drivers left: 5". Striking A again calls nobody.
+- **Never attacks:** after 8 s there was no call, only A, and A attacks.
+- **Other triggers:** a counter as the first strike sets it off. A knocked down during the lunge back still calls once he's up, and the five arrive.
+- **B key:** six drivers, 5 parked autos, no call.
+- **Earlier tests:** they now switch the call off so they can test Driver A alone. Milestones 1-5 rerun: all OK.
+- Windowed screenshots: A on the phone, the autos parked and drivers getting out, the six-driver fight.
+
+**Notes / decisions**
+- "Phone call about 2 s, autos arrive in about 1 s" is read as one after the other, so all six are in play about 3 s after the call starts. The drivers then still need a few seconds to run the 15-20 m to the fight.
+- "Drivers left" shows 1 until A dials, then 6. The designer confirmed this: it stays 1 until the call.
+- The camera rise-over is my own addition, for the GDD's framing rule (Player 1 and nearby drivers always in view).
+
+**Next steps**
+- Milestone 7: the 180 s countdown (from the start of the fight), the police at 00:00, and wiring the freeflow fight into the real game after the snap.
+
+## Draft 3 · Milestone 7: the countdown, the police, the real game, and three designer changes
+
+**What was built**
+- **180 s countdown** (`freeflow_ending.gd`): it starts when the fight begins, shows top centre as MM:SS, and turns red in the last 10 s. At **00:00** the police drive in along the road and stop beside the fight. Everyone stops (Player 1 can't act, drivers stand down), then the end screen reads "Time's up. Drivers put out: N of M." with RESTART.
+  - If Player 1 is defeated, the police come early, as in Milestone 5.
+  - If all drivers are out, the fight carries on until 00:00 (GDD: not decided yet).
+- **The real game** (`main.gd`): when the snap ends, the **Draft 3 freeflow fight** starts where Player 1 and the driver stand. The Draft 2 characters, HUD and fight step aside. The five autos and the police use the real road at the stop point.
+  - New `FreeflowSession` (`scripts/freeflow/freeflow_session.gd`) builds the whole fight. The real game and the test arena both use it, so they behave the same.
+  - New `[draft3] freeflow_fight` switch in `data/draft3.cfg`. Set it to `false` to get the Draft 2 fight back (its files are untouched).
+  - In the real game during the fight, R restarts and T fast-forwards; the fight's own debug keys (below) also work.
+- **Camera near the parked auto** (`fight_camera.gd`): after the snap, the auto stood between the camera and Player 1. The camera now swings round to the nearest clear angle instead of pushing into it, and swings back once the view is clear.
+- **Designer changes:**
+  - **Knockdown circle** over every driver (`driver_markers.gd`): red → orange → yellow → blue for knockdowns 1-4, then glowing, blinking green when finisher-ready. Hidden once out. The gold finisher diamond stays too.
+  - **Khaki shirts** for all six drivers; each has a different trouser colour (navy, maroon, green, purple, black, light grey).
+  - **Call bubble**: a white comic bubble reading "naninina" pops out of Driver A's phone for the 2 s call, then disappears. Its tail tip sits on the phone and it flips to whichever side of his head the phone is on screen (designer fix: at first it hung over his head with the tail pointing away from the phone).
+- **Data:** new `[driver_markers]`, `[countdown]` (180 s, red at 10 s) and `[draft3]` sections. `[humanoid]` now has one `driver_shirt_color` and a list of `driver_trouser_colors`.
+- **Debug keys** (fight, arena and real game): **O** takes 10 s off the countdown. Z, P, B, K, J and H as before. The arena keeps R, C and V.
+
+**Tested** (headless `test_d3_m7.gd`): all checks OK.
+- **Countdown:** starts at 03:00 and runs in game time. It is white above 10 s and red in the last 10 s. There are no police before 00:00.
+- **At 00:00:** the police are called. Player 1 can't act and the drivers stand down. The car stops on the road 12.6 m from the fight, then the end screen shows.
+- **Defeat:** the police still come early (174 s left).
+- **All drivers out:** the countdown keeps running.
+- **Circle:** red, orange, yellow and blue are right for each stage. When finisher-ready it is green and blinking (19 lit / 21 dark frames). The diamond still shows, and the circle hides when out.
+- **Outfits:** all six shirts are khaki, with six different trouser colours.
+- **Bubble:** "naninina" shows when A calls and is gone after **2.01 s**.
+- **Real game:** after a forced snap the freeflow fight starts: Player 1 and Driver A 3.4 m apart, the old characters and HUD hidden, 03:00, and the fight camera on. The Draft 2 fight doesn't start. The first strike brings the call, 5 autos stopped on the road and Drivers B-F. At 00:00 come the police and the end screen.
+- **Earlier milestones:** M1-M6 rerun, all OK.
+- **Screenshots:** the call bubble, all stage circles, the real-game fight start and the police end screen.
+
+**Notes / decisions**
+- Pink (the designer's 5th colour) is unused, because a driver has only 4 knockdowns before his finisher. The designer chose: green = finisher-ready.
+- The gold finisher diamond is kept alongside the green circle (designer's choice).
+- The camera swing round solid objects is my own addition, for the GDD framing rule.
+
+**Next steps**
+- Milestone 8: audio wiring.
+
+## Draft 3 · Milestone 7 follow-up: humanoids for the whole ride
+
+**What changed** (designer request: the humanoid models only appeared once the fight began; they should look the same throughout)
+- **In the auto:** the two capsules in the seats are now the jointed humanoids.
+  - Driver A, in his khaki shirt and navy trousers, sits at the handlebar (new `sit_drive` animation).
+  - Player 1 sits behind as the passenger (new `sit_ride`).
+  - Both have a slight idle movement. The seat height is `seated_rig_height` in `[humanoid]`.
+- **On foot** (walking to the shop counter and back, the driver getting out at the snap): the Draft 2 `Player` and `Driver` now wear the same humanoid body (`HumanoidBody`, `scripts/characters/humanoid_body.gd`). They play walk when moving and idle when standing. Their capsules are hidden; their movement, collision and the Draft 2 logic are unchanged.
+- **Snap to fight:** the freeflow Player 1 and Driver A take over in the same spot with the same outfits, so the change is seamless.
+- **Reinforcement autos:** each of the five arriving autos now brings its driver (B-F) seated at the handlebar in his own trousers. He disappears from the seat when he gets out.
+- **Draft 2 fight** (only if `[draft3] freeflow_fight = false`): its floating fist / guard boxes now show only during that fight, not while walking around.
+
+**Tested:** windowed screenshots of the pair seated in the auto from three angles, Player 1 walking to shop 1, and Driver A getting out at the snap. Draft 2 ride tests (M1-M6, late STOP, skip) and Draft 3 M1-M7 rerun.
+
+## Draft 3 · Milestone 7 follow-up: police when Drivers left reaches 0
+
+**What changed** (designer decision; the GDD had left "all six drivers put out" undecided)
+- When **"Drivers left" reaches 0** (every driver finished, none on the way), the countdown stops. After the usual 1.5 s pause (`[defeat] police_delay`), the police drive in and the fight ends.
+  - End screen: "All N drivers put out with MM:SS left on the clock. The police broke up the fight. Mission over."
+  - "Drivers left" counts drivers still on their way. So finishing Driver A before the five arrive can't trigger it while the call is coming, and it never happens during the call.
+- The GDD's sequence table, police rule and Fight endings are updated.
+
+**Tested** (`test_d3_m7.gd`):
+- With only Driver A (taken straight to his finisher with the J debug key, so no strike ever set off the call), the finisher stops the clock and holds it. The police follow after the pause, and the end screen reads "All 1 drivers put out with 02:58 left on the clock."
+- With all six (B key), six finishers bring the police.
+- The countdown, defeat and real-game checks still pass. M4-M6 rerun.
+- Test fix: the test now waits for the 2 s finisher to finish before checking.
