@@ -1,7 +1,7 @@
 class_name ChaseCamera
 extends Camera3D
 ## Follows a target (the auto) from behind and above, looking a little ahead.
-## Distances come from the [camera] section of data/draft3.cfg.
+## Distances come from the [camera] section of data/draft4.cfg.
 
 ## The node to follow. Set it in the Inspector (Main scene: the auto).
 @export var target_path: NodePath

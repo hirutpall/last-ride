@@ -1,10 +1,10 @@
 extends Node
-## Global "Config" (autoload). Loads every number from data/draft3.cfg.
+## Global "Config" (autoload). Loads every number from data/draft4.cfg.
 ##
 ## Use it from any script like this:
 ##     var speed: float = Config.value("auto", "speed")
 
-const CONFIG_PATH := "res://data/draft3.cfg"
+const CONFIG_PATH := "res://data/draft4.cfg"
 
 var _file := ConfigFile.new()
 

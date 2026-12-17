@@ -13,7 +13,7 @@ extends Node3D
 const AUTO_REPLAY_GAP := 0.8
 const SPEEDS := [0.1, 0.25, 0.5, 1.0]
 
-var rigs: Array[HumanoidRig] = []
+var rigs: Array = []  # HumanoidRig (Draft 3) or D4Rig (Draft 4)
 var index := 0
 var speed_index := SPEEDS.size() - 1
 var paused := false
@@ -93,7 +93,7 @@ func _build_characters() -> void:
 		_place(d, Vector3((i - 2.5) * 1.5, 0, -3.0), "DRIVER " + str(names[i]))
 
 
-func _place(rig: HumanoidRig, at: Vector3, label_text: String) -> void:
+func _place(rig: Node3D, at: Vector3, label_text: String) -> void:
 	rig.position = at
 	rig.rotation.y = PI  # face the camera
 	add_child(rig)
@@ -144,14 +144,14 @@ func _build_ui() -> void:
 
 
 func _play_current() -> void:
-	var entry: Array = HumanoidAnimations.LIST[index]
+	var entry: Array = _list()[index]
 	for rig in rigs:
 		rig.play(entry[0])
 	_since_start = 0.0
 
 
 func _step(by: int) -> void:
-	index = posmod(index + by, HumanoidAnimations.LIST.size())
+	index = posmod(index + by, _list().size())
 	_play_current()
 
 
@@ -165,15 +165,15 @@ func _toggle_pause() -> void:
 
 func _process(delta: float) -> void:
 	Engine.time_scale = 0.0 if paused else SPEEDS[speed_index]
-	var entry: Array = HumanoidAnimations.LIST[index]
+	var entry: Array = _list()[index]
 	var anim_name: String = entry[0]
-	var rig0 := rigs[0]
-	var looping := rig0.anim.get_animation(anim_name).loop_mode != Animation.LOOP_NONE
+	var rig0 = rigs[0]
+	var looping: bool = rig0.anim.get_animation(anim_name).loop_mode != Animation.LOOP_NONE
 	_since_start += delta
 	if not looping and _since_start > rig0.length_of(anim_name) + AUTO_REPLAY_GAP:
 		_play_current()  # replay one-off moves so they can be watched again
 
-	_title.text = "%d / %d   %s" % [index + 1, HumanoidAnimations.LIST.size(), anim_name]
+	_title.text = "%d / %d   %s" % [index + 1, _list().size(), anim_name]
 	_info.text = "%s   (%.2f s%s)\nSpeed x%s%s   Heads follow ball: %s\nLeft/Right: animation   Up/Down: speed   Space: pause   H: head look   Q/E or right-drag: turn   Wheel: zoom" % [
 		entry[1], rig0.length_of(anim_name), ", loops" if looping else "",
 		str(SPEEDS[speed_index]), "  PAUSED" if paused else "", "on" if heads_follow else "off"]
@@ -230,3 +230,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+
+
+## The animations shown, in order: [name, description, ...].
+func _list() -> Array:
+	return HumanoidAnimations.LIST

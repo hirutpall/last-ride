@@ -5,7 +5,7 @@ extends Node
 ##     Meters.rage.add(20)
 ##     Meters.tokens.value
 ##     Meters.rage.changed.connect(my_function)
-## Start values and limits come from data/draft3.cfg ([rage] and [tokens]).
+## Start values and limits come from data/draft4.cfg ([rage] and [tokens]).
 ##
 ## Draft 2 rule: rage is capped at 99 until shop 1 is finished (player back
 ## in the auto) or the auto has driven past shop 1 without stopping, so no

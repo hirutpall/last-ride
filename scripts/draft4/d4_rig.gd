@@ -1,0 +1,368 @@
+class_name D4Rig
+extends Node3D
+## The Draft 4 humanoid (GDD "Characters and models"): the blocky Draft 3
+## look, built on the Mixamo skeleton so it plays the Mixamo animations
+## (D4Animations).
+##
+## Each body piece (pelvis, belly, chest, head, upper arm, forearm, fist,
+## thigh, shin, foot) is a box riding on a Mixamo bone. The three driver
+## builds (D4Builds: Fat, Normal, Thin and tall) change the bone lengths
+## (legs, torso, arms, shoulder and hip width) and the box sizes, never the
+## bone names, so one animation set fits every body.
+## Drivers: dark skin and a heavy moustache. Player 1 keeps the Draft 3 look.
+##
+##   var rig := D4Rig.new()
+##   rig.build = D4Builds.Build.FAT          # before setup()
+##   rig.setup(HumanoidRig.Look.DRIVER, khaki, towel, trousers)
+##   rig.play("strike_jab")
+##   rig.look_target = some_node             # head turns towards it
+##
+## The rig faces -Z like every Godot node (the Mixamo skeleton inside faces
+## +Z and is turned round). Numbers: [d4_look], [d4_builds], [d4_animations].
+
+const Look := HumanoidRig.Look
+## Draft 3 piece sizes in metres (width, height, depth).
+const PELVIS := HumanoidRig.PELVIS
+const TORSO := HumanoidRig.TORSO
+const NECK := HumanoidRig.NECK
+const HEAD := HumanoidRig.HEAD
+const UPPER_ARM := HumanoidRig.UPPER_ARM
+const FOREARM := HumanoidRig.FOREARM
+const FIST := HumanoidRig.FIST
+const THIGH := HumanoidRig.THIGH
+const SHIN := HumanoidRig.SHIN
+const FOOT := HumanoidRig.FOOT
+## The Mixamo Y Bot's hip height, ankle height and leg length, in metres.
+const MIXAMO_HIP_HEIGHT := 1.0427
+const ANKLE_HEIGHT := 0.086
+const LEG_LENGTH := 0.889
+## The Y Bot's shoulder bone length: the arm starts this far out.
+const SHOULDER_START := 0.0457
+const B := "mixamorig_"
+
+## The driver's build (ignored for Player 1). Set before setup().
+var build: int = D4Builds.Build.NORMAL
+## The AnimationPlayer playing the Mixamo moves.
+var anim: AnimationPlayer
+var skeleton: Skeleton3D
+## The head turns towards this (if set).
+var look_target: Node3D
+## How beaten up he looks: 0 = fresh, 4 = after four knockdowns. Adds a
+## forward slump, a drooping head and a limp, on top of any animation.
+var injury := 0
+## The phone in his left hand (shown during "phone_call").
+var phone: MeshInstance3D
+## A node riding on each main bone, by Draft 3 joint name ("head",
+## "r_wrist", "l_ankle", ...), for markers and hit points.
+var joints := {}
+
+var _posture: Node3D
+var _pose: D4Pose
+var _blend_time := 0.15
+var _limp_dip := 0.025
+var _limp_phase := 0.0
+var _limp_y := 0.0
+## Every body box, for keeping the body on top of the ground.
+var _pieces: Array[MeshInstance3D] = []
+var _ground_lift := 0.0
+var _last_position := Vector3.ZERO
+
+static var _mesh_cache := {}
+static var _material_cache := {}
+
+
+## Builds the body. `look` picks the outfit; drivers can wear a towel and
+## each has his own trouser colour.
+func setup(look: Look, shirt: Color, towel := false, trouser_color := Color(0, 0, 0, 0)) -> void:
+	_blend_time = Config.value("d4_animations", "blend_time")
+	_limp_dip = Config.value("knockdowns", "limp_dip_per_knockdown")
+	var skin: Color = Config.value("humanoid", "skin_color")
+	var trousers: Color
+	var feet: Color
+	if look == Look.PLAYER:
+		trousers = Config.value("humanoid", "player_trouser_color")
+		feet = Config.value("humanoid", "player_shoe_color")
+	else:
+		trousers = Config.value("humanoid", "driver_trouser_colors")[0]
+		feet = Config.value("humanoid", "driver_sandal_color")
+		skin = Config.value("d4_look", "driver_skin_color")
+	if trouser_color.a > 0.0:
+		trousers = trouser_color
+	var s := {"width": 1.0, "torso_width": 1.0, "depth": 1.0, "limbs": 1.0,
+			"leg_length": 1.0, "torso_length": 1.0, "arm_length": 1.0}
+	if look == Look.DRIVER:
+		s = D4Builds.shape(build)
+	_build_skeleton(s)
+	_build_body(look, s, skin, shirt, trousers, feet, towel)
+	_build_animations()
+
+
+## Plays a move by name (see D4Animations.LIST). `speed` scales its playback.
+## `from` (seconds into the clip) starts it part-way, and restarts it even
+## if it is already playing (e.g. a second hit reaction).
+func play(anim_name: String, speed := 1.0, from := -1.0) -> void:
+	if not anim.has_animation(anim_name):
+		push_warning("D4Rig: no animation '%s'" % anim_name)
+		return
+	anim.play(anim_name, _blend_time, speed)
+	if from >= 0.0:
+		anim.seek(from, true)
+	phone.visible = anim_name == "phone_call"
+
+
+## Length of a move in seconds (at speed 1).
+func length_of(anim_name: String) -> float:
+	return anim.get_animation(anim_name).length if anim.has_animation(anim_name) else 0.0
+
+
+func current() -> String:
+	return anim.current_animation
+
+
+func _ready() -> void:
+	if anim and anim.current_animation == "":
+		play("idle")
+
+
+func _process(delta: float) -> void:
+	# Head look and the injury slump / droop are applied on the skeleton by
+	# D4Pose, after the animation.
+	_pose.look_target = look_target
+	_pose.injury = injury
+	# Limp while moving, once beaten up.
+	var moved := global_position - _last_position
+	moved.y = 0.0
+	_last_position = global_position
+	var speed := moved.length() / delta if delta > 0.0 else 0.0
+	if injury > 0 and speed > 0.3:
+		_limp_phase += speed * delta * PI  # about one limp per step
+		_limp_y = -_limp_dip * injury * absf(sin(_limp_phase))
+		_posture.rotation.z = deg_to_rad(2.0 * injury) * sin(_limp_phase) * 0.5
+	else:
+		_limp_y = lerpf(_limp_y, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+		_posture.rotation.z = lerpf(_posture.rotation.z, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+	# Keep the body on top of the ground: lift it by however far the lowest
+	# box has sunk (measured without the lift and the limp dip).
+	var sunk := -(_lowest_point() - _posture.position.y)
+	_ground_lift = maxf(sunk, 0.0)
+	_posture.position.y = _limp_y + _ground_lift
+
+
+# --- skeleton ---------------------------------------------------------------
+
+## The Mixamo skeleton, with bone lengths fitted to the build.
+func _build_skeleton(s: Dictionary) -> void:
+	_posture = Node3D.new()
+	_posture.name = "Posture"
+	add_child(_posture)
+	skeleton = Skeleton3D.new()
+	skeleton.name = "Skeleton3D"
+	skeleton.rotation.y = PI  # Mixamo faces +Z; Godot nodes face -Z
+	_posture.add_child(skeleton)
+
+	var legs: float = s.leg_length
+	var tl: float = s.torso_length
+	var arms: float = s.arm_length
+	var torso_half: float = TORSO.x * s.width * s.torso_width / 2.0
+	var arm_thick: float = UPPER_ARM.x * s.limbs
+	var hip_height := MIXAMO_HIP_HEIGHT + LEG_LENGTH * (legs - 1.0)
+	for b: Array in D4Animations.bones():
+		var i := skeleton.add_bone(b[0])
+		if b[1] != "":
+			skeleton.set_bone_parent(i, skeleton.find_bone(b[1]))
+		var rest: Transform3D = b[2]
+		var bone: String = String(b[0]).trim_prefix(B)
+		match bone:
+			"Hips":
+				rest.origin.y = hip_height
+			"Spine", "Spine1", "Spine2", "Neck":
+				rest.origin *= tl
+			"LeftLeg", "RightLeg", "LeftFoot", "RightFoot":
+				rest.origin *= legs
+			"LeftForeArm", "RightForeArm", "LeftHand", "RightHand":
+				rest.origin *= arms
+			"LeftUpLeg", "RightUpLeg":
+				rest.origin.x = signf(rest.origin.x) * 0.1 * s.width
+			"LeftArm", "RightArm":
+				# Shoulders at the edge of the box torso, like Draft 3.
+				rest.origin = rest.origin.normalized() * (torso_half + arm_thick / 2.0 - 0.02 - SHOULDER_START)
+		skeleton.set_bone_rest(i, rest)
+	skeleton.reset_bone_poses()
+	# The hips' animated height scales with the legs (Mixamo keys are for Y Bot).
+	skeleton.motion_scale = hip_height / MIXAMO_HIP_HEIGHT
+
+	_pose = D4Pose.new()
+	_pose.name = "Pose"
+	skeleton.add_child(_pose)
+
+
+func _rest(bone: String) -> Vector3:
+	return skeleton.get_bone_global_rest(skeleton.find_bone(B + bone)).origin
+
+
+## A node following `bone`; body pieces ride on these.
+func _attach(bone: String, joint_name := "") -> BoneAttachment3D:
+	var att := BoneAttachment3D.new()
+	att.name = bone
+	att.bone_name = B + bone
+	skeleton.add_child(att)
+	if joint_name != "":
+		joints[joint_name] = att
+	return att
+
+
+# --- body pieces --------------------------------------------------------------
+
+func _build_body(look: Look, s: Dictionary, skin: Color, shirt: Color, trousers: Color, feet: Color, towel: bool) -> void:
+	var w: float = s.width
+	var dp: float = s.depth
+	var lb: float = s.limbs
+	var tw: float = w * s.torso_width
+	var shirt_m := _material(shirt)
+	var skin_m := _material(skin)
+	var trouser_m := _material(trousers)
+	var feet_m := _material(feet)
+	var dark_m := _material(Color(0.08, 0.06, 0.05) if look == Look.DRIVER else Color(0.12, 0.08, 0.06))
+
+	# Pelvis, belly (lower torso) and chest. Skeleton space: +Z is the front.
+	var hips := _attach("Hips", "hips")
+	joints["body"] = hips
+	var hip_y := _rest("Hips").y
+	var spine_y := _rest("Spine").y
+	var mid_y := _rest("Spine2").y
+	var neck_y := _rest("Neck").y
+	var depth: float = TORSO.z * dp
+	var front := depth / 2.0
+	_box(hips, Vector3(PELVIS.x * w, spine_y - hip_y + 0.12, PELVIS.z * dp), Vector3(0, (hip_y - 0.08 + spine_y + 0.04) / 2.0, 0), trouser_m)
+	var belly := _attach("Spine1", "spine")
+	_box(belly, Vector3(TORSO.x * tw * 0.97, mid_y - spine_y + 0.04, depth * 0.97), Vector3(0, (spine_y + mid_y) / 2.0, 0), shirt_m)
+	if dp > 1.2:
+		# Fat build: a rounded belly at the front of the lower shirt.
+		_box(belly, Vector3(TORSO.x * tw * 0.8, (mid_y - spine_y) * 0.9, 0.08), Vector3(0, (spine_y + mid_y) / 2.0 - 0.03, front + 0.03), shirt_m)
+	var chest := _attach("Spine2", "chest")
+	_box(chest, Vector3(TORSO.x * tw, neck_y - mid_y + 0.03, depth), Vector3(0, (mid_y + neck_y) / 2.0, 0), shirt_m)
+	if look == Look.DRIVER:
+		# A pocket and a collar so the shirt reads as a shirt.
+		_box(chest, Vector3(0.1, 0.08, 0.02), Vector3(0.1 * tw, neck_y - 0.12, front + 0.005), _material(shirt.darkened(0.25)))
+		_box(chest, Vector3(0.24 * tw, 0.05, 0.05), Vector3(0, neck_y - 0.01, front - 0.02), _material(shirt.darkened(0.2)))
+	if towel:
+		# Checked towel over the left shoulder, hanging down the chest.
+		var towel_m := _material(Color(0.92, 0.92, 0.85))
+		var tx := 0.15 * tw
+		_box(chest, Vector3(0.12, 0.04, depth + 0.04), Vector3(tx, neck_y + 0.02, 0), towel_m)
+		_box(chest, Vector3(0.12, 0.3, 0.03), Vector3(tx, neck_y - 0.13, front + 0.015), towel_m)
+		_box(chest, Vector3(0.12, 0.03, 0.035), Vector3(tx, neck_y - 0.21, front + 0.015), _material(Color(0.7, 0.2, 0.2)))
+
+	# Neck and head, with the face on the front.
+	var neck := _attach("Neck", "neck")
+	var head_at := _rest("Head")
+	_limb(neck, _rest("Neck"), head_at + Vector3(0, 0.02, 0), NECK.x * maxf(lb, 1.0), NECK.z * maxf(lb, 1.0), skin_m)
+	var head := _attach("Head", "head")
+	var hy := head_at.y - 0.02  # the bottom of the head box
+	var hz := head_at.z - 0.01
+	_box(head, HEAD, Vector3(0, hy + HEAD.y / 2.0, hz), skin_m)
+	_box(head, Vector3(0.05, 0.07, 0.06), Vector3(0, hy + 0.1, hz + 0.13), skin_m)  # nose
+	for side in [-1, 1]:
+		_box(head, Vector3(0.04, 0.03, 0.02), Vector3(side * 0.05, hy + 0.15, hz + 0.115), dark_m)  # eyes
+	_box(head, Vector3(0.23, 0.06, 0.25), Vector3(0, hy + HEAD.y, hz - 0.01), dark_m)  # hair
+	if look == Look.DRIVER:
+		# Heavy moustache: a thick bar under the nose with drooping ends.
+		var mw: float = Config.value("d4_look", "moustache_width")
+		var mt: float = Config.value("d4_look", "moustache_thickness")
+		var droop: float = Config.value("d4_look", "moustache_droop")
+		var my := hy + 0.065
+		_box(head, Vector3(mw, mt, 0.035), Vector3(0, my, hz + 0.125), dark_m)
+		for side in [-1, 1]:
+			_box(head, Vector3(0.03, droop, 0.03), Vector3(side * (mw / 2.0 - 0.012), my - droop / 2.0, hz + 0.125), dark_m)
+
+	for side: String in ["Left", "Right"]:
+		var lr := "l_" if side == "Left" else "r_"
+		# Arms: short shirt sleeve over the upper arm, bare forearm, fist.
+		var upper := _attach(side + "Arm", lr + "shoulder")
+		_limb(upper, _rest(side + "Arm"), _rest(side + "ForeArm"), UPPER_ARM.x * lb, UPPER_ARM.z * lb, shirt_m, 0.03)
+		var fore := _attach(side + "ForeArm", lr + "elbow")
+		_limb(fore, _rest(side + "ForeArm"), _rest(side + "Hand"), FOREARM.x * lb, FOREARM.z * lb, skin_m, 0.02)
+		var hand := _attach(side + "Hand", lr + "wrist")
+		var dir := (_rest(side + "Hand") - _rest(side + "ForeArm")).normalized()
+		var wrist := _rest(side + "Hand")
+		_limb(hand, wrist, wrist + dir * FIST.y, FIST.x * maxf(lb, 1.0), FIST.z * maxf(lb, 1.0), skin_m)
+		if side == "Left":  # the Mixamo phone call holds it to the left ear
+			phone = _box(hand, Vector3(0.13, 0.015, 0.07), wrist + dir * 0.07 + Vector3(0, -0.065, 0), dark_m)
+			phone.visible = false
+		# Legs: thigh, shin, foot (bare foot on a sandal, or a shoe).
+		var thigh := _attach(side + "UpLeg", lr + "hip")
+		_limb(thigh, _rest(side + "UpLeg") + Vector3(0, 0.04, 0), _rest(side + "Leg"), THIGH.x * lb, THIGH.z * lb, trouser_m)
+		var shin := _attach(side + "Leg", lr + "knee")
+		_limb(shin, _rest(side + "Leg"), _rest(side + "Foot") + Vector3(0, -0.03, 0), SHIN.x * lb, SHIN.z * lb, trouser_m)
+		var foot := _attach(side + "Foot", lr + "ankle")
+		var ankle := _rest(side + "Foot")
+		var fz := ankle.z + 0.05
+		if look == Look.DRIVER:
+			_box(foot, Vector3(0.1, 0.05, 0.23), Vector3(ankle.x, ankle.y - 0.05, fz), skin_m)
+			_box(foot, Vector3(0.12, 0.02, 0.27), Vector3(ankle.x, ankle.y - 0.085, fz), feet_m)
+			_box(foot, Vector3(0.11, 0.02, 0.03), Vector3(ankle.x, ankle.y - 0.03, fz + 0.05), feet_m)
+		else:
+			_box(foot, FOOT, Vector3(ankle.x, ankle.y - 0.065, fz), feet_m)
+
+
+## A box of `size` centred at `at` (skeleton space, rest pose), riding on
+## the bone that `parent` follows.
+func _box(parent: BoneAttachment3D, size: Vector3, at: Vector3, material: Material, basis := Basis.IDENTITY) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _mesh(size)
+	mi.material_override = material
+	var bone_rest := skeleton.get_bone_global_rest(skeleton.find_bone(parent.bone_name))
+	mi.transform = bone_rest.affine_inverse() * Transform3D(basis, at)
+	_pieces.append(mi)
+	parent.add_child(mi)
+	return mi
+
+
+## A box from `a` to `b` (skeleton space, rest pose), `extend` metres longer
+## at both ends so joints don't show gaps when they bend.
+func _limb(parent: BoneAttachment3D, a: Vector3, b: Vector3, thick_x: float, thick_z: float, material: Material, extend := 0.0) -> MeshInstance3D:
+	var y := (b - a).normalized()
+	var z := Vector3.BACK.slide(y)  # +Z, the front
+	if z.length() < 0.5:
+		z = Vector3.UP.slide(y)
+	z = z.normalized()
+	var x := y.cross(z).normalized()
+	z = x.cross(y)
+	return _box(parent, Vector3(thick_x, a.distance_to(b) + extend * 2.0, thick_z), (a + b) / 2.0, material, Basis(x, y, z))
+
+
+func _mesh(size: Vector3) -> BoxMesh:
+	var key := "%s" % size
+	if not _mesh_cache.has(key):
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		_mesh_cache[key] = mesh
+	return _mesh_cache[key]
+
+
+func _material(color: Color) -> StandardMaterial3D:
+	var key := color.to_html()
+	if not _material_cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		_material_cache[key] = m
+	return _material_cache[key]
+
+
+func _build_animations() -> void:
+	anim = AnimationPlayer.new()
+	anim.name = "AnimationPlayer"
+	add_child(anim)
+	anim.root_node = anim.get_path_to(_posture)
+	anim.add_animation_library("", D4Animations.library())
+
+
+## How far the lowest body box is below this rig's feet level (metres;
+## negative = sunk into the ground). The Mixamo poses are made for a slimmer
+## body, so lying, crouching or kicking can push our boxes into the ground.
+func _lowest_point() -> float:
+	var low := INF
+	for p in _pieces:
+		if p.visible:
+			low = minf(low, (p.global_transform * p.get_aabb()).position.y)
+	return low - global_position.y

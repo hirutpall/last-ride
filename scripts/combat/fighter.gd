@@ -6,7 +6,7 @@ extends Node
 ## It owns health and the combat state (attack, block, dodge, stagger,
 ## knocked down). The character's movement script asks it:
 ##   can_move(), move_multiplier()  and adds  push_velocity  (knockback/dodge).
-## All numbers come from one section of data/draft3.cfg (stats_section).
+## All numbers come from one section of data/draft4.cfg (stats_section).
 ##
 ## Placeholder visuals (no animations yet): a fist box punches forward, a
 ## guard box appears while blocking, the body leans back when staggered and

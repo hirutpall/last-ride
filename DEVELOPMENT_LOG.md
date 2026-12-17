@@ -855,3 +855,417 @@ Design reference: [`THE LAST RIDE Draft 3 Game Design Document.md`](THE%20LAST%2
 - With all six (B key), six finishers bring the police.
 - The countdown, defeat and real-game checks still pass. M4-M6 rerun.
 - Test fix: the test now waits for the 2 s finisher to finish before checking.
+
+---
+
+# DRAFT 4: rebuilt combat
+
+## Draft 4 · Setup and designer decisions (2026-12-17)
+
+- The Draft 4 GDD was copied into the project as `THE LAST RIDE Draft 4 Game Design Document.md`, with the designer's start-of-draft decisions written in:
+  - **Kept from Draft 3:** khaki shirts with a different trouser colour per driver (not shirt colours), the **2 s call and 1 s arrival** (all six in play after about 3 s), **police as soon as "Drivers left" reaches 0**, and the knockdown-stage circle.
+  - **Confirmed as written:** all 12 "assumptions to confirm", and the five autos parking in a line.
+- **Draft 3 is the restore point.** Tag `draft-3-m7`, with backups in `backups/`. Draft 3's fight scripts stay as they are; Draft 4 code goes in `scripts/draft4/`.
+- **Data file renamed** `data/draft3.cfg` → `data/draft4.cfg` (git mv), as at the start of Draft 3. Draft 4 numbers go in new sections starting with `d4_`.
+
+## Draft 4 · Milestone 1: the three driver builds and the Draft 4 look
+
+**What was built**
+- `D4Rig` (`scripts/draft4/d4_rig.gd`) extends the Draft 3 `HumanoidRig` without changing it: same skeleton (16 joints), same joint names and same animations.
+- **Three builds** (`D4Builds`, `scripts/draft4/d4_builds.gd`; numbers in `[d4_builds]`):
+  - **Fat:** wider (1.3×), deeper body (1.55×) with a belly, thicker limbs, slightly shorter (1.76 m).
+  - **Normal:** the Draft 3 driver (1.80 m).
+  - **Thin and tall:** narrower, thinner limbs, 10% longer legs, arms and torso (1.93 m).
+  - Only piece sizes and limb lengths change, never the skeleton.
+- **Who gets which build:** Driver A is always Fat (`driver_a_build`). Drivers B–F get a random build each fight (`D4Builds.pick_for_fight`).
+- **Look** (`[d4_look]`): every driver has **dark skin** and a **heavy moustache**: a thick bar with drooping ends. Khaki shirt, own trouser colour, sandals, and the optional towel as before. Player 1 keeps the Draft 3 look.
+- **Animations** (`D4Animations`): the Draft 3 placeholder set, with pelvis heights scaled to each build's leg length. Lying poses are raised by half the build's extra body depth, so every build rests on the ground the same way.
+- **Fighting numbers per build** (damage 15/10/7, a swing every 3.2/2.5/1.8 s) are already in `[d4_builds]`, ready for Milestone 4.
+- **Test scene** `scenes/test/d4_showcase.tscn` (F6): Player 1 and Drivers A–F in their builds, playing every animation. All the Draft 3 showcase keys work, plus **R** (new random builds for B–F) and **B** (Fat / Normal / Thin side by side).
+
+**Fixed while testing**
+- Lying down, the Fat driver sank 4.5 cm into the ground and the Thin one floated. Now all builds rest at the same height, 2.1 cm, like Draft 3.
+- The six name labels overlapped; the drivers stand 2 m apart now.
+
+**Tested**
+- Headless `test_d4_m1.gd`, all OK:
+  - Over 200 rolled fights, Driver A was Fat every time, and B–F got all three builds about evenly (307 / 337 / 356).
+  - Thin is tallest and Fat widest.
+  - Every build has the same 16 joints and 28 animations, dark skin and the moustache.
+- Windowed screenshots: the three builds front and side, face close-ups, all six rolled, and the lying pose.
+- Draft 3 after the rename: M1 and M7 tests OK. One old M7 timing check was made less strict: the bubble can end a frame before the call does.
+
+**Next steps**
+- Milestone 2: Player 1 freeflow against one driver. That covers stick-direction targeting (shape cast), the lunge (Tween), the chain of 8+ mixed strikes, the dash, hit reactions and the automatic camera.
+
+## Draft 4 · Milestone 1 follow-up: build changes and the Mixamo plan
+
+**Designer changes**
+- **Fat:** torso 20% wider (`torso_width` 1.2, on top of the build's 1.3 width). Measured torso width: 0.66 m, was 0.55 m.
+- **Thin and tall:** legs and torso 10% longer again (`leg_length` and `torso_length` 1.21; arms stay 1.1). He now stands **2.07 m**.
+- **Heights:** the builds keep **different** standing heights (designer decision): Fat 1.76 m, Normal 1.80 m, Thin 2.07 m.
+- `[d4_builds]` changes: the single `length` became `leg_length`, `torso_length` and `arm_length`, and `torso_width` was added.
+
+**Mixamo animations** (designer decision; GDD technical rule 5)
+- Mixamo needs the designer's own Adobe sign-in, so the designer downloads the files.
+- `MIXAMO_ANIMATIONS.md` lists the 35 files: the Y Bot reference plus 34 animations covering idle and movement, 9 strikes, the counter, the driver's attack and defence, reactions, knockdown and helping, the finisher, the phone call and defeat. It gives the search words, the file names and the download settings (FBX Binary, Without Skin, 30 fps, In Place).
+- The files go in `assets/animations/mixamo/`.
+- When they're in: import them with Godot's humanoid bone map, rebuild the Draft 4 body on a real `Skeleton3D` (keeping the blocky pieces), set the hit moment on each strike, and check everything on all three builds. Any missing file falls back to the placeholder animation. Draft 3 is not touched.
+
+**Tested:** `test_d4_m1.gd` all OK (heights 1.76 / 1.80 / 2.07 m, Fat widest, Thin tallest). Every build still lies at the same height (2.1–2.4 cm). Screenshots of the three builds front and side.
+
+## Draft 4 · Mixamo animations on the Draft 4 bodies
+
+**What changed**
+- The designer downloaded **34 Mixamo moves** plus the Y Bot reference into `assets/animations/mixamo/`, as listed in `MIXAMO_ANIMATIONS.md`. Godot imports them as FBX.
+- **Import tool** `scripts/tools/import_mixamo.gd` (run headless; settings in `[d4_animations]`) turns them into one library, `assets/animations/d4_mixamo_library.res` (1.4 MB):
+  - Finger bones are dropped (fists are boxes), leaving a **25-bone** skeleton.
+  - Only the hips keep position keys; every other bone keeps its own length, so each build plays the same keys.
+  - Moves that slid the body (knockdown 1.1 m, dodge back 2.2 m, uppercut 1.2 m, ...) are made **in place**. The slide is kept as `root_motion` metadata, so the game can move the body itself.
+  - The moves in `loop` repeat.
+  - Each of the 13 strikes gets a **hit moment** (`hit_time`): the moment a hand, foot, elbow or knee is furthest forward of the hips. `hit_time_overrides` corrects it where that rule is wrong. The "uppercut" file is a jab and then the uppercut, so the uppercut at 1.2 s counts.
+- **`D4Rig` rebuilt** (no longer a Draft 3 `HumanoidRig`):
+  - A `Skeleton3D` from the library, turned to face -Z, with the Draft 3 boxes riding on the bones (`BoneAttachment3D`). The torso is two boxes (belly and chest) so it bends with the spine.
+  - Builds change bone lengths (legs, torso, arms, hip width; shoulders sit at the edge of the box torso) and box sizes. The hips' animated height scales with the legs (`Skeleton3D.motion_scale`).
+  - Same look as before. Standing heights unchanged: Fat 1.76 m, Normal 1.80 m, Thin 2.07 m. Fat chest 0.66 m wide.
+  - **Keeps itself on the ground:** the Mixamo dummy is slimmer than our boxes, so lying down sank the bodies about 12 cm. Each frame, the body is lifted by however far its lowest box has sunk.
+  - The phone moved to the **left** hand: the Mixamo phone call holds it to the left ear.
+  - `joints` gives a node on each main bone under the Draft 3 names (`head`, `r_wrist`, `l_ankle`, ...) for markers and hit points.
+- **`D4Pose`** (a `SkeletonModifier3D`) adds the head turning towards `look_target` and the injury slump and drooping head on top of any animation, as Draft 3 did. The limp is unchanged.
+- **`D4Animations`** now lists the 34 moves (name, what it is, who uses it), loads the shared library, and gives each strike's hit time. The old Draft 3-pose code for Draft 4 is gone; Draft 3's own rig and animations are untouched.
+- **Showcase:** `scenes/test/d4_showcase.tscn` steps through all 34 Mixamo moves on Player 1 and the drivers. The Draft 3 showcase got a small hook (`_list()`) so the Draft 4 one can show its own list; Draft 3's showcase behaves the same.
+
+**Notes for Milestone 2**
+- Mixamo moves are long for a freeflow chain (strikes 1.3–2.3 s; the "uppercut" 3.5 s). The chain will play them faster and/or cut in at the hit moment.
+- A few files hold more than one hit: uppercut (jab, then uppercut), body punches, counter (punch combo), finisher. For now each has one hit moment.
+
+**Tested**
+- Headless `test_d4_m1.gd`, all OK:
+  - Driver A is always Fat; B–F get random builds.
+  - All 34 moves load on every build; every strike has a hit moment.
+  - Heights 1.76 / 1.80 / 2.07 m; Fat chest 20% wider.
+  - Dark skin and the moustache on every build.
+  - In all 34 moves, on all three builds, no box goes below the ground, and every move really moves the body.
+- Screenshots: idle, fight stance, the jab, roundhouse and uppercut at their hit moments, the knockdown, getting up, and the phone call.
+- Draft 3 `test_d3_m1` and `test_d3_m7` OK. Both showcases run.
+
+## Draft 4 · Milestone 2: Player 1 freeflow against one driver
+
+**What was built** (all in `scripts/draft4/`; numbers in `[d4_freeflow]`, `[d4_reactions]`, `[d4_camera]`)
+- **`D4Fight`:** who is in the fight, target choice, and the signals the other parts use (`strike_started`, `strike_landed`, `strike_missed`, `dashed`, `player_hit`).
+  - **Target choice:** with the stick pushed, a sphere (`ShapeCast3D`, radius 0.7 m) is swept up to 5 m in the stick direction and the first driver it touches is the target. Drivers sit on physics layer 3 for this.
+  - With the stick untouched, the target is the nearest driver within 5 m and within 75° of the camera's forward.
+- **`D4Player`:** walks or runs with the stick (relative to the camera).
+  - **Attack:** picks the target and glides to him with a `Tween` while the strike plays.
+    - He stops at that strike's **reach** plus a 0.25 m body gap, so kicks stop further out than elbows. If he is too close for a kick, he glides back a touch.
+    - Each Mixamo clip is cut in so its **hit moment** lands 0.22 s after the tap. Clips play at 1.4× speed.
+    - The blow counts at that moment, only on the chosen target, and only if he is still within 1.6 m. Otherwise it whiffs.
+  - **Chain:** nine different strikes that loop (jab, cross, hook, body punches, front kick, elbow, uppercut, knee, roundhouse). After a glide longer than 2.5 m, the strike is a reaching move instead (front kick, cross or roundhouse, in turn).
+    - A tap during a strike is remembered. The next strike can start 0.12 s after the blow; the chain starts over after 1 s without a strike.
+    - He can't walk while a strike plays.
+  - **Dash:** 3.2 m in 0.25 s in the stick direction (straight back with the stick untouched), playing one duck from the Mixamo dodge clip. He can't be hit during it. It ends facing the nearest driver in front of the camera.
+  - **Hit by a driver:** flinches for 0.45 s, and the combo breaks.
+- **`D4Driver`:** Milestone 2 driver. He stands in his fighting stance, turning to face Player 1.
+  - Reactions: a head or body flinch with a 0.15 m push back. The **chain's last strike is the big hit**: a stagger and a 0.9 m push back.
+  - He counts every strike that lands (for Milestone 7).
+  - `swing()` throws one punch, for the debug key until the driver brain in Milestone 4.
+- **`D4Camera`:** a copy of the Draft 3 automatic camera reading `[d4_camera]`, so Draft 3 is untouched. Shakes and push-ins are wired up from Milestone 3.
+- **`D4Hud`:** stick, ATTACK and DASH buttons, the combo counter (display only), and the debug readout.
+- **`D4Rig.play()`** can start a clip part-way through, or restart it.
+- **Import tool:**
+  - Strike clips are now kept on the spot (their own step forward put Player 1 inside the driver; the glide does the stepping). How far they stepped is kept as `step_in`.
+  - Each strike's reach at its hit moment is stored (`reach`): jab 0.69 m, front kick 0.89 m, roundhouse 0.95 m.
+- **Test scene** `scenes/test/d4_arena.tscn` (F6): Player 1 against Driver A (Fat).
+  - Controls: WASD / stick, F / ATTACK, Space / DASH, drag the right side to turn the camera.
+  - Debug keys: **1/2/3** make the driver Fat / Normal / Thin, **G** makes him punch, **T** adds a second driver (to try target choice), **Z** slow motion, **R** restart.
+
+**Fixed while testing**
+- At the hit, Player 1 stood inside the driver: the strike clips stepped forward on top of the glide, and one fixed stop distance was too close for kicks. Fixed with on-the-spot strikes and the per-strike reach.
+
+**Tested**
+- Headless `test_d4_m2.gd`, all OK (19 checks):
+  - With the stick untouched he picks the driver in front, glides 2.9 m and lands a front kick at exactly reach + gap.
+  - Fast tapping: 9 different strikes, all 14 landed, and the 9th is the big hit (`hit_heavy`). The combo counter matches.
+  - The stick picks B or A by direction, and nobody when pointing away. Beyond 5 m the strike whiffs.
+  - The dash goes 3.2 m back, ends facing the driver, and his punch can't hit during it.
+  - The driver's punch flinches Player 1 and resets the combo. The camera follows behind.
+- Windowed screenshots: start, glide, the kick landing, the big hit, the dash.
+- `test_d4_m1`, `test_d3_m1` and `test_d3_m7` still OK.
+
+**Not in this milestone:** impact flash, shake, hit freeze and blur trails (Milestone 3), the driver brain (Milestone 4), counters (Milestones 5–6), knockdowns (Milestone 7).
+
+## Draft 4 · Milestone 2 follow-up: dash, snap and attack a different driver
+
+**Designer change:** holding a direction towards a different driver and tapping **Attack** makes Player 1 dash over to him, snap to face him and strike. (Asked: Attack, not Dash, does it; Dash stays an escape.) Written into the GDD under "Target choice".
+
+**What changed**
+- `D4Player` has a new state, **DASH_IN**. It starts when Attack picks a target other than the last strike's, more than `switch_dash_min` (1 m) beyond striking distance.
+  - He dashes to striking distance at `switch_dash_speed` (12 m/s, at most `switch_dash_max_time` 0.4 s), playing the dash duck. He can't be hit meanwhile.
+  - On arrival he snaps to face the target (wherever he is now) and the strike starts with its normal 0.22 s wind-up.
+  - A tap during the dash is kept for the next strike. The same driver, or a short hop, still gets the normal glide.
+  - The first attack of a fight also counts as a switch (from nobody).
+- `D4Fight.pick_target`: a driver **behind** the stick direction is never picked. The 0.7 m sphere starts wide enough to touch a driver standing right behind Player 1, which happened in testing.
+- The arena readout shows "switch dashes"; the arena's control notes explain the switch.
+- Data: `switch_dash_min`, `switch_dash_speed`, `switch_dash_max_time` in `[d4_freeflow]`.
+
+**Tested:** `test_d4_m2.gd`, all OK. New checks:
+- The first attack dashes 3 m (can't be hit) and lands a jab at reach + gap.
+- Tapping on the same driver never dashes across.
+- Stick towards Driver C 3.7 m to the side: dash, arrive facing him (0° off), hit him and not A.
+- Stick back towards A: dash back and hit A.
+- Pointing away from both drivers picks nobody.
+
+Screenshots of a switch from Driver A to Driver B: mid-dash, then the hook on B.
+
+## Draft 4 · Milestone 3: impact flash, shake, hit freeze and blur trails
+
+**What was built** (in `scripts/draft4/`; numbers in `[d4_impact]` and `[d4_blur]`; each part only listens to `D4Fight` signals)
+- **`D4Impact`**, for every hit that lands:
+  - **Flash:** a soft round glow (a radial-gradient billboard, unlit and additive, drawn on top) at the struck head or body. It swells and fades in 0.1 s; heavy hits get a bigger one.
+  - **Sparks:** 8 one-shot `CPUParticles3D` sparks (16 on heavy hits), freed when done.
+  - **Shake:** 0.03 m for a normal hit, 0.07 m for a heavy one, 0.06 m when Player 1 is hit (he also gets a flash).
+  - **Hit freeze** on heavy hits (the chain's big hit; knockdowns will call `freeze()` from Milestone 7): the game runs at ×0.03 for 0.08 s of real time, then returns to the speed it had, so debug slow motion stays slow.
+- **`D4Blur`**, on Player 1:
+  - **Limb trails:** a thin fading ribbon (one `ImmediateMesh`, rebuilt each frame, facing the camera) behind each fist and foot while a strike plays. A limb only leaves a trail while it moves faster than 3 m/s, so it is the striking limb that shows one. Trails last 0.12 s and take at most 60 samples a second.
+  - **Afterimage** on dashes (normal and switch dashes; counter-strikes from Milestone 5): a faint blue see-through copy of the body every 0.05 s, fading over 0.2 s. Only about 4 are on screen at once.
+- **Arena:** the effects are on, and **X** switches them all off and on to compare.
+
+**Tested**
+- Headless `test_d4_m3.gd`, all OK:
+  - A normal hit gives one flash, sparks, a 0.03 m shake and a trail on the striking limb, with no freeze. Everything is cleaned up afterwards.
+  - The big hit freezes at ×0.03 for 89 ms of real time, then goes back to ×1.
+  - A freeze during ×0.5 slow motion returns to ×0.5.
+  - A dash makes 5 afterimages (4 on screen at once), all removed after.
+  - Player 1 being hit gives a flash and a 0.06 m shake.
+  - X off: no flashes; X on: flashes again.
+- Windowed screenshots: the fist trail, the flash on a cross, the big-hit flash with the roundhouse trail, and the dash afterimages.
+- `test_d4_m2` still all OK.
+
+**To judge in play:** the afterimage strength (`afterimage_color` alpha 0.35), the flash size, the freeze length. All are in the data file.
+
+## Draft 4 · Milestone 3 follow-up: snap to the driver in the direction pressed, at any distance
+
+**Designer change:** Player 1 attacks the nearest driver in the direction pressed however far away he is, and always dashes or glides over and snaps to face him.
+
+**What changed**
+- **`D4Fight.pick_target`:**
+  - **No distance limit:** `lunge_range` is now 0, meaning no limit. A number above 0 brings a limit back.
+  - **Wider aim:** the 0.7 m sweep still picks the first driver along the line pressed. If it touches nobody, the nearest driver within `direction_cone` (45°) of the direction pressed is picked.
+  - **Stick untouched:** the nearest driver in front of the camera, at any distance.
+- **`D4Player._start_strike`:**
+  - **Dash across** when the target is more than `long_lunge` (2.5 m) beyond striking distance, even the same driver, or when he is a new target more than 1 m beyond it. Player 1 can't be hit during the dash; on arrival he snaps to face the target and strikes.
+  - **Reaching move:** after a long dash the strike is one of the reaching moves.
+  - **Glide** for short trips.
+- **Data:** `direction_cone = 45` is new. `lunge_range` is now 0. `switch_dash_speed` is now 14 m/s (was 12) and `switch_dash_max_time` 0.7 s (was 0.4), so a long trip still looks like a dash. Past about 10 m it simply goes faster.
+- **GDD:** the "Target choice" and "Getting to the target" paragraphs are updated.
+
+**Tested:** `test_d4_m2` all OK. New checks:
+- 8 m away with the stick towards him: he is the target. Player 1 dashes (can't be hit), arrives, faces him and hits him.
+- 30° off the line to a driver 8.5 m away: still picked.
+- 70° off: not picked.
+- The first attack from 4 m is a dash plus a reaching kick.
+
+`test_d4_m3`, `test_d4_m1`, `test_d3_m1` and `test_d3_m7` are all OK.
+
+**Fixed while editing:** a shell edit appended a second copy of the end of `d4_player.gd`. It was rebuilt from its own first 359 lines and last line (the duplicate matched line for line) before the change was applied.
+
+## Draft 4 · Milestone 4: the driver brain and the three-attacker slots
+
+**What was built** (numbers in the new `[d4_brain]` section)
+
+- **`D4Brain`** (new, one per fight, created by `D4Fight` as `fight.brain`): hands out attacker slots.
+  - At most **3 drivers hold a slot**.
+  - A slot holder who is down, can't fight, or is more than 9 m from Player 1 gives it up.
+  - A free slot goes to the **waiting driver closest to Player 1**, **1 s** after it freed up (at once at the start of a fight).
+  - `enabled = false` makes every driver stand in his stance (debug).
+- **`D4Driver`**: the brain's four states (`mind`) run whenever his body is free, i.e. not reacting, punching or down.
+  - **CIRCLING** (has a slot): walks sideways around Player 1 on a 2.4 m ring, stepping 0.4 m in and out and turning round now and then.
+  - **IDLE** (no slot): waits on a 4.5 m ring, drifting slowly.
+  - **ATTACKING**: walks up at 3.5 m/s to 1.1 m and punches. He gives up after 3 s if he can't reach.
+  - **RETREATING**: steps back to the ring, then circles. If his next swing is due first, he attacks again (after at least 0.4 s).
+  - **Clips:** walking, strafing and stepping back are chosen from how he moves relative to where he faces, played at a speed that matches his movement.
+  - **Spacing:** drivers push apart when closer than 1.2 m.
+  - **Swing rhythm:** his build's interval (Fat 3.2 s, Normal 2.5 s, Thin 1.8 s) × random 0.7–1.3, counted from the start of his last attack. His first swing after getting a slot comes sooner (0.3–1 × the rhythm).
+- **The punch:**
+  - **Wind-up per build:** Fat 0.75 s, Normal 0.65 s, Thin 0.6 s from the start of the punch to the blow; the clip is slowed or sped to fit. Each is at least 0.6 s, so Milestone 5's counter icon fits.
+  - **The blow** does his build's damage (15 / 10 / 7) if Player 1 is within 1.8 m and not dashing.
+  - **Interrupted:** a strike that lands during the wind-up cuts the punch short, and he retreats.
+  - **New signal:** `D4Fight.driver_attack_started(driver, windup)`, which Milestone 5 will use for the counter icon.
+  - `is_winding_up()` reports the wind-up.
+- **`knock_down(time)`** is a stand-in until Milestone 7's real knockdowns: he lies down, gets up in the last second, and gives up his slot while down.
+- **Player 1** now adds up `stats.damage_taken`; real health comes in Milestone 9.
+- **Arena:**
+  - It starts with **five drivers**: A is Fat, B to E get random builds.
+  - New keys: **B** brain on/off, **K** knock the nearest driver down for 3 s, **G** every standing driver punches, **T/Y** add/remove a driver (up to six), **O** practice (Driver A alone, brain off).
+  - The readout shows each driver's state, whether he is an attacker, his punches (hit / cut short), the damage taken and the number of attackers.
+
+**Tested:** `test_d4_m4.gd`, all OK.
+- Over 12 s with five drivers and a still Player 1: never more than 3 attackers, all four states seen, and waiting drivers on the outer ring (4.5 m on average).
+- 14 punches: every blow landed after its build's wind-up and did its build's damage.
+- Knocking an attacker down frees his slot at once. It was refilled 0.88 s later by the closest waiting driver, and the knocked-down driver came back up as a waiter.
+- A strike during the wind-up cut the punch short, with no damage.
+- A passive Player 1 against Driver A alone was hit 7 times in 22 s, **3.23 s apart on average** (GDD: about every 3.2 s).
+- Player 1 12 m away: the slot is given up; back near, it is retaken.
+- Brain off: no attackers, and drivers stand still.
+- `test_d4_m2` and `test_d4_m3` now start the arena in practice mode: all OK. `test_d4_m1`, `test_d3_m1` and `test_d3_m7` are all OK.
+
+**To judge in play:** how often two or three punches land together (Milestone 5's chain dodge is meant for that), the ring distances, and how hard a passive stand is (about 142 damage in 12 s against three attackers).
+
+## Draft 4 · Milestone 5: the counter, the dodge back and the chain dodge
+
+**What was built** (numbers in the new `[d4_counter]` section)
+
+- **Counter icon (`D4Driver`):**
+  - A yellow "!" floats over a driver's head for the **last 0.6 s of his punch's wind-up**. It grows slightly as the blow nears and disappears once Player 1 has dodged that punch.
+  - `counter_open()` and `time_to_blow()` report it.
+  - A dodged punch (`dodged`) hits nothing.
+- **Edge arrows (`D4Hud`):** an attacker whose icon shows while he is off screen gets a "!" arrow on a ring around the middle of the screen. It points his way as seen from above (behind Player 1 = bottom of the ring), so it stays clear of the buttons.
+- **COUNTER button** (yellow, beside ATTACK), plus **Q** on the keyboard (the "block" action, as in Draft 3).
+- **`D4Player.counter()`:**
+  - **No icon showing:** nothing happens, with no penalty.
+  - **Otherwise:** a new state, **COUNTER**, in which he can't be hit. He dodges back 0.9 m out of the punch of the driver whose blow is nearest; the dodge_back clip plays.
+  - **Chain window:** for 0.6 s after each dodge, other drivers winding up are joined to the chain, up to three drivers in all. Each is auto-dodged 0.2 s before his blow, which restarts the window.
+  - **Counter-strikes:** when the window closes, he counter-strikes each chained driver in turn with the counter_strike clip. He glides in, or dashes if far. Each counts as one strike and can't be blocked or countered. They don't advance the attack chain, but they add to the combo.
+  - **The third chained driver** has a **50% chance** to block and hit back (`D4Driver.counter_back()`). Player 1 takes that driver's damage and the strike doesn't count.
+  - **When he can counter:** from walking, mid-strike, or between counter-strikes. Not while flinching or dashing.
+  - **Attack during a counter** is remembered for afterwards. Dash or a hit ends the counter.
+- **New `D4Fight` signals:** `counter_started`, `chain_dodged`, `counter_strike_started`, `counter_landed(driver, place)`, `counter_blocked`.
+- **Feel:**
+  - The camera **pushes in** on each counter-strike (`D4Impact`).
+  - The **afterimage** plays on counter dodges and counter-strikes (`D4Blur`).
+  - Counter-strikes get the normal hit flash.
+- **Arena readout:** counters, chain dodges, counter-strikes landed and blocked.
+
+**Tested:** `test_d4_m5.gd`, all OK.
+- Counter with no icon: nothing happens.
+- Fat wind-up: the icon appears 0.15 s in and shows for 0.60 s.
+- Single counter: COUNTER state, can't be hit, the icon is gone, he steps back 0.90 m, the blow misses, then the counter-strike lands (+1 strike) and the camera pushes in.
+- Three-driver chain: A countered, B and C auto-dodged (0.72 s and 1.20 s after the press), no damage, then one counter-strike each on A, B and C.
+- Third driver at 100% chance: C blocks and hits back for 10 (Normal), and the strike doesn't count.
+- Countering straight out of an attack strike works.
+- Brain on, four drivers, countering every icon for 15 s: 17 punches, 9 counters, 12 chain dodges, **0 hits taken**, 15 counter-strikes landed, 1 blocked.
+- `test_d4_m4`, `m3`, `m2`, `m1`, `test_d3_m1` and `test_d3_m7` are all OK.
+
+Screenshots: the "!" over a winding-up driver, the dodge back with the afterimage, a counter-strike on the second chained driver, and the arrow for a driver behind the camera.
+
+**To judge in play:**
+- **The wait before the counter-strike:** the GDD's 0.6 s chain window means a single counter strikes about 0.6 s after the dodge (`chain_window`).
+- **The icon size:** 0.8 m.
+- **The ring arrows' placement.**
+
+## Draft 4 · Milestone 5 follow-up: chain windows 0.6 / 0.4 / 0.4, a fourth chain driver, block on 3rd and counter on 4th
+
+**Designer changes**
+- **Chain windows:** the window after the 1st dodge (for a 2nd attacker) stays **0.6 s**. After the 2nd dodge (for a 3rd attacker) it is **0.4 s**, and after the 3rd dodge (for a 4th) also **0.4 s**. In the data: `chain_windows = [0.6, 0.4, 0.4]`.
+- **Chains of up to 4 drivers** (`chain_max = 4`).
+- **A 4th attacker, only during chains:** while Player 1 is dodging in a counter chain, the brain lets one extra driver attack (`chain_attackers = 4`). The waiting driver closest to Player 1 gets the extra slot at once and attacks straight away (`take_slot(true)`). Once the chain is over and his attack is done, he gives the slot back, so outside chains it is still 3.
+- **3rd chained driver:** a 50% chance to **block only** (`third_block_chance`, `D4Driver.block_strike()`: no damage, the strike doesn't count; signal `counter_blocked`).
+- **4th chained driver:** a 50% chance to **block and hit back** (`fourth_counter_chance`, `counter_back()`: Player 1 takes his damage, the strike doesn't count; new signal `counter_countered`).
+- **GDD:** the "Chain dodge" table and the balance numbers are updated.
+
+**Tested** in a new `test_d4_m5b.gd` (all OK; results in the note below):
+- A 4-driver chain gets windows 0.6 / 0.4 / 0.4, 3 auto-dodges, no damage, and one counter-strike on each of the four.
+- A 3rd driver starting 0.5 s after the 2nd dodge is left out of the chain.
+- At 100%, the 3rd blocks (no damage, no strike) and the 4th (Fat) blocks and hits back for 15.
+- With the brain on, an extra attacker came in during chains. There were never more than 4 attackers, and the extra gave his slot back right after.
+- `test_d4_m5` was updated: the 3rd driver's block does no damage.
+
+**Results of `test_d4_m5b`:** all OK. With the brain on, 6 extra attackers came in during chains. There were never more than 4 attackers, and the extra gave his slot back at most 1 frame after the chain ended.
+
+## Draft 4 · Milestone 6: drivers counter (30%) and block (20%)
+
+**What was built** (numbers in the new `[d4_defence]` section)
+- **`D4Driver.defend_roll()`:** at each **ordinary** strike's blow on a standing driver, one roll decides the outcome. There is no warning cue.
+  - **Counter (30%):** `counter_back()`, the driver_counter clip. The strike doesn't count, and Player 1 takes the driver's build damage, flinches and loses his combo.
+  - **Block (20%):** `block_strike()`, the driver_block clip. The strike doesn't count, and there is no damage.
+  - **Land (50%):** the strike counts.
+- **Exceptions:**
+  - **Counter-strikes** never roll. The chain's own 3rd/4th rules from Milestone 5 still apply.
+  - **A driver who is down** can't defend (`can_defend()`). Getting up, stunned and being helped will join this check in Milestones 7–8, and finishers in 8.
+  - **Defence switch:** `D4Fight.drivers_defend` turns it off.
+- **New `D4Fight` signals:** `strike_blocked`, `strike_countered`. Player 1's stats gain `blocked` and `countered`.
+- **Arena:**
+  - **V** switches driver defence on/off.
+  - The readout shows blocked / countered out of the ordinary strikes that reached a driver.
+  - **Practice (O)** now also turns defence off, which is what the Milestone 2–5 tests use.
+
+**Tested:** `test_d4_m6.gd`, all OK.
+- 20 000 rolls: counter 29.9%, block 20.4%, land 49.8%. Defence off: every strike lands.
+- 45 real strikes on Fat Driver A: 9 blocked, 11 countered, 25 landed, and each outcome behaved as above. A countered strike cost 15 and reset the combo.
+- A driver who is down never defends.
+- With block forced to 100%, an ordinary strike is blocked, but both counter-strikes of a chain still land.
+- 20 s brain-on fight with five drivers: blocks and counters happen.
+- Every earlier test is OK (`m5b`, `m5`, `m4`, `m3`, `m2`, `m1`, `test_d3_m1`, `test_d3_m7`).
+- `test_d4_m2`'s "Player 1 recovers" check now waits 1.5 s. The Fat wind-up of 0.75 s plus the 0.45 s flinch had put recovery right on its old 1.2 s limit.
+
+**To judge in play:** with only half of ordinary strikes landing, long attack chains are rare and counters are the main way to deal damage. That is the GDD's balance; the chances are in `[d4_defence]`.
+
+## Draft 4 · Milestone 6 follow-up: light and heavy attacks, heavy waves, blocks keep the combo, 4th counter 35%
+
+**Designer changes** (decided with the designer: 60% light / 40% heavy counting all attacks; light quicker and weaker, counterable alone, never chained, shown by a glowing spark)
+
+- **Light and heavy attacks** (`[d4_attacks]`):
+  - **Heavy:** the full punch with the "!" (last 0.6 s of the wind-up). It is counterable and can be chained up to four drivers.
+  - **Light:** a wind-up of Fat 0.5 / Normal 0.45 / Thin 0.4 s and 70% of the build's damage. A pale-blue **glowing spark** beside the driver's head (`D4Driver.spark`, additive glow) shows for the whole wind-up.
+  - **Countering a light attack:** Counter during it dodges and counter-strikes that driver **alone**. There is no chain window, and the strike comes about 0.5 s after the press. A light attacker never joins a heavy chain.
+  - **Off screen:** light attackers get a pale-blue arrow on the HUD ring.
+- **Heavy waves** (`D4Brain.choose_heavy()` / `_run_wave()`):
+  - **Followers:** a heavy started on a driver's own (no wave running) has an 85% chance to bring 1, 2 or 3 followers (random), each starting a heavy 0.25–0.6 s after the previous, within 5 s.
+  - **Who follows:** free slot holders first. A third follower may take the extra (4th) slot for the wave.
+  - **Joining a chain:** a heavy attacker joins a chain if he starts (walking up or winding up) while the chain window is open. Joining used to require the wind-up. If he gives up or is stopped before his blow, he leaves the chain.
+- **The 40% maths:**
+  - **The formula:** with m = follow chance × average followers = 0.85 × 2 = 1.7, the overall share is H = h(1+m)/(1+hm). So a driver's own heavy chance is h = H/(1 + m(1−H)) = **0.198** for H = 0.4.
+  - **Without correction:** a 150 s test gave **33%**. A heavy that starts while a wave runs can't start another, so fewer followers come than the sum assumes.
+  - **The fix:** the brain now nudges h by `share_correction` × (0.4 − share so far). The same test then gave **40%** (72 of 179).
+- **The 4th chained driver's counter chance:** 0.5 → **0.35**.
+- **Blocks keep the combo:** an ordinary strike that is blocked doesn't count and doesn't hurt the driver. Player 1 keeps his combo and the attack chain carries on (checked by test).
+- **Arena:** **G** = heavy punch, **H** = light punch. The readout shows heavy/light per attacker, totals, the % heavy and the number of waves.
+- **GDD:** the "Driver behaviour → Attack" paragraph, the counter steps, the balance numbers and the test checklist are updated.
+
+**Tested:** new `test_d4_m6b.gd`, all OK.
+- The 4th chance is 35%, and the own heavy chance works out at 0.198.
+- In 150 s of game time with 5 drivers: 40% heavy, 21 waves (sizes 1/2/3: 3/10/8), and every follower that was asked for followed.
+- A Fat light attack: the spark shows from the start of the wind-up, with no "!". The blow comes at 0.52 s for 10.5 damage.
+- Countering a light attack: a chain of 1 (a heavy at the same moment isn't joined), and the counter-strike comes 0.53 s after the press.
+- A light attack inside a heavy chain's window isn't joined.
+- A block keeps the combo (2 → 2) and the chain goes on. The next strike lands and the combo becomes 3.
+- With the brain on and every warning countered, chains of 3 formed.
+- A traced wave: D's heavy led, A and B followed 0.33 s and 0.44 s apart, Player 1 countered D, auto-dodged A and B, and counter-struck all three.
+
+**Tests updated:**
+- `test_d4_m4`: wind-up and damage are checked by attack type, and the slot checks run with waves off.
+- `test_d4_m5` and `m5b`: the bots counter sparks too; the 4-chain check pins the 4th chance at 0 (with 35% left on, it failed about a third of the time); attacker counts allow a wave's extra.
+- `test_d4_m6`: the real-fight check is now 30 s.
+
+Everything is OK: `m6b`, `m6`, `m5b` (3 runs), `m5`, `m4`, `m3`, `m2`, `m1`, `test_d3_m1` and `test_d3_m7`.
+
+## Draft 4: knockdowns (core, ahead of Milestone 7), heavy counters knock down, light attacks paused during heavy chains
+
+**Designer changes** (decided with the designer: lights resume when the counter chain ends; build the core knockdowns now, with helpers, the wobble, the finisher icon and "Drivers left" left for Milestone 7; a driver who only needs the finisher just takes the counter-strike)
+
+- **Knockdowns** (`[d4_knockdown]`, `D4Driver.take_strike()` / `_knocked_down()`):
+  - Each driver's strikes count towards his next knockdown: 6, 5, 4, then 3. The counts never reset.
+  - On a knockdown he is knocked back, lies 4 s, then gets up in 1 s. He gives up his slot and can't be targeted meanwhile.
+  - After 4 knockdowns he needs the finisher (Milestone 8); strikes no longer knock him down.
+  - The hit freeze and sparks play on each knockdown (new `driver_knocked_down` signal).
+- **Heavy counters knock down:**
+  - Countering a heavy completes the driver's count at once, so he goes down for his next knockdown.
+  - In a heavy chain this applies to the first two drivers (`heavy_counter_knockdowns = 2`). The 3rd and 4th take one strike (with their block and counter chances).
+  - A countered light is one strike. A finisher-only driver just takes the counter-strike.
+  - The maths: 18 strikes reach the finisher without counters. One countered heavy per count saves up to 5 + 4 + 3 + 2, which brings it down to about 4–8 strikes per driver.
+- **Lights during a heavy counter chain** (`D4Player.heavy_chain_running()`):
+  - From the counter until the last chained counter-strike, light blows do no damage and the spark is hidden.
+  - A driver who rolls light then waits 0.3 s and rolls again; the paused roll doesn't count towards the 40% share.
+  - Heavies can still start and join the chain.
+- **Arena:** the readout shows each driver's knockdowns and the strikes to his next one ("finisher only" after 4). **K** now uses the real down and get-up times.
+- **GDD:** the knockdown section, the balance table and the checklist are updated.
+
+**Tested:** new `test_d4_kd.gd`, all OK.
+- 5 strikes leave him up with 1 to go; the 6th knocks him down. He can't be targeted while down, is back up about 5 s later, and his next knockdown needs 5.
+- A driver 4 short of his 1st knockdown, heavy countered: knockdown 1. A driver 2 short of his 2nd: knockdown 2.
+- A countered light adds 1 to the count. A finisher-only driver countered: struck, not down.
+- A 3-driver heavy chain: A and B down, C up with 1 strike counted. D's light during the chain showed no spark and did 0 damage. A light roll during the chain started no attack, and one after it did.
+
+**Tests updated:** `m2`, `m3`, `m5` and `m6` strike one driver many times, so they set the strikes needed to 1000 (and `m5` turns the heavy-counter knockdown off).
+
+Everything is OK: `kd`, `m1`–`m6`, `m5b`, `m6b`, `test_d3_m1` and `test_d3_m7`.
