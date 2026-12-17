@@ -1,6 +1,6 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://del6fcnc7vwig"]
 
-[ext_resource type="Script" path="res://scripts/test/freeflow_arena.gd" id="1_arena"]
+[ext_resource type="Script" uid="uid://ddjndpo0qv5ps" path="res://scripts/test/freeflow_arena.gd" id="1_arena"]
 
-[node name="FreeflowArena" type="Node3D"]
+[node name="FreeflowArena" type="Node3D" unique_id=1592035502]
 script = ExtResource("1_arena")
