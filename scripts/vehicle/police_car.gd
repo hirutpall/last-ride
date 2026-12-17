@@ -34,6 +34,7 @@ func _ready() -> void:
 	_siren = AudioStreamPlayer.new()
 	_siren.stream = PlaceholderSounds.siren()
 	_siren.volume_db = -14.0
+	_siren.bus = AudioCues.BUS
 	add_child(_siren)
 
 

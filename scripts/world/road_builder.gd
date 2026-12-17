@@ -1,10 +1,13 @@
 extends Node3D
-## Builds the Draft 1 road blockout out of grey placeholder boxes.
+## Builds the Draft 2 road blockout out of grey placeholder boxes.
 ##
-## Everything is created from the numbers in data/draft1.cfg when the scene
+## Everything is created from the numbers in data/draft2.cfg when the scene
 ## starts, so moving a shop or stop zone in the data file moves it here too.
 ## Solid objects (road, ground, buildings, barriers) get collision so the
-## characters can walk on / bump into them in later milestones.
+## characters can walk on / bump into them.
+##
+## Draft 2: a paved shoulder runs along the whole left side, and a clear
+## strip beside it has no trees or barriers, so a fight can happen anywhere.
 
 const GROUND_COLOR := Color(0.42, 0.45, 0.38)
 const ROAD_COLOR := Color(0.30, 0.30, 0.32)
@@ -15,7 +18,8 @@ const FOOTPATH_COLOR := Color(0.65, 0.62, 0.55)
 const STOP_ZONE_COLOR := Color(1.0, 0.85, 0.1, 0.35)
 const SHOP_COLOR := Color(0.70, 0.70, 0.72)
 const COUNTER_COLOR := Color(0.50, 0.40, 0.30)
-const PULLOFF_COLOR := Color(1.0, 0.5, 0.1)
+const TALK_COLOR := Color(0.75, 0.45, 1.0)
+const TALK_STRIPE_COLOR := Color(0.75, 0.45, 1.0, 0.5)
 const BARRIER_COLOR := Color(0.85, 0.15, 0.15)
 const CONCRETE_COLOR := Color(0.75, 0.75, 0.75)
 const START_COLOR := Color(0.2, 0.8, 0.3)
@@ -26,7 +30,7 @@ const LEAF_COLOR := Color(0.25, 0.50, 0.25)
 var road_length: float
 var road_width: float
 var shoulder_width: float
-var shoulder_length: float
+var clear_strip_width: float
 
 var _materials := {}
 
@@ -35,13 +39,13 @@ func _ready() -> void:
 	road_length = Config.value("road", "length")
 	road_width = Config.value("road", "width")
 	shoulder_width = Config.value("road", "shoulder_width")
-	shoulder_length = Config.value("road", "shoulder_length")
+	clear_strip_width = Config.value("road", "clear_strip_width")
 
 	_build_ground_and_road()
 	_build_start()
 	_build_stop_zones()
 	_build_shops()
-	_build_pulloffs()
+	_build_conversation_points()
 	_build_end_barrier()
 	_build_distance_posts()
 	_build_scenery()
@@ -61,6 +65,9 @@ func _build_ground_and_road() -> void:
 			Track.point(road_length / 2.0, 0.0, -0.12), GROUND_COLOR, true)
 	_add_box("Road", Vector3(road_width, 0.1, road_length + 20.0),
 			Track.point(road_length / 2.0, 0.0, -0.05), ROAD_COLOR, true)
+	# Paved shoulder along the whole left side (the auto can stop anywhere).
+	_add_box("Shoulder", Vector3(shoulder_width, 0.1, road_length + 20.0),
+			Track.point(road_length / 2.0, parking_side(), -0.04), SHOULDER_COLOR, true)
 
 	# Dashed centre line, grouped under one node to keep the scene tidy.
 	var dashes := Node3D.new()
@@ -100,7 +107,6 @@ func _build_shops() -> void:
 	for i in shops.size():
 		var d: float = shops[i]
 		var tag := "Shop%d" % (i + 1)
-		_add_shoulder(tag, d)
 		# White box where the auto parks.
 		_add_box(tag + "Parking", Vector3(2.0, 0.02, 3.5), Track.point(d, park, 0.02),
 				PARKING_COLOR, false)
@@ -118,17 +124,25 @@ func _build_shops() -> void:
 				Track.point(d, counter_side + 4.0, 6.0), Color.WHITE)
 
 
-func _build_pulloffs() -> void:
-	var points: Array = Config.value("road", "pulloff_points")
-	var park := parking_side()
+## Where the five conversations start: 100 m, then 120 m past shops 1-4.
+## Markers only: a purple stripe across the road and a label.
+static func conversation_points() -> Array[float]:
+	var points: Array[float] = [float(Config.value("conversations", "first_at"))]
+	var after: float = Config.value("conversations", "after_shop")
+	var shops: Array = Config.value("road", "shop_positions")
+	for i in shops.size() - 1:  # shops 1-4 (shop 5 is normally never visited)
+		points.append(float(shops[i]) + after)
+	return points
+
+
+func _build_conversation_points() -> void:
+	var points := conversation_points()
 	for i in points.size():
 		var d: float = points[i]
-		var tag := "PullOff%d" % (i + 1)
-		_add_shoulder(tag, d)
-		# Marker only (no collision): the fight happens right here.
-		_add_box(tag + "Post", Vector3(0.3, 2.0, 0.3),
-				Track.point(d, park + shoulder_width / 2.0 + 0.5, 1.0), PULLOFF_COLOR, false)
-		_add_label("PULL-OFF\n%d m" % int(d), Track.point(d, park, 4.0), PULLOFF_COLOR)
+		_add_box("Talk%d" % (i + 1), Vector3(road_width, 0.02, 1.5),
+				Track.point(d, 0.0, 0.025), TALK_STRIPE_COLOR, false)
+		_add_label("TALK %d\n%d m" % [i + 1, int(d)],
+				Track.point(d, -road_width / 2.0, 3.0), TALK_COLOR)
 
 
 func _build_end_barrier() -> void:
@@ -140,36 +154,37 @@ func _build_end_barrier() -> void:
 
 
 ## A white post with its distance every 50 m on the right-hand side,
-## so positions can be checked by eye.
+## so positions can be checked by eye. Markers only (no collision).
 func _build_distance_posts() -> void:
 	var side := -(road_width / 2.0 + 1.5)
 	var d := 50.0
 	while d < road_length:
 		_add_box("Post%d" % int(d), Vector3(0.2, 1.0, 0.2), Track.point(d, side, 0.5),
-				POST_COLOR, true)
+				POST_COLOR, false)
 		_add_label("%d m" % int(d), Track.point(d, side, 1.8), POST_COLOR, 0.012)
 		d += 50.0
 
 
-## A few trees and concrete barriers. Not interactive.
+## A few trees and concrete barriers, all set back beyond the clear strip on
+## both sides of the road. Not interactive.
 func _build_scenery() -> void:
+	var edge := road_width / 2.0 + clear_strip_width  # metres from the centre
 	var d := 25.0
 	var row := 0
 	while d < road_length:
-		var side := -14.0 if row % 2 == 0 else -18.0
-		_add_tree(d, side)
+		var back := 4.0 if row % 2 == 0 else 8.0
+		_add_tree(d, edge + back)          # left side, behind the clear strip
+		_add_tree(d + 22.0, -(edge + back))  # right side
 		d += 45.0
 		row += 1
-	for spot in [90.0, 260.0, 440.0, 630.0]:
+	d = 90.0
+	while d < road_length:
 		_add_box("RoadsideBarrier", Vector3(0.6, 0.8, 3.0),
-				Track.point(spot, -(road_width / 2.0 + 0.6), 0.4), CONCRETE_COLOR, true)
+				Track.point(d, -(edge + 1.0), 0.4), CONCRETE_COLOR, true)
+		d += 200.0
 
 
 # --- Small helpers -----------------------------------------------------------
-
-func _add_shoulder(tag: String, distance: float) -> void:
-	_add_box(tag + "Shoulder", Vector3(shoulder_width, 0.1, shoulder_length),
-			Track.point(distance, parking_side(), -0.04), SHOULDER_COLOR, true)
 
 
 func _add_tree(distance: float, side: float) -> void:

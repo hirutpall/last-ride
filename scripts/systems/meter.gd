@@ -14,6 +14,9 @@ var max_value := 100.0
 ## If false the value may go above max_value. Rage needs this: the GDD's
 ## worked examples reach 110-120 on the third STOP.
 var clamp_to_max := true
+## A temporary upper limit (INF = none). Rage uses it: capped at 99 until
+## shop 1 is finished.
+var ceiling := INF
 
 
 func _init(p_name: String, p_min: float, p_max: float, p_clamp_to_max: bool = true) -> void:
@@ -24,10 +27,15 @@ func _init(p_name: String, p_min: float, p_max: float, p_clamp_to_max: bool = tr
 	value = p_min
 
 
-func set_value(new_value: float) -> void:
+## Sets the value within the limits. `ignore_ceiling` is for debug tools only.
+func set_value(new_value: float, ignore_ceiling := false) -> void:
 	new_value = maxf(new_value, min_value)
 	if clamp_to_max:
 		new_value = minf(new_value, max_value)
+	if not ignore_ceiling:
+		# Never raise it past the ceiling (if a debug tool already put it
+		# higher, it just can't climb further).
+		new_value = minf(new_value, maxf(ceiling, value))
 	if is_equal_approx(new_value, value):
 		return
 	var old := value

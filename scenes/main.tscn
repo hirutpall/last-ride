@@ -16,6 +16,7 @@
 [ext_resource type="Script" path="res://scripts/systems/confrontation_sequence.gd" id="13_confront"]
 [ext_resource type="Script" path="res://scripts/systems/fight_controller.gd" id="14_fight"]
 [ext_resource type="Script" path="res://scripts/vehicle/police_car.gd" id="15_police"]
+[ext_resource type="Script" path="res://scripts/systems/conversation_system.gd" id="16_convo"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 
@@ -85,6 +86,13 @@ player_path = NodePath("../Player")
 road_path = NodePath("../Road")
 hud_path = NodePath("../HUD")
 boarding_path = NodePath("../Boarding")
+
+[node name="ConversationSystem" type="Node" parent="."]
+script = ExtResource("16_convo")
+auto_path = NodePath("../AutoRickshaw")
+ride_path = NodePath("../RideController")
+player_path = NodePath("../Player")
+hud_path = NodePath("../HUD")
 
 [node name="ConfrontationSequence" type="Node" parent="."]
 script = ExtResource("13_confront")

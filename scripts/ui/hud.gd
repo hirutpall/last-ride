@@ -11,8 +11,11 @@ extends CanvasLayer
 ## - On-foot touch controls: left stick + camera drag (TouchControls).
 ## - Fight (Milestone 7): 60 s timer top centre, YOU / DRIVER health bars,
 ##   ATTACK / BLOCK (hold) / DODGE buttons on the right, and the end screen.
+## - Conversation bubble (Draft 2): the driver's line, two reply buttons
+##   (green calm, red snappy, order shuffled), a 5 s countdown ring, then the
+##   picked reply; plus a big rage-change flash next to the rage bar.
 ## The HUD only shows things and reports button presses; the rules live in
-## RideController, ShopSequence and FightController.
+## RideController, ShopSequence, ConversationSystem and FightController.
 
 ## The STOP or FORCE STOP button was pressed (whichever is showing).
 signal stop_button_pressed
@@ -26,6 +29,8 @@ signal dodge_pressed
 signal block_changed(held: bool)
 ## PLAY AGAIN on the end screen.
 signal restart_pressed
+## A conversation reply button was pressed: 0 = left, 1 = right.
+signal reply_chosen(side: int)
 
 const SCREEN_MARGIN := Vector2(48, 32)  # keeps clear of phone notches / rounded corners
 const BAR_SIZE := Vector2(520, 40)
@@ -50,6 +55,11 @@ const DRIVER_HEALTH_COLOR := Color(0.85, 0.6, 0.2)
 const ATTACK_COLOR := Color(0.85, 0.15, 0.1)
 const BLOCK_COLOR := Color(0.25, 0.45, 0.85)
 const DODGE_COLOR := Color(0.2, 0.65, 0.35)
+const BUBBLE_SIZE := Vector2(980, 330)
+const REPLY_BUTTON_SIZE := Vector2(400, 130)
+const CALM_COLOR := Color(0.2, 0.7, 0.3)
+const SNAPPY_COLOR := Color(0.85, 0.15, 0.1)
+const PICKED_FADE := Color(0.35, 0.35, 0.35)
 
 var _refusal_line: float
 var _rage_fill: ColorRect
@@ -75,6 +85,17 @@ var _fight_buttons: Control
 var _end_screen: Control
 var _end_title: Label
 var _end_body: Label
+var _bubble: Control
+var _bubble_title: Label
+var _bubble_line: Label
+var _bubble_result: Label
+var _reply_buttons: Array[Button] = []
+var _reply_colors: Array[Color] = []
+var _ring: CountdownRing
+var _flash_label: Label
+var _flash_tween: Tween
+var _subtitle: Label
+var _subtitle_timer: Timer
 
 ## On-foot stick and camera drag. The player and follow camera read this.
 var touch_controls: TouchControls
@@ -103,6 +124,9 @@ func _ready() -> void:
 	_build_message_line(root)
 	_build_shop_wheel(root)
 	_build_interact_button(root)
+	_build_conversation_bubble(root)
+	_build_rage_flash(root)
+	_build_subtitle(root)
 	_build_fight_top(root)
 	_build_fight_buttons(root)
 	_build_end_screen(root)  # last, so it covers everything
@@ -313,6 +337,153 @@ func set_interact(text: String) -> void:
 ## Shows or hides the on-foot stick and camera drag.
 func set_on_foot_controls(on: bool) -> void:
 	touch_controls.visible = on
+
+
+# --- Conversations ---------------------------------------------------------
+
+func _build_conversation_bubble(root: Control) -> void:
+	# Upper middle of the screen, above the auto; the camera doesn't change.
+	_bubble = Panel.new()
+	_bubble.name = "ConversationBubble"
+	_bubble.anchor_left = 0.5
+	_bubble.anchor_right = 0.5
+	_bubble.offset_left = -BUBBLE_SIZE.x / 2.0
+	_bubble.offset_right = BUBBLE_SIZE.x / 2.0
+	_bubble.offset_top = 330.0
+	_bubble.offset_bottom = 330.0 + BUBBLE_SIZE.y
+	_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(1, 1, 1, 0.92)
+	style.set_corner_radius_all(36)
+	style.border_color = Color.BLACK
+	style.set_border_width_all(6)
+	_bubble.add_theme_stylebox_override("panel", style)
+	_bubble.visible = false
+	root.add_child(_bubble)
+
+	_bubble_title = _make_label("", Color(0.25, 0.25, 0.25), 26)
+	_bubble_title.remove_theme_constant_override("outline_size")
+	_bubble_title.position = Vector2(40, 18)
+	_bubble.add_child(_bubble_title)
+
+	_bubble_line = _make_label("", Color.BLACK, 48)
+	_bubble_line.remove_theme_constant_override("outline_size")
+	_bubble_line.position = Vector2(40, 52)
+	_bubble_line.size = Vector2(BUBBLE_SIZE.x - 220, 70)
+	_bubble.add_child(_bubble_line)
+
+	_ring = CountdownRing.new()
+	_ring.position = Vector2(BUBBLE_SIZE.x - 150, 20)
+	_ring.size = Vector2(110, 110)
+	_bubble.add_child(_ring)
+
+	var gap := 40.0
+	var y := BUBBLE_SIZE.y - REPLY_BUTTON_SIZE.y - 40.0
+	for side in 2:
+		var button := Button.new()
+		button.position = Vector2(BUBBLE_SIZE.x / 2.0 - REPLY_BUTTON_SIZE.x - gap / 2.0, y) \
+				if side == 0 else Vector2(BUBBLE_SIZE.x / 2.0 + gap / 2.0, y)
+		button.size = REPLY_BUTTON_SIZE
+		button.focus_mode = Control.FOCUS_NONE
+		button.add_theme_font_size_override("font_size", 44)
+		button.pressed.connect(func() -> void: reply_chosen.emit(side))
+		_bubble.add_child(button)
+		_reply_buttons.append(button)
+		_reply_colors.append(Color.WHITE)
+
+	# Replaces the buttons once a reply is picked.
+	_bubble_result = _make_label("", Color.BLACK, 40)
+	_bubble_result.remove_theme_constant_override("outline_size")
+	_bubble_result.position = Vector2(40, y + 20)
+	_bubble_result.size = Vector2(BUBBLE_SIZE.x - 80, 90)
+	_bubble_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bubble.add_child(_bubble_result)
+
+
+func _build_rage_flash(root: Control) -> void:
+	# Big "+15" / "-3" just right of the rage bar.
+	_flash_label = _make_label("", Color.WHITE, 64)
+	_flash_label.position = SCREEN_MARGIN + Vector2(BAR_SIZE.x + 30, 20)
+	_flash_label.modulate.a = 0.0
+	root.add_child(_flash_label)
+
+
+## Opens the bubble. `left_text` / `right_text` are the reply words; the
+## calm one is green and the snappy one red.
+func show_conversation(number: int, line: String, left_text: String, right_text: String,
+		calm_on_left: bool) -> void:
+	_bubble_title.text = "AUTO DRIVER  (talk %d)" % number
+	_bubble_line.text = "“%s”" % line
+	var texts := [left_text, right_text]
+	for side in 2:
+		var calm := (side == 0) == calm_on_left
+		_reply_colors[side] = CALM_COLOR if calm else SNAPPY_COLOR
+		_reply_buttons[side].text = "%s  [%d]" % [texts[side], side + 1]
+		_reply_buttons[side].disabled = false
+		_reply_buttons[side].visible = true
+		_style_button(_reply_buttons[side], _reply_colors[side], 24)
+	_bubble_result.text = ""
+	_bubble.visible = true
+
+
+func set_conversation_time(seconds_left: float, total: float) -> void:
+	_ring.set_time(seconds_left, total)
+
+
+## Shows which reply was used (also after a timeout) and flashes the rage change.
+func show_conversation_result(left_was_picked: bool, reply_text: String, rage_change: float,
+		timed_out: bool) -> void:
+	_ring.set_time(0.0, 1.0)
+	var color := _reply_colors[0 if left_was_picked else 1]
+	for button in _reply_buttons:
+		button.disabled = true
+		button.visible = false
+	_bubble_result.text = "%sYou: “%s”   (rage %+d)" % [
+			"TIME'S UP! Random pick:  " if timed_out else "", reply_text, roundi(rage_change)]
+	_bubble_result.add_theme_color_override("font_color", color.darkened(0.2))
+	flash_rage_change(rage_change)
+
+
+func hide_conversation() -> void:
+	_bubble.visible = false
+
+
+## Big "+15" (red) or "-3" (green) next to the rage bar that fades away.
+func flash_rage_change(amount: float) -> void:
+	_flash_label.text = "%+d" % roundi(amount)
+	_flash_label.add_theme_color_override("font_color", SNAPPY_COLOR if amount > 0.0 else CALM_COLOR)
+	if _flash_tween:
+		_flash_tween.kill()
+	_flash_label.modulate.a = 1.0
+	_flash_tween = create_tween()
+	_flash_tween.tween_interval(1.2)
+	_flash_tween.tween_property(_flash_label, "modulate:a", 0.0, 0.6)
+
+
+# --- Snap subtitle -----------------------------------------------------------
+
+func _build_subtitle(root: Control) -> void:
+	# Film-style subtitle, lower middle of the screen.
+	_subtitle = _make_label("", Color(1.0, 0.9, 0.2), 64)
+	_subtitle.anchor_left = 0.0
+	_subtitle.anchor_right = 1.0
+	_subtitle.anchor_top = 1.0
+	_subtitle.anchor_bottom = 1.0
+	_subtitle.offset_top = -330.0
+	_subtitle.offset_bottom = -240.0
+	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitle.add_theme_constant_override("outline_size", 14)
+	root.add_child(_subtitle)
+	_subtitle_timer = Timer.new()
+	_subtitle_timer.one_shot = true
+	_subtitle_timer.timeout.connect(func() -> void: _subtitle.text = "")
+	add_child(_subtitle_timer)
+
+
+## Shows what the driver says (the snap line) for `seconds`.
+func show_subtitle(text: String, seconds: float) -> void:
+	_subtitle.text = "DRIVER:  “%s”" % text
+	_subtitle_timer.start(seconds)
 
 
 # --- Fight -----------------------------------------------------------------

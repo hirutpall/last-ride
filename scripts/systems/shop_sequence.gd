@@ -5,14 +5,15 @@ extends Node
 ##  1. The auto has stopped at the shop (RideController calls start()).
 ##  2. The two-option wheel appears; the player picks one.
 ##  3. The player gets out and walks the fixed path to the counter.
-##  4. At the counter CONFIRM appears. Rage and tokens change ONLY here:
-##       FOR YOU ................................ rage +5
-##       FOR YOU while the driver option was locked rage +30
+##  4. At the counter CONFIRM appears. Rage and tokens change ONLY here
+##     (Draft 2 values, from [shop]):
+##       FOR YOU ................................ rage +10
+##       FOR YOU while the driver option was locked rage +10
 ##       for You and Auto Driver ................ rage -5, tokens -5
 ##  5. The player walks back; GET IN appears next to the auto.
 ##  6. Getting in emits `finished`, and the ride continues.
 ## Until CONFIRM is pressed the driver waits and rage creeps up
-## (+1 every 15 s in the data file). Every number comes from [shop].
+## (+1 every 3 s in the data file). Every number comes from [shop].
 
 ## The player is back in the auto; the ride can continue.
 signal finished(shop_index: int)

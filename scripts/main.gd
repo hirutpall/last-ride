@@ -1,5 +1,5 @@
 extends Node3D
-## Main scene for Draft 1, Mission 1.
+## Main scene for Draft 2, Mission 1.
 ##
 ## Connects the pieces: RideController, ShopSequence, ConfrontationSequence
 ## and FightController (rules), the HUD (screen), the auto, the characters
@@ -8,6 +8,7 @@ extends Node3D
 ## Game keys (Windows preview; on a phone these are on-screen buttons):
 ##   Space  STOP / FORCE STOP (in the fight: DODGE)
 ##   1 / 2  shop wheel: FOR YOU / for You and Auto Driver
+##          conversation: left / right reply
 ##   W A S D  walk (left stick)      drag on the right half: turn camera
 ##   E      CONFIRM at the counter / GET IN at the auto
 ##   F      ATTACK      Q (hold)  BLOCK
@@ -18,6 +19,8 @@ extends Node3D
 ##   Y/H  rage +10 / -10        U/J  tokens +5 / -5
 ##   F1   show / hide the debug meter panel (type any rage / token value)
 ##   K/L  in the fight: driver / player health -25      O  fight timer -10 s
+##   N    start the next conversation now
+##   X    make the driver snap now
 
 const FAST_FORWARD_SCALE := 4.0
 const DEBUG_RAGE_STEP := 10.0
@@ -33,6 +36,7 @@ var arrived_at_end := false
 @onready var hud: Hud = $HUD
 @onready var shop: ShopSequence = $ShopSequence
 @onready var confrontation: ConfrontationSequence = $ConfrontationSequence
+@onready var conversation: ConversationSystem = $ConversationSystem
 @onready var fight: FightController = $FightController
 @onready var player: Player = $Player
 @onready var driver: Driver = $Driver
@@ -52,13 +56,19 @@ func _ready() -> void:
 	ride.message_shown.connect(hud.show_message)
 	ride.stopped_at_shop.connect(shop.start)
 	ride.confrontation_triggered.connect(_on_confrontation_triggered)
-	shop.finished.connect(func(_shop_index: int) -> void: ride.resume_ride())
+	shop.finished.connect(_on_shop_finished)
 	hud.stop_button_pressed.connect(ride.press_stop)
 	hud.shop_option_chosen.connect(shop.choose)
 	hud.interact_pressed.connect(shop.interact)
+	hud.reply_chosen.connect(conversation.choose_side)
 	auto.arrived.connect(_on_auto_arrived)
 
 	confrontation.fight_ready.connect(_on_fight_ready)
+	confrontation.driver_exited.connect(_on_driver_exited)
+	auto.snap_braking.connect(_on_snap_braking)
+	conversation.started.connect(_on_conversation_started)
+	conversation.ticked.connect(func(_seconds: int) -> void: AudioCues.play("choice_tick"))
+	conversation.replied.connect(_on_conversation_replied)
 	hud.attack_pressed.connect(player.fighter.attack)
 	hud.block_changed.connect(player.set_touch_block)
 	hud.dodge_pressed.connect(player.request_dodge)
@@ -75,7 +85,19 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not arrived_at_end:
 		ride_time += delta
+	_update_engine_sound()
 	_update_debug_text()
+
+
+## Engine revs during the snap's burst, pitch rising with speed.
+func _update_engine_sound() -> void:
+	if auto.snap_phase == AutoRickshaw.Snap.BURST:
+		if not AudioCues.is_playing("engine_rev"):
+			AudioCues.play("engine_rev")
+		var top: float = float(Config.value("auto", "speed")) * float(Config.value("snap", "speed_multiplier"))
+		AudioCues.set_pitch("engine_rev", 0.7 + 1.3 * auto.current_speed / top)
+	elif AudioCues.is_playing("engine_rev"):
+		AudioCues.stop("engine_rev")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -105,10 +127,20 @@ func _unhandled_input(event: InputEvent) -> void:
 				fight.time_left -= DEBUG_TIMER_STEP
 		KEY_1:
 			if not fly_camera.current:
-				shop.choose(ShopSequence.Option.FOR_YOU)
+				if conversation.step == ConversationSystem.Step.CHOOSING:
+					conversation.choose_side(0)
+				else:
+					shop.choose(ShopSequence.Option.FOR_YOU)
 		KEY_2:
 			if not fly_camera.current:
-				shop.choose(ShopSequence.Option.WITH_DRIVER)
+				if conversation.step == ConversationSystem.Step.CHOOSING:
+					conversation.choose_side(1)
+				else:
+					shop.choose(ShopSequence.Option.WITH_DRIVER)
+		KEY_N:
+			conversation.force_next()
+		KEY_X:
+			ride.force_snap()
 		KEY_Y:
 			Meters.rage.add(DEBUG_RAGE_STEP)
 		KEY_H:
@@ -121,10 +153,57 @@ func _unhandled_input(event: InputEvent) -> void:
 			debug_meter_panel.toggle()
 
 
+## The snap starts: everything else stops, "Enough!" and the scream.
 func _on_confrontation_triggered(reason: String) -> void:
-	shop.cancel()
+	# Shop case: if the purchase is done and the player is walking back, GET IN
+	# stays available for the ~2 s before the driver gets out.
+	if shop.step != ShopSequence.Step.RETURNING:
+		shop.cancel()
+	conversation.cancel_all()
+	AudioCues.stop_conversation_cues()
+	AudioCues.play("snap_scream")
+	hud.show_message("")
+	hud.show_subtitle(Config.value("snap", "line"), Config.value("snap", "subtitle_time"))
 	confrontation.start(reason)
-	hud.show_message("DRIVER HAS HAD ENOUGH! (%s)" % reason, INF)
+
+
+func _on_snap_braking() -> void:
+	AudioCues.stop("engine_rev")
+	AudioCues.play("brake_screech")
+
+
+func _on_driver_exited() -> void:
+	shop.cancel()  # shop case: too late to get back in
+	AudioCues.play("door_slam")
+
+
+func _on_conversation_started(_number: int) -> void:
+	AudioCues.play("convo_start")
+	# The mumble goes with the driver's line, just after the chime.
+	get_tree().create_timer(0.3).timeout.connect(func() -> void:
+		if conversation.step == ConversationSystem.Step.CHOOSING:
+			AudioCues.play("driver_mumble"))
+
+
+func _on_conversation_replied(reply: ConversationSystem.Reply, timed_out: bool, _change: float) -> void:
+	var cue := "reply_calm" if reply == ConversationSystem.Reply.CALM else "reply_snappy"
+	AudioCues.stop("driver_mumble")
+	if not timed_out:
+		AudioCues.play(cue)
+		return
+	# Time ran out: buzzer, then the randomly picked reply's sound.
+	AudioCues.play("reply_timeout")
+	get_tree().create_timer(0.4).timeout.connect(func() -> void:
+		if confrontation.step == ConfrontationSequence.Step.IDLE:
+			AudioCues.play(cue))
+
+
+## Back in the auto after a shop: the first one lifts the "rage capped at 99"
+## rule, then the ride goes on.
+func _on_shop_finished(_shop_index: int) -> void:
+	if not Meters.first_shop_done:
+		Meters.finish_first_shop()
+	ride.resume_ride()
 
 
 func _on_fight_ready() -> void:
@@ -134,6 +213,7 @@ func _on_fight_ready() -> void:
 
 func _restart() -> void:
 	Engine.time_scale = 1.0
+	AudioCues.stop_all()  # AudioCues lives on across restarts
 	get_tree().reload_current_scene()
 
 
@@ -158,16 +238,30 @@ func _update_debug_text() -> void:
 	var lines: Array[String] = []
 	lines.append("Distance: %.1f / %.0f m    Speed: %.1f m/s    Ride time: %.1f s    Game speed: x%.0f" % [
 		auto.distance, auto.end_distance, auto.current_speed, ride_time, Engine.time_scale])
-	lines.append("Ride: %s    Stops: %d    Zone: %s" % [
+	lines.append("Ride: %s    Stops: %d    Zone: %s    Rage cap: %s" % [
 		RideController.State.keys()[ride.state], ride.stop_count,
-		"-" if ride.current_zone < 0 else str(ride.current_zone + 1)])
+		"-" if ride.current_zone < 0 else str(ride.current_zone + 1),
+		"off (shop 1 done or passed)" if Meters.first_shop_done else "ON, max %d until shop 1 is done or passed" % int(Meters.rage.ceiling)])
+	var due: Array[String] = []
+	for number: int in conversation.pending:
+		due.append("#%d at %.0f m" % [number, conversation.pending[number]])
+	lines.append("Talk: %s    due: %s    done: %s    skipped: %s" % [
+		"#%d %s %.1f s" % [conversation.current, ConversationSystem.Step.keys()[conversation.step],
+			maxf(conversation.time_left, 0.0)] if conversation.current > 0 else "none",
+		", ".join(due) if due.size() > 0 else "-", conversation.done, conversation.skipped])
 	if shop.step != ShopSequence.Step.IDLE:
-		lines.append("Shop %d: %s    waiting %.1f s (rage +1 every 15 s until CONFIRM)" % [
-			shop.shop_index + 1, ShopSequence.Step.keys()[shop.step], shop.waiting_time])
+		lines.append("Shop %d: %s    waiting %.1f s (rage +%d every %d s until CONFIRM)" % [
+			shop.shop_index + 1, ShopSequence.Step.keys()[shop.step], shop.waiting_time,
+			int(Config.value("shop", "wait_creep_amount")), int(Config.value("shop", "wait_creep_interval"))])
 	if confrontation.step != ConfrontationSequence.Step.IDLE:
-		lines.append("Confrontation: %s    at %.0f m    (%s)" % [
-			ConfrontationSequence.Step.keys()[confrontation.step],
-			confrontation.fight_distance, confrontation.reason])
+		var run := ""
+		if confrontation.snap_start_distance >= 0.0:
+			var end_at: float = confrontation.fight_distance if confrontation.fight_distance >= 0.0 else auto.distance
+			run = "    snap from %.0f m, run %.0f m" % [confrontation.snap_start_distance,
+					end_at - confrontation.snap_start_distance]
+		lines.append("Snap: %s%s    fight at %.0f m    (%s)%s" % [
+			ConfrontationSequence.Step.keys()[confrontation.step], " (shop case)" if confrontation.at_shop else "",
+			confrontation.fight_distance, confrontation.reason, run])
 	if fight.running or fight.outcome != -1:
 		lines.append("Fight: %.1f s left    you %d hp (%s)    driver %d hp (%s)%s" % [
 			maxf(fight.time_left, 0.0),
@@ -179,7 +273,7 @@ func _update_debug_text() -> void:
 	if fight.running:
 		lines.append("FIGHT: F attack   Q (hold) block   Space dodge   WASD move    K/L: -25 hp   O: timer -10 s")
 	else:
-		lines.append("Space: STOP   1/2: shop choice   WASD: walk   E: confirm / get in")
+		lines.append("Space: STOP   1/2: shop choice or reply   WASD: walk   E: confirm / get in   N: next talk now   X: snap now")
 	lines.append("C: camera    T: fast x4    R: restart")
 	lines.append("Y/H: rage +10/-10    U/J: tokens +5/-5    F1: debug meter panel")
 	if fly_camera.current:

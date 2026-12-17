@@ -7,7 +7,8 @@ extends Camera3D
 ##   W A S D        move          Q / E    down / up
 ##   Shift (hold)   move faster
 ##   Right mouse (hold) + move mouse   look around
-##   1-6            jump to: start, shop 1, shop 2, shop 3, first pull-off, end
+##   1-7            jump to: start, shop 1, 2, 3, 4, 5, end of road
+##   8              jump to conversation 1 (100 m)
 
 @export var move_speed := 25.0
 @export var fast_multiplier := 4.0
@@ -17,12 +18,12 @@ var _jump_points: Array[float] = []
 
 
 func _ready() -> void:
-	far = 1500.0
+	far = 2500.0
 	_jump_points.append(0.0)
 	for shop in Config.value("road", "shop_positions"):
 		_jump_points.append(float(shop))
-	_jump_points.append(float(Config.value("road", "pulloff_points")[0]))
 	_jump_points.append(float(Config.value("road", "length")))
+	_jump_points.append(float(Config.value("conversations", "first_at")))
 	_jump_to(0)
 
 

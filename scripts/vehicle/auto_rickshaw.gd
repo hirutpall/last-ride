@@ -8,11 +8,25 @@ extends Node3D
 ##   drive_to(distance)          drive on in the current lane and stop there
 ##   pull_over(distance, side)   drift onto the shoulder and stop at distance
 ##   pull_out()                  drift back into the lane and drive to the end
+##   snap_run(...)               the driver floors it, then brakes hard onto
+##                               the roadside wherever that is (Draft 2 snap)
 ## It speeds up, cruises and brakes smoothly, then emits `arrived`.
 ## The player never steers it.
 
 ## Emitted when the auto comes to a stop at its target.
 signal arrived(distance: float)
+## Snap run: the burst is over and the hard braking starts (tyre screech).
+signal snap_braking
+
+enum Snap { NONE, BURST, BRAKE }
+
+## Which part of a snap run is happening (NONE when driving normally).
+var snap_phase := Snap.NONE
+var _snap_speed := 0.0
+var _snap_time_left := 0.0
+var _snap_accel := 0.0
+var _snap_brake := 0.0
+var _snap_side := 0.0
 
 const WHEEL_RADIUS := 0.3  # matches the wheel meshes in auto_rickshaw.tscn
 const MIN_CRAWL_SPEED := 0.5  # so the auto never creeps forever near the target
@@ -86,8 +100,34 @@ func pull_out() -> void:
 	drive_to(end_distance)
 
 
+## The snap: speed up hard towards `top_speed` for `burst_time` seconds (back
+## into the lane if parked), then brake at `brake` m/s² and drift onto the
+## roadside at `stop_side`, stopping wherever that is. Emits `arrived`.
+## It always brakes in time to stop before the end of the road.
+func snap_run(top_speed: float, burst_time: float, accel: float, brake: float,
+		stop_side: float) -> void:
+	snap_phase = Snap.BURST
+	_snap_speed = top_speed
+	_snap_time_left = burst_time
+	_snap_accel = accel
+	_snap_brake = brake
+	_snap_side = stop_side
+	driving = true
+	_target_distance = end_distance
+	if not is_equal_approx(side, _lane_side):
+		_begin_side_change(_lane_side, distance, distance + _pull_over_length)
+
+
+## Metres needed to stop from the current speed at the snap braking rate.
+func snap_stopping_distance() -> float:
+	return current_speed * current_speed / (2.0 * _snap_brake) if _snap_brake > 0.0 else 0.0
+
+
 func _process(delta: float) -> void:
 	if not driving:
+		return
+	if snap_phase != Snap.NONE:
+		_process_snap(delta)
 		return
 
 	var remaining := _target_distance - distance
@@ -109,6 +149,35 @@ func _process(delta: float) -> void:
 		arrived.emit(distance)
 		return
 
+	_place()
+	_spin_wheels(delta)
+
+
+func _process_snap(delta: float) -> void:
+	if snap_phase == Snap.BURST:
+		current_speed = move_toward(current_speed, _snap_speed, _snap_accel * delta)
+		_snap_time_left -= delta
+		# Brake now if the burst is over, or if we'd otherwise hit the barrier.
+		if _snap_time_left <= 0.0 or distance + snap_stopping_distance() >= end_distance - 1.0:
+			snap_phase = Snap.BRAKE
+			var stop_at := distance + snap_stopping_distance()
+			_begin_side_change(_snap_side, distance, stop_at)
+			snap_braking.emit()
+	else:
+		current_speed = maxf(current_speed - _snap_brake * delta, 0.0)
+
+	distance += current_speed * delta
+	if distance >= end_distance:  # never past the barrier, even on a long frame
+		distance = end_distance
+		current_speed = 0.0
+		snap_phase = Snap.BRAKE
+	if snap_phase == Snap.BRAKE and current_speed <= 0.0:
+		snap_phase = Snap.NONE
+		driving = false
+		_target_distance = distance
+		_place()
+		arrived.emit(distance)
+		return
 	_place()
 	_spin_wheels(delta)
 

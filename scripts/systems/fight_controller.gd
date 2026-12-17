@@ -1,6 +1,7 @@
 class_name FightController
 extends Node
-## The fight (GDD "Confrontation and combat", steps 3-6).
+## The fight (Draft 2 GDD "The fight"; unchanged from Draft 1 except that it
+## happens wherever the snap stopped the auto, or at the shop in the shop case).
 ##
 ##  - start(): both fighters switch on, the HUD shows health bars, fight
 ##    buttons and a visible 60-second countdown (the timer only starts here).
@@ -69,10 +70,12 @@ func _ready() -> void:
 
 	_hit_sound = AudioStreamPlayer.new()
 	_hit_sound.stream = PlaceholderSounds.thump(85.0, 0.16)
+	_hit_sound.bus = AudioCues.BUS
 	add_child(_hit_sound)
 	_block_sound = AudioStreamPlayer.new()
 	_block_sound.stream = PlaceholderSounds.thump(320.0, 0.06)
 	_block_sound.volume_db = -6.0
+	_block_sound.bus = AudioCues.BUS
 	add_child(_block_sound)
 
 	# Timers that run in real time, so a hit pause can't freeze its own end.

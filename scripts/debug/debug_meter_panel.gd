@@ -2,11 +2,14 @@ extends PanelContainer
 ## DEBUG ONLY: a small panel (top-right) to set rage and tokens to any value,
 ## so each rule can be tested without replaying the whole ride.
 ## Toggle it with F1. Type a number or use the arrows; changes apply at once.
+## The rage box sets exactly what you type, even above the "99 until shop 1"
+## cap (debug only). The tick box switches that cap off / on.
 
-const RAGE_DEBUG_MAX := 150.0  # rage may go above 100 (worked examples reach 120)
+const RAGE_DEBUG_MAX := 150.0  # rage may go above 100 (worked examples reach 115)
 
 var _rage_box: SpinBox
 var _tokens_box: SpinBox
+var _shop_done_box: CheckBox
 
 
 func _ready() -> void:
@@ -27,9 +30,14 @@ func _ready() -> void:
 	rows.add_child(title)
 
 	_rage_box = _add_row(rows, "Rage", Meters.rage.min_value, RAGE_DEBUG_MAX)
-	_rage_box.value_changed.connect(func(v: float) -> void: Meters.rage.set_value(v))
+	_rage_box.value_changed.connect(func(v: float) -> void: Meters.rage.set_value(v, true))
 	_tokens_box = _add_row(rows, "Tokens", Meters.tokens.min_value, Meters.tokens.max_value)
 	_tokens_box.value_changed.connect(func(v: float) -> void: Meters.tokens.set_value(v))
+
+	_shop_done_box = CheckBox.new()
+	_shop_done_box.text = "Shop 1 done (rage cap off)"
+	_shop_done_box.toggled.connect(func(on: bool) -> void: Meters.set_first_shop_done(on))
+	rows.add_child(_shop_done_box)
 
 	var reset_button := Button.new()
 	reset_button.text = "Reset to start values"
@@ -41,8 +49,14 @@ func _ready() -> void:
 	# freed, e.g. on restart, because Meters lives on.)
 	Meters.rage.changed.connect(_on_rage_changed)
 	Meters.tokens.changed.connect(_on_tokens_changed)
+	Meters.rage_cap_changed.connect(_on_rage_cap_changed)
 	_rage_box.set_value_no_signal(Meters.rage.value)
 	_tokens_box.set_value_no_signal(Meters.tokens.value)
+	_shop_done_box.set_pressed_no_signal(Meters.first_shop_done)
+
+
+func _on_rage_cap_changed(capped: bool) -> void:
+	_shop_done_box.set_pressed_no_signal(not capped)
 
 
 func _on_rage_changed(new_value: float, _old_value: float) -> void:

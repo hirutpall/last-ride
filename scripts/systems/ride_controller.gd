@@ -3,18 +3,22 @@ extends Node
 ## Runs the ride: stop zones, the STOP / FORCE STOP rules, pulling in at
 ## shops, and deciding when the confrontation starts.
 ##
-## Rules (GDD "Rage, tokens and STOP"):
+## Rules (Draft 2 GDD "Rage, tokens and STOP"):
 ##  - STOP is active only inside a stop zone the auto hasn't stopped in yet.
 ##  - Pressing STOP first checks rage BEFORE any penalty: at the refusal line
-##    (70) or more the driver refuses and FORCE STOP replaces STOP.
-##  - The stop penalty (+20 / +30 / +40 for stop 1 / 2 / 3) is then added;
-##    FORCE STOP adds a further +5.
-##  - The 3rd STOP, or rage reaching 100 from any source, starts the
-##    confrontation. Otherwise the auto pulls into the shop and stops.
-##  - On the 3rd STOP the driver always "refuses" by heading for the fight,
-##    so no refusal check or FORCE +5 there. This is what makes the GDD
-##    worked examples come out exactly (e.g. 70 + 40 = 110).
-## Stops are counted over the whole ride; a skipped zone doesn't count.
+##    (70) or more the driver refuses and FORCE STOP replaces STOP. This
+##    applies to every STOP, the 5th included (worked example 2: 75 → 105).
+##  - The stop penalty (+5 / +10 / +15 / +20 / +25 for stops 1-5) is then
+##    added; FORCE STOP adds a further +5.
+##  - The 5th STOP, or rage reaching 100 from any source, starts the
+##    confrontation (the snap, from Milestone 7). Otherwise the auto pulls
+##    into the shop and stops. Before shop 1 is finished rage is capped at 99
+##    (see Meters), so no fight can start there.
+##  - Driving out of a zone without stopping (or after a refusal without
+##    FORCE STOP) adds that zone's skip penalty (+15/+20/+25/+30/+35).
+##  - Zone 5 always ends in the fight: a STOP there starts it, and so does
+##    leaving it without stopping. So every ride reaches the fight by zone 5.
+## Stops are counted over the whole ride; a skipped zone doesn't count as one.
 
 signal prompt_changed(prompt: Prompt)
 signal message_shown(text: String)
@@ -46,6 +50,8 @@ var _force_extra: float
 var _fight_stop_number: int
 var _refusal_line: float
 var _fight_threshold: float
+var _skip_penalties: Array
+var _last_zone_fights: bool
 var _used_zones := {}
 var _refused_in_zone := false
 
@@ -61,6 +67,8 @@ func _ready() -> void:
 	_fight_stop_number = Config.value("stops", "fight_on_stop_number")
 	_refusal_line = Config.value("rage", "refusal_line")
 	_fight_threshold = Config.value("rage", "fight_threshold")
+	_skip_penalties = Config.value("stops", "skip_penalties")
+	_last_zone_fights = Config.value("stops", "last_zone_always_fights")
 
 	_auto.arrived.connect(_on_auto_arrived)
 	Meters.rage.changed.connect(_on_rage_changed)
@@ -80,6 +88,12 @@ func press_stop() -> void:
 			_accept_stop(_force_extra)
 
 
+## DEBUG: make the driver snap right now (ignores the rage cap and rules).
+func force_snap() -> void:
+	if state != State.CONFRONTATION:
+		_start_confrontation("debug key")
+
+
 ## Leaves the shop and drives on. The shop sequence (Milestone 5) calls this
 ## when the player is back in the auto.
 func resume_ride() -> void:
@@ -93,19 +107,43 @@ func resume_ride() -> void:
 func _process(_delta: float) -> void:
 	if state != State.DRIVING:
 		return
+	# Driving past shop 1 without stopping also ends the "capped at 99" stretch
+	# (a shop-1 visit ends it when the player gets back in).
+	if not Meters.first_shop_done and _auto.distance >= float(_shop_positions[0]):
+		Meters.finish_first_shop()
 	var zone := _zone_at(_auto.distance)
 	if zone != current_zone:
+		var left_zone := current_zone
 		current_zone = zone
 		_refused_in_zone = false
+		if left_zone >= 0:
+			_skip_zone(left_zone)  # drove out without stopping
+			if state != State.DRIVING:
+				return
 		if zone >= 0:
 			message_shown.emit("SHOP %d AHEAD" % (zone + 1))
 	_update_prompt()
 
 
+## The auto left stop zone `zone` without stopping there.
+func _skip_zone(zone: int) -> void:
+	_used_zones[zone] = true
+	var penalty: float = _skip_penalties[mini(zone, _skip_penalties.size() - 1)]
+	if _is_last_zone(zone):
+		state = State.CONFRONTATION  # first, so the rage jump isn't reported as the cause
+		Meters.rage.add(penalty)
+		_start_confrontation("skipped the last stop")
+		return
+	message_shown.emit("NO STOP AT SHOP %d: driver annoyed  (rage +%d)" % [zone + 1, int(penalty)])
+	Meters.rage.add(penalty)  # may start the confrontation (see _on_rage_changed)
+
+
+func _is_last_zone(zone: int) -> bool:
+	return _last_zone_fights and zone == _zone_starts.size() - 1
+
+
 func _request_stop() -> void:
-	var stop_number := stop_count + 1
-	var is_fight_stop := stop_number >= _fight_stop_number
-	if not is_fight_stop and Meters.rage.value >= _refusal_line:
+	if Meters.rage.value >= _refusal_line:
 		_refused_in_zone = true
 		message_shown.emit("DRIVER REFUSES TO STOP!  FORCE STOP?")
 		_update_prompt()
@@ -120,11 +158,12 @@ func _accept_stop(extra_rage: float) -> void:
 	_used_zones[zone] = true
 	current_zone = -1
 
-	if stop_count >= _fight_stop_number:
+	if stop_count >= _fight_stop_number or _is_last_zone(zone):
 		# Mark the fight first, so the rage jump below isn't reported as the cause.
 		state = State.CONFRONTATION
 		Meters.rage.add(penalty + extra_rage)
-		_start_confrontation("STOP %d" % stop_count)
+		_start_confrontation("STOP %d" % stop_count if stop_count >= _fight_stop_number \
+				else "STOP at the last shop")
 		return
 
 	# Adding rage can itself start the confrontation (see _on_rage_changed).
