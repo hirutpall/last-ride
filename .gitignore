@@ -1,3 +1,20 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Local tool settings and worktrees (never published)
+.claude/worktrees/
+.claude/settings.local.json
+
+# Exported builds
+*.apk
+*.aab
+*.pck
+*.exe
+/build/
+/export/
+
+# Secrets, if any ever appear
+.env
+*.keystore
+*.jks
