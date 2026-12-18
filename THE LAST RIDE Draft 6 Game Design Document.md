@@ -358,7 +358,7 @@ Build Draft 6 in this order, testing each step in the Windows preview (F5) befor
   - the grab and shove drops its still parts and pushes faster (1.23 s, hit 0.62 s).
 - **Attackers spread out** (`D5Spacing`, `[d6_spacing]`). A group's spots are fixed from Player 1's facing: front, about 75° left and right, then back-left, back-right, behind. Each attacker takes the nearest free spot, goes round to it and swings there (within 30°, or after 2 s). Three attackers: front, left, right.
 - **Milestone 3 (the execution move):** `D5Execution`, `[d6_execute]`.
-  - The window opens when the finisher ends: a red EXECUTE prompt over the body, an EXECUTE button (R). The helper takes hold only when a random 3–4 s is up (one already close stands by, a farther one walks faster); hitting him on his way adds 1 s.
+  - The window opens when the finisher ends: a red EXECUTE prompt over the body, an EXECUTE button (G on the keyboard; R restarts the game). The helper takes hold only when a random 3–4 s is up (one already close stands by, a farther one walks faster); hitting him on his way adds 1 s.
   - Player 1 stomps from beside the head, on the side clear of the helper, and nothing can hit him meanwhile.
   - With gore on (a data switch, on for now), blood bursts, a pool stays and the head disappears.
   - The others are stunned, step back about 1 m, and about 1 in 3 look scared; they resume 0.4 s after the move.

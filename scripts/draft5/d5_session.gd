@@ -138,13 +138,17 @@ func add_driver(letter: String, build: int, at: Vector3) -> D4Driver:
 	return d
 
 
-## E taunts (the TAUNT button does the same); R executes (Draft 6).
+## E taunts (the TAUNT button does the same); G executes (Draft 6; it was R,
+## which main.gd also reads as "restart": pressing it mid-execution restarted
+## the game). Both keys are marked handled.
 func _unhandled_input(event: InputEvent) -> void:
-	if running and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R:
-		execution.press()  # Draft 6: R executes (the EXECUTE button does the same)
+	if running and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
+		execution.press()  # Draft 6: G executes (the EXECUTE button does the same)
+		get_viewport().set_input_as_handled()
 		return
 	if running and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
 		taunt.press()
+		get_viewport().set_input_as_handled()
 		return
 	super(event)
 
@@ -156,6 +160,6 @@ func debug_lines() -> Array[String]:
 		["none", "LIGHT", "HEAVY"][b.kind], ["ready", "ANIMATION", "EFFECT"][taunt.phase], taunt.cooldown_left,
 		crowd.bystanders.size(), joins.hostiles_fighting().size(), joins.allies_fighting().size(),
 		joins.backup_result if joins.backup_result != "" else "not yet", fight.enemies_left()])
-	lines.insert(3, "Draft 6: executions %d   windows open %d   executing %s   combos %d (blocked %d)   charges %d  grabs %d (countered %d)   personality %s (%d)   |  R execute  Esc pause" % [
+	lines.insert(3, "Draft 6: executions %d   windows open %d   executing %s   combos %d (blocked %d)   charges %d  grabs %d (countered %d)   personality %s (%d)   |  G execute  Esc pause" % [
 			execution.executions, execution.open.size(), "Driver " + execution.executing.letter if execution.executing else "-", combo.combos, combo.blocks, attacks.counts.charge, attacks.counts.grab, attacks.counts.grab_countered, Personality.level(), Personality.value])
 	return lines

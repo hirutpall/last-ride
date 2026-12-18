@@ -2047,7 +2047,7 @@ The clips were sampled every 0.05 s. Each had problems, fixed in memory at start
 
 **What it does** (GDD "Execution move"):
 - **The window.** A driver who faces the finisher can be executed; the last driver can't, because his finisher ends the fight.
-  - When the finisher ends, a red **EXECUTE** prompt floats over the body and an **EXECUTE** button appears, left of TAUNT. **R** on the keyboard does the same.
+  - When the finisher ends, a red **EXECUTE** prompt floats over the body and an **EXECUTE** button appears, left of TAUNT. **G** (was R; see the fix below) on the keyboard does the same.
   - At the same moment the nearest free bystander starts walking in. He takes hold only when a random 3–4 s is up: one already close stands by, one far away walks faster (up to 7 m/s, running above 2.6 m/s).
   - The prompt and button go when he takes hold.
 - **Hitting the helper** on his way, with a strike that lands or a missed swing in front of Player 1, makes him stumble for 1 s and adds 1 s to the window. An original NPC also joins against Player 1, as any hit NPC; his pull ends and the body waits for the next helper, who gets a fresh 3–4 s.
@@ -2071,7 +2071,7 @@ The clips were sampled every 0.05 s. Each had problems, fixed in memory at start
 | Player 1's state | `scripts/draft4/d4_player.gd` (additive): `State.EXECUTE`, `start_execute()`, the EXECUTE case in `_physics_process` (no move_and_slide while executing, so nothing shoves him off the spot), and in the attack/dash/counter guards and `is_invulnerable` | |
 | The close-up | `scripts/draft4/d4_camera.gd` (additive): `close_up` | `[d6_execute]` zoom_distance, zoom_focus |
 | Sounds | `D5Audio.watch_execution()`; names in `AudioCues.CUE_NAMES` | |
-| Wiring | `D5Session._ready` and `scripts/test/d5_arena.gd` (`execution`, `execute_button`); R in both `_unhandled_input`. Readout line "Draft 6: executions…" / "EXECUTE …" | |
+| Wiring | `D5Session._ready` and `scripts/test/d5_arena.gd` (`execution`, `execute_button`); G in both `_unhandled_input` (was R). Readout line "Draft 6: executions…" / "EXECUTE …" | |
 
 **Bugs found and fixed while testing:**
 - The helper arrived early (he takes hold 0.35 m short of his goal), then a fix stalled him just short of the body.
@@ -2656,3 +2656,23 @@ All other shoulder charges keep the taunt rules: they are cancelled, and the dri
   - An active NPC got a stain per blow, and Player 1 per blow (cap 14). Gore off gave no blood.
   - Real game: Driver A was unstained after a landed strike and stained at his knockout; Player 1 was stained by the hit-back.
   - Close-up from the front: bloody all over.
+
+## Draft 6 fixes after the designer's real-game test (2026-12-19)
+
+**1. Pressing R to execute "crashed" the game.**
+- **Cause:** two scripts both read R. `D5Session._unhandled_input` (`scripts/draft5/d5_session.gd`) executed, then `main.gd _unhandled_input` restarted the whole game with `_restart()`. After the restart, a sound loop that was still waiting for the next frame, `D5Audio._pull_sound` (`scripts/draft5/d5_audio.gd`), had no game left to wait on. That produced the error: "Invalid access to property or key 'process_frame' on a base object of type 'null instance'".
+- **Fix:**
+  - **Execute is now on G** (no other key in the game uses G). R is back to restart only. The EXECUTE button works as before.
+  - `D5Session._unhandled_input` marks G and E as handled, so no other script also acts on them.
+  - `D5Audio._pull_sound` stops waiting once it's out of the game (`is_inside_tree()`), so restarting at any moment is safe.
+  - The arena (`scripts/test/d5_arena.gd`) and the readout lines say "G execute".
+- **If execute doesn't respond to G,** check `D5Session._unhandled_input`, then `D5Execution.press` (an execution window must be open: the red EXECUTE prompt over a body). **If R doesn't restart,** check `main.gd _unhandled_input` (the `freeflow or d4` branch).
+- **Tested** (`test_r_key.gd`, ALL OK):
+  - G opened and finished an execution in the real game, without restarting it.
+  - R restarted the game.
+  - Restarting in the middle of an execution gave no errors.
+
+**2. "NPCs don't join, no backup call, no allies."**
+- **Cause:** not a broken system. NPCs start joining only after **2 drivers have taken a finisher**: `[d5_npc] random_join_after_finishers` 2, then a `random_join_chance` 0.25 roll every `random_join_every` 10 s. Hitting a dragging NPC also makes him join. The backup call and the allies both come only after NPCs join. In the designer's test, R (execute) restarted the game at the first execution window, so the fight never reached a second finisher.
+- **Checked in the real game** after two finishers (2 minutes of fight): 3 NPCs joined against Player 1, one made the backup call (it succeeded) and 2 joined as allies.
+- **If NPCs still feel too late or too rare,** these are the knobs (all `[d5_npc]`): `random_join_after_finishers` (2), `random_join_every` (10 s), `random_join_chance` (0.25). The logic is in `D5Joins._physics_process` (`scripts/draft5/d5_joins.gd`); the readout shows the joins.

@@ -187,7 +187,7 @@ func _process(delta: float) -> void:
 	wave_line += "\nCROWD  bystanders %d   NPCs %d   joined %d   replacements %d   %s   |  4 NPCs now  5 one joins" % [crowd.bystanders.size(), crowd.originals.size(), joins.hostiles.size() + joins.allies.size(), crowd.replacements, "   ".join(crowd.bystanders.map(func(n: D5Npc) -> String: return "%s %s" % [n.label.replace("Bystander", "B").replace("NPC ", "N"), n.idle_clip if n.mind == D5Npc.Mind.STANDING else "walking"]))]
 	wave_line += "   |  PULLS now %d, started %d, waiting %d, hit by mistake %d   I dead body\nJOINS  hostile %d (fighting %d)   allies %d (fighting %d)   ally attacks %d   finishers %d   enemies left %d   |  5 joins against  6 joins with\nBACKUP CALL %s   |  - force a backup call" % [pulling.pulls.size(), pulling.started, pulling.waiting.size(), pulling.mistakes, joins.hostiles.size(), joins.hostiles_fighting().size(), joins.allies.size(), joins.allies_fighting().size(), (fight.brain as D5Brain).ally_attacks, joins.finishers, fight.enemies_left(), ({"": "not yet", "calling": "CALLING", "failed": "failed (hit in time)", "success": "succeeded (another joined)"} as Dictionary)[joins.backup_result]]
 	if execution:
-		wave_line += "\nEXECUTE  done %d   windows open %d   executing %s   |  R execute      COMBO  %d (blocked %d)%s   |  , always combo\nPERSONALITY  %s (%d)   executions %d   |  Esc pause" % [execution.executions, execution.open.size(), "Driver " + execution.executing.letter if execution.executing else "-", combo.combos, combo.blocks, " (ALWAYS)" if combo.force_chance >= 0.0 else "", Personality.level(), Personality.value, Personality.executions]
+		wave_line += "\nEXECUTE  done %d   windows open %d   executing %s   |  G execute      COMBO  %d (blocked %d)%s   |  , always combo\nPERSONALITY  %s (%d)   executions %d   |  Esc pause" % [execution.executions, execution.open.size(), "Driver " + execution.executing.letter if execution.executing else "-", combo.combos, combo.blocks, " (ALWAYS)" if combo.force_chance >= 0.0 else "", Personality.level(), Personality.value, Personality.executions]
 		wave_line += "\nATTACKS  charges %d (hit %d, waited %d)   grabs %d (hit %d, countered %d)   lock %s   forced: %s   |  . cycle charge/grab" % [attacks.counts.charge, attacks.hits.charge, attacks.counts.charge_waits, attacks.counts.grab, attacks.hits.grab, attacks.counts.grab_countered, player.charge_lock, attacks.force if attacks.force != "" else "off"]
 	hud.debug_label.text = wave_line + "\n" + hud.debug_label.text
 	hud.debug_label.text = ("DRAFT 5   red glow on: %s   (switches %d)   blue: %d   yellow: %s   glows %s   |  C glows  M ally stand-in  U yellow\n" % [
@@ -240,8 +240,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_COMMA:
 				combo.force_chance = -1.0 if combo.force_chance >= 0.0 else 1.0  # Draft 6: always combo on/off
 				return
-			KEY_R:
-				execution.press()  # Draft 6: execute
+			KEY_G:
+				execution.press()  # Draft 6: execute (G: R restarts)
 				return
 			KEY_E:
 				taunt.press()

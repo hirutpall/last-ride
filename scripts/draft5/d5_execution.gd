@@ -4,7 +4,7 @@ extends Node
 ##  1. The window: a driver who faces the finisher (not the last driver: his
 ##     finisher ends the fight) can be executed. When the finisher ends, an
 ##     EXECUTE prompt shows over his body and the EXECUTE button appears
-##     (R on the keyboard). At the same moment the nearest free bystander
+##     (G on the keyboard; it was R, which also restarts the game). At the same moment the nearest free bystander
 ##     walks in to drag him away, arriving in a random [d6_execute] window
 ##     seconds (D5Pulling "timed": a farther helper walks faster). The
 ##     window closes when the helper takes hold. Hitting the helper on his

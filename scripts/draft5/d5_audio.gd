@@ -118,7 +118,7 @@ func _heavy_swing(d: Node3D, windup: float) -> void:
 ## The scrape starts when the bystander starts dragging (after he has run
 ## over, grabbed the wrists and swung the body round).
 func _pull_sound(n: Node3D, d: Node3D) -> void:
-	while is_instance_valid(n) and is_instance_valid(d) and _pulling:
+	while is_instance_valid(n) and is_instance_valid(d) and _pulling and is_inside_tree():  # (bug fix: not after a restart)
 		var e: Array = _pulling.pulls.filter(func(x: Dictionary) -> bool: return x.npc == n and x.driver == d)
 		if e.is_empty():
 			return  # the pull ended before the drag (e.g. hit by mistake)
