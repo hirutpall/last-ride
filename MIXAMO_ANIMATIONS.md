@@ -131,3 +131,17 @@ Same character (**Y Bot**) and the same download settings as above. Put the file
 **Not needed:** the heavy punch uses the existing `driver_punch`, the NPC punch uses the existing light punch, and the NPC phone call uses the existing `phone_call`.
 
 When they are in, tell Claude "Draft 5 mixamo files are in", and Claude reruns the importer.
+
+## Draft 6 (designer downloads, 2026-12-19)
+
+Download from mixamo.com on the Y Bot, **FBX Binary, Without Skin, 30 fps, no keyframe reduction**, and save into `assets/animations/mixamo/` under exactly these names. Stand-ins are used until each file is there.
+
+| Save as | What to look for on Mixamo (search words) | Used for | Notes |
+| --- | --- | --- | --- |
+| `execute.fbx` | "stomp", "stomping" (one foot stamping down hard) | Player 1's execution: crushing the finished driver's head | Untick **In Place** if offered; about 1–2 s is ideal |
+| `shoulder_charge.fbx` | "shoulder", "tackle", "charge" (running lunge leading with the shoulder) | The Fat driver's shoulder charge | Tick **In Place**; the game moves him |
+| `grab_shove.fbx` | "push", "shove", "grab" (two-handed push) | Any driver's grab and shove | Tick **In Place** if offered |
+
+Reused, no download: double jab (`strike_jab`), shock (`step_back`, `npc_scared`), helper stumble (`hit_body`), leg strike (`strike_front_kick`), Player 1 knocked back (`hit_heavy`).
+
+**Draft 6 clips are in (2026-12-19):** execute, shoulder_charge and grab_shove are imported. They are trimmed, sped up and re-timed in memory by `D5Rig.fix_clips()` from `[d6_clips]` in `data/draft4.cfg`; the .fbx files are unchanged. Replacing a file: rerun `scripts/tools/import_mixamo.gd`, then re-measure and update `[d6_clips]`, because the times there are for these exact downloads.

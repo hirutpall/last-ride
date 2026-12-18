@@ -31,6 +31,9 @@ var reason := ""
 ## Milestone 10: seconds left on the countdown; false once it has stopped.
 var time_left := 180.0
 var counting := false
+## Draft 6 (designer decision): the last driver's finisher ends the fight,
+## even if hostile NPCs still fight. false: Draft 5 (every enemy out).
+var end_on_last_driver := false
 
 
 func begin(f: D4Fight, h: D4Hud, cam: Node3D) -> void:
@@ -53,7 +56,7 @@ func begin(f: D4Fight, h: D4Hud, cam: Node3D) -> void:
 		counting = false
 		_call_after_pause("defeated"))
 	f.driver_out.connect(func(_d: Node3D) -> void:
-		if f.enemies_left() == 0 and not f.player.is_defeated():
+		if (f.drivers_left() == 0 if end_on_last_driver else f.enemies_left() == 0) and not f.player.is_defeated():
 			counting = false  # the clock stops at the last driver out
 			_call_after_pause("all_out"))
 

@@ -14,7 +14,7 @@ extends Node
 
 signal target_changed(target: Node3D)
 
-const KINDS := ["red", "blue", "yellow"]
+const KINDS := ["red", "blue", "yellow", "orange"]  # (orange: Draft 6 power-up taunt)
 
 var fight: D4Fight
 var view: Node3D

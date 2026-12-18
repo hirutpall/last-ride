@@ -114,6 +114,9 @@ func can_be_hit() -> bool:
 
 func _physics_process(delta: float) -> void:
 	# Draft 4 ends a call after _call_time (back to IDLE): that is a success.
+	if fleeing:
+		_flee_step(delta)
+		return
 	var was_calling := calling_backup and state == State.CALLING
 	super(delta)
 	if was_calling and state != State.CALLING:
@@ -137,3 +140,45 @@ func put_out(clip := "knockdown") -> void:
 	if calling_backup:
 		_end_backup_call(false)
 	super(clip)
+
+
+## Draft 6 (designer change): the last driver is finished: he runs away
+## from Player 1 and is gone once he is [d5_npc] flee_distance out.
+var fleeing := false
+var _flee_from := Vector3.ZERO
+
+
+func flee() -> void:
+	if out or fleeing:
+		return
+	fleeing = true
+	_flee_from = global_position
+	_stop_tween()
+	has_slot = false
+	_set_state(State.IDLE)
+	_set_mind(Mind.IDLE)
+	markers.visible = false
+
+
+## Runs away; called from _physics_process instead of the fight logic.
+func _flee_step(delta: float) -> void:
+	var away := global_position - fight.player.global_position
+	away.y = 0.0
+	if away.length() < 0.01:
+		away = Vector3.FORWARD
+	var speed := float(Config.value("d5_npc", "flee_speed"))
+	var dir := away.normalized()
+	if fight.nav:  # round the parked autos
+		var s := fight.nav.steer(global_position, global_position + dir * 8.0)
+		if s != Vector3.ZERO:
+			dir = s
+	velocity = dir * speed
+	move_and_slide()
+	global_position.y = 0.0
+	_face(dir)  # faces where he runs
+	if rig.current() != "run":
+		rig.play("run")
+	rig.anim.speed_scale = speed / float(Config.value("d4_brain", "clip_speed"))
+	if global_position.distance_to(_flee_from) >= float(Config.value("d5_npc", "flee_distance")):
+		visible = false
+		process_mode = Node.PROCESS_MODE_DISABLED

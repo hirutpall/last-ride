@@ -85,6 +85,7 @@ static func retime_clips() -> void:
 				anim.track_set_key_time(t, k, _warp(anim.track_get_key_time(t, k), parts))
 		anim.set_meta("retimed", anim.length)
 		anim.length = _warp(anim.length, parts)
+	fix_clips()
 
 
 ## Where clip second `t` lands after the speed-ups in `parts`.
@@ -98,3 +99,51 @@ static func _warp(t: float, parts: Array) -> float:
 			break
 		out += (minf(t, to) - from) / speed
 	return out
+
+
+## Draft 6: fixes to the three Draft 6 Mixamo clips ([d6_clips]), done once,
+## in memory, on the shared library (the file is unchanged). Per clip, all
+## in the clip's own (downloaded) seconds:
+##  - lift: the hips' rise above the starting height is scaled (the shoulder
+##    charge's 1 m leap becomes a low lunge);
+##  - trim [start, end]: only that part is kept;
+##  - speed [[from, speed], ...]: as [d5_retime];
+##  - hit: when it lands (the stomp's foot down, the shoulder at the chest,
+##    the hands on the chest), replacing the import tool's guess.
+static func fix_clips() -> void:
+	var lib := D4Animations.library()
+	var lifts: Dictionary = Config.value("d6_clips", "lift")
+	var trims: Dictionary = Config.value("d6_clips", "trim")
+	var speeds: Dictionary = Config.value("d6_clips", "speed")
+	var hits: Dictionary = Config.value("d6_clips", "hit")
+	for clip: String in hits:
+		var anim := lib.get_animation(clip)
+		if anim == null or anim.has_meta("fixed"):
+			continue
+		anim.set_meta("fixed", anim.length)
+		var parts: Array = speeds.get(clip, [[0.0, 1.0]])
+		var span: Array = trims.get(clip, [0.0, anim.length])
+		var start: float = span[0]
+		var end: float = minf(span[1], anim.length)
+		var lift: float = lifts.get(clip, 1.0)
+		for t in anim.get_track_count():
+			var hips := str(anim.track_get_path(t)).ends_with("mixamorig_Hips") \
+					and anim.track_get_type(t) == Animation.TYPE_POSITION_3D
+			var base := 0.0
+			if hips and anim.track_get_key_count(t) > 0:
+				base = (anim.track_get_key_value(t, 0) as Vector3).y
+			# drop keys outside [start, end] (back to front, so indices hold)
+			for k in range(anim.track_get_key_count(t) - 1, -1, -1):
+				var at := anim.track_get_key_time(t, k)
+				if at < start - 0.001 or at > end + 0.001:
+					anim.track_remove_key(t, k)
+			for k in anim.track_get_key_count(t):
+				var at := anim.track_get_key_time(t, k)
+				anim.track_set_key_time(t, k, _warp(at, parts) - _warp(start, parts))
+				if hips and lift != 1.0:
+					var v: Vector3 = anim.track_get_key_value(t, k)
+					if v.y > base:
+						v.y = base + (v.y - base) * lift
+						anim.track_set_key_value(t, k, v)
+		anim.length = _warp(end, parts) - _warp(start, parts)
+		anim.set_meta("hit_time", _warp(float(hits[clip]), parts) - _warp(start, parts))

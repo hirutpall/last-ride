@@ -1949,3 +1949,710 @@ Everything is OK: `m8`, `m7`, `kd`, `m1`–`m6`, `m5b`, `m6b`, `wave`, `test_d3_
   - E taunts with the aura on; an NPC joins and makes the backup call; Draft 5 sounds play.
   - Two screenshots checked: the aura round Player 1 with bystanders and the autos; the fight with a blue ally and a heavy-attack "!" icon.
   - test_d4_main (now running the Draft 5 fight): ALL OK.
+
+# Draft 6
+
+## Draft 6 loaded (2026-12-19)
+
+- The Draft 6 GDD is copied into the project. The designer's decisions are recorded at its top:
+  - heavies hit triple only during the taunt's effect (Draft 5 rule);
+  - the last driver's finisher ends the fight even if hostile NPCs still fight;
+  - dead hostile NPCs are still dragged away;
+  - the designer downloads three clips (execution stomp, shoulder charge, grab and shove), listed in MIXAMO_ANIMATIONS.md;
+  - Milestone 8 (emulator) stays postponed.
+
+## Draft 6 Milestone 1 — waiting spots (2026-12-19)
+
+- **`D5Crowd` / `D5Npc` (Draft 5 files, changed for Draft 6):** bystanders no longer stand on a ring round Player 1 and follow the fight. Each has a fixed waiting spot (`home`):
+  - **beside a parked auto**, 1.6 m out on the fight's side; each NPC from an auto takes the one beside his own auto;
+  - **along the road edge** on the fight's side, 5.5 m from the centre line, every 2.2 m within 14 m of the fight, clear of the autos.
+  - A replacement walks to the free spot nearest where he comes from, avoiding spots within 4 m of Player 1 when he can. A joining NPC frees his spot.
+  - Waiting, they only turn to watch and play idles. Only if pushed or dragged more than 1.5 m off the spot do they walk back.
+- **Stray hits (`D5Pulling._check_mistake`):** a Player 1 strike that lands with a *waiting* bystander right in front of him now hits him too. An original NPC joins against Player 1; a replacement only flinches (`D5Npc.flinch`, `hit_body`).
+- **Numbers:** `[d5_crowd]` spot settings rewritten (beside_auto, road_edge_side, road_edge_spacing, road_edge_range, spot_gap, keep_clear); the old ring settings (min_gap, keep_away) are gone. stand_distance stays for the pulling fallback.
+- **Tested:** new `test_d6_m1.gd`, ALL OK.
+  - Five autos parked; all five NPCs reach a spot beside an auto, 4.9 m from the road's centre and 6–11 m from Player 1.
+  - Player 1 drifted 18 m during a 10 s fight: no bystander moved (0.00 m).
+  - A joining NPC ran in from 19.5 m to the fight's waiting ring (4.8 m).
+  - The replacement walked to a free roadside spot (5.4 m from the centre); no two share a spot.
+  - Stray hit: an original joined; a replacement only flinched and stayed.
+  - Screenshot checked: white bystanders beside the parked autos.
+  - Reran test_d5_m7, m8, m9, m10 and d5_main: ALL OK.
+  - test_d5_m6: its two Draft 5 checks ("about 7.5 m from Player 1", "moves away when Player 1 comes close") are retired, replaced by this milestone's checks; ALL OK.
+
+## Draft 6 Milestone 2 — pulling to the roadside; the last finisher ends the fight (2026-12-19)
+
+- **`D5Pulling`:** a body is now dragged to a free place at the roadside instead of to the nearest bystander.
+  - The place is on a line 6.8 m from the road's centre line on the fight's side, level with where the body lay, slid along the road to keep 1.3 m from other bodies. It is reserved when the drag starts.
+  - Applies to finished drivers and (designer decision) dead hostile NPCs. Normal knockdowns are still never pulled; drivers pick them up (Draft 4).
+  - `[d5_pull]`: new body_line_side and body_gap; goal_stop 0.3 m (the exact place); give_up_after 30 s. The old "nearest bystander" goal and stand_distance are gone.
+- **The last driver's finisher ends the fight** (designer decision 2):
+  - `D4Ending.end_on_last_driver` (additive; on in the Draft 5/6 arena and the real game) calls the police when no driver is left, even with hostile NPCs standing.
+  - The last driver is never pulled. `D5Joins.stand_down()` holds the waves and stops joins.
+- **Designer change (mid-milestone): active NPCs flee.** After the last finisher every hostile NPC and ally still standing runs away from Player 1 at 5 m/s, steering round the parked autos, and is gone 25 m out (`D5Enemy.flee`, `D5Ally.flee`, `[d5_npc]` flee_speed, flee_distance).
+  - The first try ran straight away from Player 1, and one NPC got stuck against a parked auto (0.4 m/s); fleeing now uses the fight's navigation.
+- **Tested:** new `test_d6_m2.gd`, ALL OK.
+  - A normal knockdown was not pulled; a driver picked him up.
+  - Two finished drivers got helpers at once and ended 6.51 m and 7.10 m from the road's centre, 6.9 m apart, still out. The helpers went back.
+  - A dead hostile NPC ended 6.60 m out.
+  - With two hostile NPCs and an ally standing, finishing the last driver: he was not pulled, the waves were held, all three NPCs ran away (5 m/s), the police came ("all_out"), and the NPCs were gone.
+  - Screenshot checked: the NPCs running off past the autos.
+  - Reran test_d6_m1, d5_m8, d5_m9, d5_main, d4_main: ALL OK. test_d5_m7's "dragged to the other bystanders" check is retired (replaced here); ALL OK.
+
+## Draft 6 — the three new Mixamo clips fixed (2026-12-19)
+
+The designer's downloads (`execute.fbx`, `shoulder_charge.fbx`, `grab_shove.fbx`) were copied from `C:\game DeV\for claude\mixamo\` into `assets/animations/mixamo/`. The library was rebuilt with `scripts/tools/import_mixamo.gd` (42 clips).
+- `[d4_animations] strikes` now includes the three clips, so the importer measures a contact moment for each.
+
+The clips were sampled every 0.05 s. Each had problems, fixed in memory at start-up: `D5Rig.fix_clips()` in `scripts/draft5/d5_rig.gd`, called from the end of `D5Rig.retime_clips()`. The .fbx files and the library file stay as downloaded. Numbers are in `[d6_clips]`, with the measured timings in the comments there.
+
+| Clip | As downloaded | Fix (`[d6_clips]`) | Result |
+|---|---|---|---|
+| execute (the stomp) | 1.47 s. The right foot lands 0.47 m in front at 0.58 s; the importer took a hand at 0.73 s | `hit` 0.58 | 1.47 s, hit 0.58 s |
+| shoulder_charge | 1.97 s. Run-up 0–0.4 s, a 1.05 m leap, the shoulder at chest height (1.36 m) at 1.08–1.12 s, then 0.85 s on hands and knees getting up | `trim` [0, 1.12]; `lift` 0.2 (hip rise above standing ×0.2, a low lunge); `speed` run-up ×1.5; `hit` 1.08 | 0.99 s, hit 0.95 s, ends upright |
+| grab_shove | 3.13 s. Still 0–0.35 s, grab, a slow push 1.1–1.9 s (hands 0.9 m out), held to 2.3 s, back by 2.8 s, still to the end | `trim` [0.35, 2.8]; `speed` grab ×2, push ×2.5, hold ×2, return ×1.5; `hit` 1.7 | 1.23 s, hit 0.62 s |
+
+- All times in `[d6_clips]` are in the downloaded clip's own seconds.
+- The fixed hit time is written to the clip's `hit_time` metadata, which `D4Animations.hit_time()` returns.
+- Checked by rendering frame strips of each fixed clip.
+- **If a Draft 6 move looks wrong** (wrong moment, floating, too slow or fast): change `[d6_clips]` (`lift`, `trim`, `speed`, `hit`) first. The code is `D5Rig.fix_clips()`.
+
+## Draft 6 — attackers spread out round Player 1 (designer change, 2026-12-19)
+
+**Problem:** attackers bunched together, mostly in light waves with two or more attackers. Each one walked straight at Player 1 from wherever he stood on the ring, and a wave is usually neighbours.
+
+**Now:**
+- When a group starts attacking, spots round Player 1 are fixed from the way he faces at that moment: front, about 75° left and right, then back-left and back-right at 145°, then behind.
+- Each attacker takes the free spot nearest him. He goes round to it at punching distance and swings once he is within 30° of it, or after 2 s of trying.
+- He gives the spot back when he stops attacking.
+- Attacks on an ally take no spot. A seventh attacker goes straight in (Draft 4).
+
+**Where:**
+- `scripts/draft5/d5_spacing.gd` (`D5Spacing`), new: hands out the spots each physics frame (`holders`, `anchor`, `spot_angle()`, `_keeps()`). It is added in `D5Session._ready` (real game) and `scripts/test/d5_arena.gd` (test arenas) as the `spacing` node.
+- `scripts/draft4/d4_driver.gd`, additive:
+  - `attack_angle` (NAN = none);
+  - the ATTACKING branch goes to the spot first;
+  - `_at_attack_spot()` and `_to_attack_spot()` (round the player, at most `[d5_circle] max_step_angle` ahead per step);
+  - `_set_mind` clears `attack_angle` when he stops attacking.
+- `[d6_spacing]`: `spots` (degrees from his front), `swing_within`, `patience`. Punching distance and give-up time stay in `[d4_brain]` (`punch_distance` 1.1, `give_up` 3).
+
+**If attackers wait too long, circle oddly, or still bunch:** lower `patience` or raise `swing_within`, and look at `D5Spacing._physics_process` and the spot branch in `D4Driver._physics_process`, the ATTACKING case.
+
+**Tested:**
+- New `test_d6_spacing.gd`, ALL OK: three drivers started bunched 5 m in front of Player 1. They got spots 0°, −75° and +75°, swung from −3°, −59° and +62°, at least 1.10 m apart, and gave the spots back.
+- `test_d5_main` ALL OK.
+- Designer request: from now on only the must-run tests are run here; the designer runs the rest.
+
+## Draft 6 Milestone 3 — the execution move (2026-12-19)
+
+**What it does** (GDD "Execution move"):
+- **The window.** A driver who faces the finisher can be executed; the last driver can't, because his finisher ends the fight.
+  - When the finisher ends, a red **EXECUTE** prompt floats over the body and an **EXECUTE** button appears, left of TAUNT. **R** on the keyboard does the same.
+  - At the same moment the nearest free bystander starts walking in. He takes hold only when a random 3–4 s is up: one already close stands by, one far away walks faster (up to 7 m/s, running above 2.6 m/s).
+  - The prompt and button go when he takes hold.
+- **Hitting the helper** on his way, with a strike that lands or a missed swing in front of Player 1, makes him stumble for 1 s and adds 1 s to the window. An original NPC also joins against Player 1, as any hit NPC; his pull ends and the body waits for the next helper, who gets a fresh 3–4 s.
+- **The move.** Player 1 glides (0.2 s) to stand 0.48 m beside the head and stomps. The 0.48 m was measured: the stomping foot lands 0.48 m straight ahead.
+  - He stands across the body's line, on the side clear of the helper, who waits just past the head.
+  - Nothing hits him and no button works until the move ends (new `D4Player.State.EXECUTE`).
+  - A helper who arrives meanwhile waits.
+- **At the stomp** (0.58 s): if gore is on, red cubes burst from the head, a blood pool stays on the ground, and the head disappears (the head bone's attachment is hidden). There is a small camera shake. The camera pushes in on the two for the whole move.
+- **The shock.** From the start of the move every other enemy standing is stunned, with any attack called off, and the brain holds its waves. Each enemy walks 2 × 0.5 m back from Player 1 with the step_back clip, then stands stunned, or plays npc_scared for about 1 in 3. Allies stop too. All resume 0.4 s after the move ends.
+- At most 5 executions per fight. The countdown keeps running throughout.
+- **Sounds:** `crowd_gasp` (and `npc_scared` if anyone is scared) at the start; `execute_crush` and `blood_splat` (splat only with gore on) at the stomp. They are placeholders made by `make_placeholder_sounds.gd`.
+
+**Where to look:**
+
+| Behaviour | File and function | Settings |
+|---|---|---|
+| Window, prompt, button availability, the move, the stomp, the blood, the shock | `scripts/draft5/d5_execution.gd` (`D5Execution`): `_on_finisher_landed`, `_on_finisher_ended`, `_close`, `press`, `_stand_point`, `_physics_process`, `_stomp`, `_done`, `_shock`, `_end_shock`, `_blood`, `_make_prompt`. Signals: window_opened/closed, execution_started, stomped, executed (Milestone 4's refund will listen to `executed`) | `[d6_execute]`: all the numbers, including `gore` (true/false) |
+| The button | `scripts/draft5/d6_execute_button.gd` (`D6ExecuteButton`) | `[d6_execute]` button_size, button_offset, button_color |
+| The helper's timed walk-in, standing by, the stumble, waiting during the move | `scripts/draft5/d5_pulling.gd`: the GOING step in `_physics_process`, `_wait`, `_check_mistake`. Dictionaries `timed` (window bodies) and `hold` (being executed); signal `grabbed`; `strike_missed` now also checks | `[d6_execute]` window, stumble, helper_min_speed, helper_max_speed, run_from_speed |
+| The helper's walking speed | `scripts/draft5/d5_npc.gd` `_walk_to(..., speed_over)` | |
+| Player 1's state | `scripts/draft4/d4_player.gd` (additive): `State.EXECUTE`, `start_execute()`, the EXECUTE case in `_physics_process` (no move_and_slide while executing, so nothing shoves him off the spot), and in the attack/dash/counter guards and `is_invulnerable` | |
+| The close-up | `scripts/draft4/d4_camera.gd` (additive): `close_up` | `[d6_execute]` zoom_distance, zoom_focus |
+| Sounds | `D5Audio.watch_execution()`; names in `AudioCues.CUE_NAMES` | |
+| Wiring | `D5Session._ready` and `scripts/test/d5_arena.gd` (`execution`, `execute_button`); R in both `_unhandled_input`. Readout line "Draft 6: executions…" / "EXECUTE …" | |
+
+**Bugs found and fixed while testing:**
+- The helper arrived early (he takes hold 0.35 m short of his goal), then a fix stalled him just short of the body.
+- A helper standing next to the body grabbed at once (a 0 s window).
+- Player 1 was pushed off his stomping spot by the waiting helper.
+- **An older Draft 5 bug:** when a helper joins the fight his bystander body is removed, and `D5Pulling` then read the removed node every frame ("previously freed instance"). `D5Pulling._physics_process`, `_end` and `_check_mistake` now check first.
+
+**Tested:** new `test_d6_m3.gd`, ALL OK. It uses a simulated finisher (slow motion, the driver out, the finisher ends).
+- The helper waited, unmoved, during the finisher.
+- The window opened as the finisher ended, with the prompt and button.
+- The helper took hold after 3.06 s (planned 3.05 s), closing the window.
+- An execution: Player 1 stood 0.5–0.6 m from the head, the head vanished, and the camera closed in. All four others were shocked and stepped back 0.94 m, one scared. The move ended, they recovered, and the helper then took the body.
+- A helper hit on his way stumbled.
+- The last driver's finisher opened no window, and the fight ended.
+- Screenshot checked: the stomp, the blood pool, the waiting helper, the shocked drivers.
+
+## Draft 6 Milestone 4 — taunt refund, power-up taunt, leg strike; orange glow and flames (2026-12-19)
+
+**What it does** (GDD "Rewards", "Pulling and picking up"):
+- **Refund.** Each execution takes 8 s off the 20 s taunt cooldown; with less than 8 s left the taunt is ready at once.
+- **Charge.** If the taunt is already ready when an execution succeeds, it is **charged** instead, and the TAUNT button shows a pulsing light-gold ring.
+- **Power-up taunt.** The next press is a power-up taunt, and the charge is used up; the normal 20 s cooldown follows.
+  - It plays like a normal taunt: the stun and jeers, then the 5 s reckless effect.
+  - **Designer change:** Player 1 glows **orange with flames** instead of the yellow glow and golden aura, from the press to the end of the effect.
+- **The leg strike.** When the power-up taunt's animation ends, Player 1 glides to the enemy with the red glow (the one his next attack would go at; the nearest enemy if none) and kicks him (`strike_front_kick`). He is in the EXECUTE state meanwhile: nothing hits him and no button works. The enemy is held still.
+  - At the kick: blood from the knee (gore on), a crack sound, and a small camera shake.
+  - The enemy falls. It counts one strike: towards a driver's next knockdown, or one of a hostile NPC's health. An NPC with no health left is out and becomes a normal dead body.
+- **After the fall.** No driver picks him up. The nearest free bystander drags him to the roadside, where he gets up and rejoins the fight; his place at the roadside is freed. If no bystander comes, he gets up on his own after 8 s. If the drag is cut short (the helper is hit and joins), he stays down another 3 s for the next helper.
+
+**Where to look:**
+
+| Behaviour | File and function | Settings |
+|---|---|---|
+| Refund and charge | `scripts/draft5/d5_taunt.gd` `on_execution()`; `charged`, `power`, `refunds`, signals `charged_up`, `power_strike`. `press()` turns the charge into `power`; `_animation_over()` emits `power_strike` | `[d6_taunt]` refund |
+| Orange glow and flames | `D5Taunt.press()` (glow "orange", `flames.set_on`) and `_on_effect_ended()` (off); `scripts/draft5/d6_flames.gd` (`D6Flames`, two CPU particle emitters, added to Player 1 in `D5Taunt.setup`); `scripts/draft5/d5_glow.gd` `KINDS` now has "orange" | `[d5_glow]` orange; `[d6_flames]` (count, size, rise speed, life, radius, height, colours) |
+| The kick, the strike count, the fall | `scripts/draft5/d6_leg_strike.gd` (`D6LegStrike`): `watch` (also connects `D5Execution.executed` to `D5Taunt.on_execution`), `pick`, `start(forced)`, `_physics_process`, `_kick` | `[d6_taunt]` glide_time, blood_drops, blood_pool, shake, leg_down_time, retry_down_time |
+| Dragging him and the rejoin | `scripts/draft5/d5_pulling.gd`: `leg_struck`, `_may_pull` (pulled only while lying), `pull()` (keeps him down until the drag ends), `_end(e, arrived)` (arrived: he gets up there; cut short: he waits for the next helper), the waiting-list retry (drops one who got up on his own) | `[d5_pull]` as before |
+| Blood | `D5Execution._blood(at, pool_r, drops)` (now takes a size) | `[d6_execute]` gore, blood_color |
+| The charged button | `scripts/draft5/d5_taunt_button.gd` `_draw_ring()` | `[d6_taunt]` charged_color, charged_pulse |
+| Sound | `D5Audio.watch_leg_strike()`: `leg_strike_crack` (+ `blood_splat`), a placeholder | |
+| Wiring | `D5Session._ready` and `scripts/test/d5_arena.gd` (`leg_strike`) | |
+
+**Tested:** new `test_d6_m4.gd`, ALL OK.
+- Refund 14 s → 6 s; 5 s → ready; an execution while ready charged the taunt.
+- The power-up taunt glowed orange with flames.
+- The kick hit the red-glow target, who fell with one strike counted (strikes 0 → 1, count 0 → 1) and was not picked up by drivers.
+- A bystander dragged him to 6.99 m from the road centre, where he got up and rejoined.
+- The flames ended with the effect.
+- With no bystander free he got up on his own after 3.0 s (leg_down_time overridden to 2 for the test, + 1 s get-up).
+- A hostile NPC lost one health (13 → 12) and fell.
+- Screenshots checked: the flames, then made bigger (110 flames, 0.7 m ring, rising to about the chest).
+- Test notes: the glow re-picks its red target every frame (Player 1's next target), so the test kicks a given enemy with `start(forced)`.
+
+## Draft 6 — the power-up kick sends him flying, with contact (designer change, 2026-12-19)
+
+**What it does:** the leg-strike victim (driver or hostile NPC, even one killed by it) now flies **3.5 m straight back from Player 1 over 0.45 s**, his body lifted up to **0.5 m** mid-flight (a sine arc), falling (the knockdown clip) as he goes. He never passes through anything:
+- **Solid things:** autos, walls, shops, drivers and hostile NPCs (physics bodies on layer 1). Each physics frame a 0.3 m sphere at chest height is cast along his step. If it meets something he stops at the contact point. Off a surface he bounces back 0.25 m; then he drops to the ground over 0.18 s.
+- **Bystanders and allies** have no physics bodies. Any within 0.6 m of his new position, ahead of him, is met the same way.
+- **Whoever he meets staggers:** a driver or NPC fighter plays hit_heavy (REACT) and is shoved 0.4 m along the flight; a bystander flinches (hit_body) and is shoved; an ally plays hit_body and is shoved. Anyone already down or out is not moved.
+- **On landing** he lies there and a bystander is sent to drag him. This used to happen at the kick; now it happens at the landing, so the helper heads for where he actually is. A dead NPC is already being dragged as a body.
+
+**Where to look:**
+- `scripts/draft5/d6_leg_strike.gd`: `_launch` (start), `_fly_step` (the arc, the sphere cast `PhysicsDirectSpaceState3D.cast_motion` + `get_rest_info`, the soft-body check), `_soft_bodies`, `_meet` (stop, bounce, drop), `_stagger` (the other's reaction), `_landed` (sends the bystander).
+- Signal `landed`; `flights` (in progress); `last_contact` (for tests: "" none, "surface", or the name of whoever was hit).
+- The lift is the victim's `rig.position.y` (nothing else uses it on fighters).
+- Settings: `[d6_taunt]` fly_distance, fly_time, fly_height, contact_radius, body_contact, bounce, drop_time, push, push_time.
+- **If he goes through something:** check its collision layer, which must include layer 1 to count as solid, or add it to `_soft_bodies()`.
+- **If he stops too early or late:** contact_radius (solids) or body_contact (bystanders and allies).
+
+**Tested:** new `test_d6_fly.gd`, ALL OK.
+- Open ground: flew 3.63 m, top 0.50 m, no contact, lay down.
+- A driver 1.6 m behind him: he stopped after 1.03 m against that driver, who staggered (REACT) and was shoved 0.35 m.
+- A wall (a solid box, standing in for an auto or shop) 1.8 m behind: he stopped and bounced back after 1.05 m, 0.55 m from the wall face.
+- A bystander waiting 1.5 m behind: he stopped after 0.91 m; the bystander flinched and was shoved 0.35 m.
+- `test_d6_m4.gd` rerun ALL OK. Its drag check now waits for the landing; dragged to 6.51 m from the road centre.
+
+## Draft 6 Milestone 5 — the driver combo and the blue spark (2026-12-19)
+
+**What it does** (GDD "Driver combo and the blue spark block"):
+- **Trigger.** When a driver counters (30%) or blocks (20%) one of Player 1's ordinary strikes, there is a **20%** chance he follows up with a combo; one at a time.
+  - Never after finishers, counter chains or the chain dodge's block-and-counter: those don't emit `strike_countered` / `strike_blocked`. The GDD marks the chain-dodge case as an assumption to confirm.
+  - Never from hostile NPCs.
+- **The spark.** At once a **blue spark** (a spinning, pulsing blue diamond with a halo) shows above his head for **0.6 s**, and Player 1 is **held**: no dash out, no strikes, no counter strike.
+- **Blocking.** Pressing **Counter** inside the window blocks all three punches; he raises his guard (`driver_block`) for each. No counter strike follows.
+- **The punches.** Three `driver_punch`es, the first landing as the window ends, then every 0.35 s. The driver steps in to 1.1 m for each. Each is **half** his normal damage (Fat 7.5, Normal 5, Thin 3.5).
+  - Missed: each lands with a hit reaction.
+  - The combo raises no attack icon, so it can't be countered or chained.
+- **Ending.** Player 1 is let go 0.35 s after the last punch. If the driver is struck, knocked down or put out meanwhile, or the fight ends, the combo stops and Player 1 is let go.
+- **Sounds:** `spark_zap` as the spark shows; `combo_hit` per landed punch; the Draft 4 `counter_blocked` per blocked punch (placeholders).
+
+**Where to look:**
+
+| Behaviour | File and function | Settings |
+|---|---|---|
+| The roll, the spark, the window, the punches, the block, the end | `scripts/draft5/d6_combo.gd` (`D6Combo`): `watch`, `_maybe` (the roll), `start`, `_on_counter`, `_physics_process` (timing), `_close_in`, `_blow`, `_end`, `_make_spark`. `force_chance` is for debug and tests. Signals combo_started, combo_blocked, punch_landed, punch_blocked, combo_ended | `[d6_combo]` chance, window, punches, gap, windup, damage_share, reach, recover, spark_height, spark_size, spark_color |
+| Player 1 held, and the counter press heard in any state | `scripts/draft4/d4_player.gd` (additive): `signal counter_pressed` (emitted first thing in `counter()`), `var held` (guards in `attack`, `dash`, `counter`) | |
+| The driver during the combo | Kept in REACT with an endless length (no other attack) until `_end` sets him IDLE and RETREATING | |
+| Sounds | `D5Audio.watch_combo()` | |
+| Wiring | `D5Session._ready` and `scripts/test/d5_arena.gd` (`combo`). Arena key **,** (comma): every counter or block starts a combo (on/off). Readouts show combos and blocks | |
+
+**If something looks wrong:**
+- Combos never come: check that `[d4_defence]` counter_chance and block_chance are above 0, and that `fight.drivers_defend` is on.
+- The spark is in the wrong place: change `spark_height`.
+- Punches land too early or late: change `window`, `gap` and `windup`.
+
+**Tested:** new `test_d6_m5.gd`, ALL OK. It uses real strikes, answered by a forced counter or block.
+- A counter started a combo with the blue spark; Player 1 couldn't dash out.
+- Window missed: 3 punches landed at 5.0 each (a Normal driver), 790 → 775; Player 1 was let go after.
+- A block started a combo too; Counter at 0.3 s blocked all 3, with no damage.
+- Counter at 0.75 s was too late: not blocked, 3 landed.
+- 2000 rolls: 427 combos (21.4%).
+- Screenshot checked: the blue spark above the driver's head.
+
+## Draft 6 — combo punches aimed at the head; blocked ones slipped with a head blur (designer change, 2026-12-19)
+
+**What it does:**
+- **Aimed punches.** Every combo punch (the driver's left fist in `driver_punch`) goes to Player 1's head as it was when the punch started. The driver steps in to 0.7 m (was 1.1 m) so his arm reaches. The wrist stops 8 cm short, so the knuckles land on the head point. Landed punches are aimed too, so they connect.
+- **Slips instead of a guard.** A blocked combo no longer shows a guard (`driver_block`). Player 1 stays in his fight stance and slips each punch with his head, alternating sides (the first side random): left, right, left.
+  - The two slips are made in code on his skeleton, not downloaded clips. He bends 36° sideways from the waist up (Spine 50%, Spine2 20%, Neck 15%, Head 15%) and 8° forward.
+  - Each slip starts 0.14 s before the blow and is back 0.2 s after.
+- **Blur.** While he slips, a see-through copy of his head (35% opacity, fading over 0.15 s) is left every 0.03 s, giving a slight smear.
+
+**Where to look:**
+
+| Behaviour | File and function | Settings |
+|---|---|---|
+| Aim | `scripts/draft5/d6_combo.gd`: `_aim_fist` (sets the driver's `D5Reach.hand_targets["Left"]` and `hand_weight`), `_head`, `_fist`, `_around_blow` (the 0..1 timing curve). `_aim` is captured at each punch start | `[d6_combo]` reach, head_lift, fist_length, aim_out |
+| Slips | `_slip_head` (sets `_slip.side_lean` / `lean` on a D5Reach added to Player 1's skeleton in `watch`), `_sides` (alternating, chosen in `start`) | slip_degrees, waist_share, spine_share, neck_share, head_share, slip_duck, slip_lead, slip_back |
+| Blur | `_ghost_head` (copies the meshes under `rig.joints["head"]` into a fading "HeadBlur" node under the fight) | blur_alpha, blur_life, blur_every |
+| New bending options | `scripts/draft5/d5_reach.gd`: `side_lean` (sideways tip per bone; + is towards his right) and `hand_weight` (blends a hand reach over the clip's arm) | |
+| Measuring | Bent poses can only be read in `Skeleton3D.skeleton_updated`: `_seen_fist` / `_seen_head`, and `aim_misses` for tests | |
+
+**If something looks wrong:**
+- The fist falls short: lower `reach` (or the arm can't get there).
+- The head doesn't clear the fist: raise `slip_degrees` or `waist_share`.
+- The slip looks stiff: change the shares.
+- The blur is too strong or weak: change `blur_alpha` and `blur_life`.
+
+**Tested:** `test_d6_m5.gd` (extended), ALL OK.
+- Blocked: the fist reached 0.08 m from the aimed head point each time, while the slipped head was 0.16–0.18 m from it.
+- Slips alternated (+, −, +); 54 blur copies were seen.
+- The existing combo checks still pass (3 × 5.0 landed; all 3 blocked; late press not blocked; 20.8% chance).
+- Close-up frames checked.
+
+## Draft 6 Milestone 6 — new driver attacks: shoulder charge, double jab, grab and shove (2026-12-19)
+
+**What it does** (GDD "New driver attacks"). The kind is picked when a driver begins an attack. Never for hostile NPCs. **Interpretation:** during the taunt's reckless period no special is picked, so every attack is an ordinary counterable, chainable one (the GDD says all of them can be countered then).
+
+| Attack | Who / how often | Warning | Answer | If it lands |
+|---|---|---|---|---|
+| **Shoulder charge** | Every Fat heavy attack (heavy waves too); Normal/Thin heavies keep the punch | Stops 4 m off; orange-red **»»** icon for 0.8 s, then rushes at 8 m/s straight through where Player 1 stood, up to 1.5 m past | Dash sideways. Can't be countered or chained | 45 damage, knocked back 1.6 m, can't attack/dash/counter for 1 s. A wall or auto stops his run |
+| **Double jab** | Half of Thin light attacks (45% overall, after the grab roll) | First punch: sky-blue **×2** icon, no spark (can't be countered); the second follows at once (0.4 s wind-up) with the normal light spark | Counter the second | 7 per punch |
+| **Grab and shove** | 10% of any light attack | Purple **‹ ›** icon for 0.6 s as he reaches in (grab_shove clip) | Dash away. Can't be countered | His normal damage (15/10/7), shoved 1.0 m, held 0.5 s |
+
+- A successful dash earns no strike, as before.
+- Sounds: `charge_rush` when the rush starts and `grab_grunt` when the grab starts (placeholders). Landed hits use the Draft 4 hit sounds.
+
+**Where to look:**
+
+| Behaviour | File and function | Settings |
+|---|---|---|
+| The pick | `scripts/draft5/d6_attacks.gd` (`D6Attacks`): `pick` (rules, reckless check, `force` for debug), called from `D4Driver._begin_attack` and `attack_heavy_now` | `[d6_attacks]` jab_share, grab_share |
+| Charge | `start_from` (starts at charge_from, from `D4Driver._think` ATTACKING), `swing` → `_begin`, `_charge_step` (warning, rush with `move_and_slide`, contact before "stopped"), `_knock_back`, `_finish` | charge_* , knockback_time |
+| Double jab | `swing` (first jab: `_no_counter`, `_damage_override`, jab icon); `_physics_process` `_jab_first` loop (the second punch, ordinary light swing with the spark, jab_windup) | jab_damage, jab_windup |
+| Grab | `_grab_step` (the grab at grab_warning; reach and dash check), `_knock_back` | grab_* |
+| Icons | `_show_icon`, `_hide_icon`, `icon_kind` (tests) | icon_size, icon_height, *_icon, *_color |
+| Driver hooks (Draft 4, additive) | `scripts/draft4/d4_driver.gd`: `special`, `_no_counter` (in `counter_open`, `light_open`, `heavy_attacking`), `_damage_override` / `_blow_damage()`, the hand-off at the top of `swing()`, the early charge start in `_think` | |
+| Fight link | `scripts/draft4/d4_fight.gd`: `var specials` (set by `D6Attacks.watch`) | |
+| Lock after a hit | `D4Player.held` for charge_lock / grab_lock (`_lock_left`); it is not released while a combo holds him | |
+| Sounds | `D5Audio.watch_attacks` | |
+| Wiring | `D5Session._ready`, `scripts/test/d5_arena.gd` (`attacks`). Arena key **.** (full stop) cycles a forced kind: charge → jab → grab → off (forced only where the build allows). Readouts show the counts | |
+
+**If something looks wrong:**
+- Charges pass through Player 1: raise `charge_contact`.
+- He stops short against something: that's `move_and_slide` meeting a body; check what is in the path.
+- The second jab never comes: the driver must be IDLE after the first (`_jab_first` loop).
+- Icons show as boxes: the font lacks the glyph; change `*_icon` in `[d6_attacks]`.
+
+**Tested:** new `test_d6_m6.gd`, ALL OK.
+- 2000 picks: Fat heavy 100% charge; Normal/Thin heavy 0%; Thin light 42.6% jab, 9.5% grab; Fat light 10.1% grab, no jab.
+- Charge: own icon, no "!", Counter did nothing; it landed for 45, knocked back 1.60 m, held, free after about 1 s. A sideways dash at the rush avoided it.
+- Jab: first with the ×2 icon and no spark, Counter did nothing, it landed for 7; the second came with the spark and Counter started a counter.
+- Grab: own icon, Counter did nothing; it landed for 10 (Normal), shoved 0.83 m; a dash away avoided it.
+- Screenshots: »» and ‹ › draw correctly.
+- `test_d5_main.gd` rerun: ALL OK.
+
+## Draft 6 — no double jab; grab counterable; charge kept apart from special moves; slow-motion dodge close-up (designer changes, 2026-12-19)
+
+**What changed:**
+1. **Double jab removed.** Thin light attacks are ordinary punches again (or a 10% grab). Its code, settings (`jab_*`) and icon are gone.
+2. **Grab and shove can be countered.** Pressing Counter during the grab's 0.6 s warning (Player 1 within 2.0 m) makes Player 1 shove him back: Player 1 plays the `grab_shove` clip from 0.3 s before its shove at 1.4× speed, and the driver staggers (`hit_heavy`) 1.6 m back as it lands.
+   - No damage either way. It counts as a counter in the stats.
+   - A dash away still avoids the grab too. The grab icon stays purple ‹ ›.
+3. **Shoulder charge vs. special moves.**
+   - **No charge starts** while Player 1 is in a counter or counter chain, a counter-strike, finisher, taunt, execution or leg strike, a combo or its block, or held after a hit. The Fat driver waits, facing him, and charges once he is free.
+   - **Vice versa (interpretation):** while a charge is under way (warning, rush, rest), Player 1 can't start a counter or counter chain, finisher, taunt or execution, and no driver combo starts. Ordinary strikes and the dash still work, so he can dash out of the charge. A strike on a finisher-ready driver is an ordinary strike during a charge.
+4. **A blocked combo in slow motion.** From the successful block to the combo's end:
+   - Game time runs at **60%** for Player 1 and his attacker. Every other driver and NPC fighter runs at 30% of that, and bystanders' and allies' animations too. (Their walking keeps the 60%; they are rarely moving then.)
+   - The camera zooms in to 2.1 m on Player 1's head, low (head height), from behind the driver's shoulder 55° off the line, so his face and the slips are seen. It moves at the real pace, 4× its usual easing. It is back to normal when the combo ends.
+
+**Where to look:**
+
+| Behaviour | File and function | Settings |
+|---|---|---|
+| Grab counter | `scripts/draft5/d6_attacks.gd`: `_on_counter` (listens to `D4Player.counter_pressed`), `_counter_grab` (Player 1 via `start_execute` + `rig.play`, ended by a timer calling `_finish`; the driver's REACT + push tween). Signal `grab_countered`; `counts.grab_countered` | `[d6_attacks]` grab_counter_push, push_lead, push_speed, push_after, grab_reach |
+| Charge waits | `D6Attacks.player_busy()`, the check at the top of `swing()`'s "charge" branch (`counts.charge_waits`) | |
+| Lock during a charge | `D6Attacks._physics_process` sets `D4Player.charge_lock`; checked in `D4Player.counter()`, `D4Player._start_strike` (finisher), `D5Taunt.press`, `D5Execution.can_execute`, `D6Combo._maybe` | |
+| Slow motion | `scripts/draft5/d6_combo.gd`: `_focus_on` (called by `_on_counter`), `_focus_off` (in `_end`), `_bystanders_and_allies`; `D4Fight.focus_pair` / `focus_others_speed`; `D4Driver._update_slow` (the extra `elif`) | `[d6_combo]` focus_speed, focus_others_speed |
+| Close-up camera | `scripts/draft4/d4_camera.gd`: `dodge_focus` (set by D6Combo; `combo.camera` wired in the session and arena), `_dodge_on`; the yaw branch `if dodging:`, distance and focus in `_update`, the real-pace delta at its top; the height in `_camera_point`; no occlusion rise while on | focus_distance, focus_lift, focus_angle, focus_height, focus_ease |
+
+**If something looks wrong:**
+- The camera is blocked by the driver: raise `focus_angle`.
+- Too close or far: change `focus_distance`.
+- Too high: lower `focus_height`.
+- Slow motion stuck after a combo: `_focus_off` must run (`D6Combo._end`); `Engine.time_scale` is restored from `_speed_before`.
+- A Fat driver never charges: `player_busy()` is stuck true (check its conditions).
+
+**Tested:**
+- `test_d6_m5.gd`: ALL OK (and 2 more full passes).
+  - Blocked: time scale 0.60, attacker at full speed, another driver at 0.30, camera on him; afterwards 1.0 and the camera back.
+  - The earlier slip, aim and blur checks still pass.
+  - One earlier run failed "Player 1 is let go after" on the missed combo and could not be reproduced in 3 runs since. If Player 1 ever stays frozen after a combo, check `D6Combo._end` and `D6Attacks._lock_left`.
+  - Close-up frames checked: both heads visible, his head slipping away from the fist.
+- `test_d6_m6.gd` (updated): ALL OK.
+  - No jab picks; about 10% grabs; charge and grab land and dash checks as before.
+  - Grab countered: no damage, the driver pushed 1.60 m, Player 1 free after.
+  - Charge held while Player 1 executed, then started.
+  - During a charge: the taunt was refused, counter did nothing, no execution; the lock lifted after.
+  - The shove frame was hidden by another driver, so it was not checked by eye.
+- `test_d5_main.gd`: ALL OK.
+
+## Draft 6 — nobody stuck at the autos; the opening charge and stun through the call (designer changes, 2026-12-19)
+
+### 1. Nobody stuck behind or between autos
+
+**What was wrong** (measured with a diagnostic run of the real game, Player 1 placed at 4 spots for 10 s each, logging anyone within 1 m of an auto who didn't move for 2 s):
+- The auto Player 1 rode in stays in the fight as a solid body, but the navigation didn't know it. Drivers walked into it and wedged.
+- A parked auto could land right beside it (x −3.5 vs −6.0, the same stretch of road), leaving a 1.1 m pocket. Player 1 and drivers were squeezed into it (screenshot).
+- Drivers who did wedge were nudged free only after 2 s.
+
+**What changed:**
+- **The ride auto is an obstacle from the start.** `main.gd` hands it to `D4Session.keep_clear_of()`, which bakes the navigation with it at once; the autos' bake includes it later too.
+- **No parked auto within 2.0 m of it.** That spot is left empty and the row takes the next spot at an end, so the row stays centred on the fight.
+- **The unstick nudge now comes after 1.0 s** (was 2.0).
+
+**After the fix:** gaps from the parked autos to the ride auto were 7.37, 2.91, 5.42, 9.97 and 14.55 m. In the diagnostic, drivers stalled at most 1.0 s near an auto (before: up to 2.0 s, and a pocket). The bystanders' "stuck" time is them standing at their waiting spots beside the autos, by design.
+
+### 2. The opening charge
+
+After the snap, Player 1's first strike on Driver A used to make him hit back with a heavy punch, then call. Now:
+- **The hit-back is a shoulder charge, whatever Driver A's build.** During the 0.8 s warning (»» icon) he lunges back to 3.5 m.
+- **The rush is locked on.** It turns after Player 1 every frame and catches him even mid-dash; the dash gives no protection. If something solid keeps him from reaching Player 1, he gives up after 2.5 s.
+- **When it lands:** 45 damage and a knock-back, then Player 1 is **stunned** (the `stunned` dizzy clip; no attack, dash, counter or taunt).
+- **The call.** Driver A makes his phone call as soon as his charge has recovered (0.5 s). The stun ends when the call ends (or after 6 s at most).
+
+### Where to look
+
+| Behaviour | File and function | Settings |
+|---|---|---|
+| Ride auto as obstacle | `scripts/main.gd` `_start_draft4_fight` → `D4Session.keep_clear_of()` (`scripts/draft4/d4_session.gd`) | |
+| Parking clear of it | `scripts/draft4/d4_reinforcements.gd`: `keep_clear`, `parking_spots()` (skips a spot via `_too_close_to_vehicles`, sorts along the road), `_box_gap`; both bakes include `keep_clear` | `[d4_parking]` vehicle_gap |
+| Faster unstick | `D4Driver._navigate` | `[d4_navigation]` stuck_time |
+| Opening charge | `scripts/draft5/d6_attacks.gd`: `opening` (set on `D4Reinforcements.triggered` in `watch`), `pick` (first line), `_begin` (marks `homing`, calls `_back_off`), `_charge_step` (homing branch; contact ignores the dash; `take_hit(..., true)`) | `[d6_attacks]` open_distance, open_max_rush, charge_* |
+| Stun | `_stun_player`, `_stun_step` (start_execute("stunned") once his hit reaction ends; keeps the clip playing), `_on_stun_call_ended` / `_end_stun`; `player_stunned` | open_stun_max |
+
+**If something looks wrong:**
+- Someone is wedged by the ride auto: check that `keep_clear_of` ran (the `[main]` call after `d4.start`) and raise `vehicle_gap`.
+- Player 1 stays stunned: `_end_stun` needs Driver A's `call_ended` (or `open_stun_max`).
+- Driver A punches instead of charging: `opening` was not set (the `triggered` connection in `D6Attacks.watch` needs the session's `reinforcements`).
+
+### Tested
+- New `test_d6_opening.gd` (real game), ALL OK.
+  - The ride auto is in the navigation from the start.
+  - Driver A (Fat in this run) charged from 3.37 m. Player 1 dashed sideways and was still caught.
+  - Stunned with the dizzy clip while Driver A called; attack and dash did nothing; the stun ended with the call.
+  - Parked autos at least 2.0 m from the ride auto, the nearest 2.91 m.
+- The diagnostic (`diag_autos.gd`), before and after (above).
+- `test_d6_m6.gd`: ALL OK.
+- `test_d5_main.gd`: ALL OK.
+  - Its taunt step now waits until no charge is under way: in one run the taunt was refused because a Fat driver's charge was running, which is the "no taunt during a charge" rule.
+
+## Draft 6 — Player 1's dash-in to a far target is a lunge that lands as a hit (designer changes, 2026-12-19)
+
+**What it does:**
+- **When.** Attacking a target far enough that Player 1 dashes across to him (Draft 4's dash-in: a new target more than 1 m beyond striking distance, or any target more than 2.5 m beyond it) **and** the dash covers 2.0 m or more.
+- **The blow.** It is a lunge, and its blow is the strike the attack combo would throw next (jab, cross, hook, kick…), not the Draft 4 "far" moves. That clip plays sped up (0.8×–2.5×) so its blow lands exactly as he arrives at that strike's reach. He dashes at 16 m/s (at most 0.6 s; e.g. 0.25 s from 5 m). The Draft 4 dash after-images still trail.
+- **The hit.** On arrival it always connects (no block or counter roll) if the target is still within the strike's reach + 0.6 m. It counts as one strike towards his knockdown and advances the combo; the combo's last strike is the heavy one, as usual. He is free 0.25 s later; a tapped attack follows.
+- **Not for near targets.** Shorter dash-ins keep the old dash, then a strike. Targets in reach keep the glide-and-strike. A finisher never lunges.
+- (First version, same day: a shoulder-charge clip as the lunge. The designer changed it to the combo's next strike.)
+
+**Where to look:**
+
+| Behaviour | File and function | Settings |
+|---|---|---|
+| Lunge or old dash; the clip timing | `scripts/draft4/d4_player.gd` (additive): `_start_strike` keeps `_chain_move` (the combo's next strike, before the far-move swap); `_begin_dash_in` (`_lunging` from the travel, `move = _chain_move`, stop at `_stop_distance(move)`, clip rate) | `[d6_lunge]` min_distance, speed, max_time, clip_speed_min, clip_speed_max |
+| The hit | `_arrive` → `_arrive_lunge` (`chain_step += 1`, `_heavy`, `take_strike(self, move, _heavy)`, stats.landed, combo, strike_landed; the recover window; a miss if he moved away) | reach_spare, recover |
+| Stats | `stats.lunges` counts lunges | |
+
+**If something looks wrong:**
+- He lunges at targets that are too close: raise `min_distance`.
+- The blow lands too early or late: the clip rate is clamped by `clip_speed_min` / `clip_speed_max`.
+- Lunges miss: raise `reach_spare`.
+
+**Tested:**
+- `test_d6_lunge.gd`, ALL OK.
+  - A target 5 m ahead: a lunge with strike_jab (the combo's next strike), 0.25 s; the driver took 1 strike, landed +1, the driver in REACT, Player 1 free after.
+  - The next far lunge threw strike_cross (the combo moved on).
+  - A target 2.6 m ahead: the ordinary dash, no lunge.
+  - Mid-lunge frame checked.
+- `test_d5_main.gd`: ALL OK on the final run.
+  - An earlier run failed "waves run (light 2, heavy 0)": two waves had started but none had finished within the test's 4 s. Two reruns passed. That is timing in the test, not the lunge.
+
+## Draft 6 — taunt allowed during a charge; no charge while the taunt is on (designer change, 2026-12-19)
+
+**What it does:**
+- **The taunt works during a shoulder charge** (it used to be refused). Pressing it calls every running charge off: the driver stops and backs off, and Player 1's charge lock lifts. Counters, counter chains, finishers and executions are still blocked during a charge.
+- **No charge while the taunt is on**, from the press until its effect ends (`D5Taunt.phase` not READY: the animation, then the reckless period).
+  - No charge is picked. A Fat heavy attack is his ordinary heavy punch (counterable, as in Draft 5). The opening charge isn't picked either.
+  - A Fat driver who had a charge picked before the taunt throws his ordinary heavy punch instead when he swings.
+  - After the effect ends, Fat heavies are charges again.
+
+**Where to look:**
+- `scripts/draft5/d6_attacks.gd`:
+  - `taunt_on()`
+  - `_on_taunted()` (connected to `D5Taunt.taunted` in `watch`; it calls `_finish` on each running charge)
+  - `pick()` (`not taunt_on()` on the charge lines)
+  - `swing()` (the "charge" branch: `taunt_on()` → `special = ""`, return false, so D4Driver swings its own heavy punch)
+- `scripts/draft5/d5_taunt.gd`: `press()` no longer checks `charge_lock`.
+- `D4Player.charge_lock`: comment updated.
+
+**If something looks wrong:**
+- A charge happens during the taunt: check `taunt_on()` (the taunt's phase).
+- The taunt is refused during a charge: `D5Taunt.press` conditions.
+
+**Tested:** `test_d6_m6.gd` (updated), ALL OK.
+- During a charge: counter and execution were refused. The taunt worked (state TAUNT) and the charge stopped, with the lock lifted.
+- With the taunt on: a Fat heavy picked no charge, and a driver with a charge already picked threw the ordinary heavy punch (SWING).
+- After the effect, Fat heavies were charges again.
+- All the earlier checks still pass.
+
+## Draft 6 — a charge cancelled by the taunt: the driver is scared or jeers back (designer change, 2026-12-19)
+
+**What it does:**
+- When Player 1 taunts while a driver is charging (in the warning or the rush), the charge stops at once.
+- That driver turns to face Player 1 and either looks **scared** (the `npc_scared` clip, about half the time) or **jeers back** (the enemy taunt `npc_taunt`).
+- He is one of the taunt's reacting drivers, so he's let go with the others when the taunt animation ends.
+- A cancelled opening charge (Driver A after the snap) still ends in his phone call, which stays pending, but Player 1 isn't stunned because the charge never landed.
+
+**Where to look:**
+- `scripts/draft5/d6_attacks.gd`:
+  - `_on_taunted` → `_cancel_by_taunt(d)`: stops the charge, kills the back-off slide, `d.stun(true)`, then npc_scared (added to `taunt.stunned`) or npc_taunt (added to `taunt.jeerers`).
+  - `taunt_cancelled` counts each reaction.
+- `D5Taunt._animation_over` releases both lists.
+- Setting: `[d6_attacks] taunt_scared_share` (0.5).
+
+**If something looks wrong:**
+- The driver keeps charging: check that `_on_taunted` is connected in `watch`.
+- He stays frozen after the taunt: he must be in `taunt.jeerers` or `taunt.stunned`.
+
+**Tested:** `test_d6_m6.gd` (updated), ALL OK.
+- Taunting during a charge: the charge stopped. The driver was STUNNED playing npc_scared in one run and npc_taunt in another.
+- Forcing the share to 1 and to 0 gave each reaction.
+- He was free again after the taunt animation.
+- Screenshot: the charger listed among the jeerers.
+
+## Draft 6 — the opening charge ignores the taunt (designer change, 2026-12-19)
+
+Driver A's opening charge (his hit-back after the snap) is an exception: **the taunt never affects it.**
+- **Picked as usual.** It is picked even while a taunt is on.
+- **Not cancelled.** A taunt pressed during its warning or rush doesn't stop it, and he doesn't wait for Player 1's taunt animation to end.
+- **Driver A ignores the taunt.** While the opening charge is coming, he isn't stunned, scared, jeering or pushed back. Every other driver reacts as usual.
+- **Player 1 can't escape it.** The charge still homes in and lands, which knocks him out of the taunt, and he is stunned through the call.
+
+All other shoulder charges keep the taunt rules: they are cancelled, and the driver is scared or jeers.
+
+**Where to look:**
+- `scripts/draft5/d6_attacks.gd`:
+  - `_is_opening(d)`.
+  - `pick` (the opening line sets the `taunt_proof` meta; `_clear` removes it).
+  - `swing` (the taunt check and the busy wait skip the opening).
+  - `_on_taunted` (skips `homing` charges; `charge_lock` stays on while one runs).
+- `scripts/draft5/d5_taunt.gd`: `_can_react` skips drivers with the `taunt_proof` meta.
+
+**If something looks wrong:** if the taunt stops Driver A's opening charge, check the `taunt_proof` meta on him and `running[d].homing`.
+
+**Tested:**
+- `test_d6_opening.gd`, ALL OK: the taunt was pressed in the warning; the charge kept running, and Driver A wasn't stunned, jeering or scared. Then the catch, the stun and the call all went as before.
+- `test_d6_m6.gd`: ALL OK.
+
+## Draft 6 Milestone 7 — the personality meter (2026-12-19)
+
+**What it does** (GDD "Personality meter"):
+- **The meter.** A hidden number from 0 to 100, five levels: Civilian 0+, Bad Civilian 20+, Cracked Civilian 40+, Dangerous 60+, Criminal 80+. No gameplay effect yet.
+- **Before the snap.** Calm reply −1, snappy reply +4 (a timed-out reply counts as the one picked), cigarettes for the driver −1, FOR YOU (also with the driver option locked) +2, a forced stop +3. It never goes below 0 or above 39 before the snap.
+- **The snap.** 40 + half the points so far (rounded down).
+- **The fight.** It never goes down:
+  - each execution adds +4, the first lifts it to at least 60, and executions stop at 79;
+  - the last driver out (his finisher) or the countdown at 0 sets 100 (Criminal);
+  - a defeat leaves it as it is.
+- **What the player sees.** Only the level name:
+  - a banner when the level changes (2 s, then a fade), with the `level_sting` sound;
+  - a pause menu (Esc, or the "II" button top right) showing "Personality: <level>" and RESUME. The pause menu is new: the game had none.
+- **Saved** to `user://personality.cfg` (value, level, pre_snap_points, executions) at every change, for later drafts.
+- **A new game** (main.gd start, R restart) starts at 0. The test arena starts at a calm snap (40).
+
+**Note — a mismatch in the GDD:** its "always rude" row lists executions 63, 67, 71, 75, 79 after a snap of 58. The GDD's rule (+4 each, the first to at least 60, never above 79) gives 62, 66, 70, 74, 78, then 79. I followed the rule.
+
+**Where to look:**
+
+| Behaviour | File and function | Settings |
+|---|---|---|
+| Meter, levels, save | `scripts/autoload/personality.gd` (new autoload `Personality`, registered in project.godot): `reset`, `level`, `pre_snap`, `snap`, `on_execution`, `criminal`, `_move_to` (banner + sting + save), `_save`, `history` (every move, for tracing) | `[d6_personality]` level_names, level_starts, points, caps, save_path |
+| Ride hooks | `scripts/main.gd`: `_ready` (reset; `shop.bought` → offer/for_you; `ride.force_stopped` → forced_stop), `_on_conversation_replied` (calm/snappy), `_on_confrontation_triggered` (snap) | |
+| New signals (additive) | `ShopSequence.bought` (emitted in `_confirm` before the rage changes); `RideController.force_stopped` (in `press_stop`, FORCE_STOP) | |
+| Fight hooks | `Personality.watch(fight, execution, ending)` called from `D5Session.start` and `d5_arena.gd`: `D5Execution.executed`, `D4Fight.driver_out` (drivers_left 0, not defeated), `D4Ending.police_called("time_up")` | |
+| Banner and pause menu | `personality.gd` `_build_ui`, `_show_banner`, `toggle_pause`, `_unhandled_input` (Esc) | banner_time, banner_y, banner_font, banner_color, pause_button_size, pause_button_from_top_right |
+| Sound | `audio/level_sting.wav` (`make_placeholder_sounds.gd` `_level_sting`, listed in `audio_cues.gd`) | |
+| Readouts | the ride: "Personality: <level> (value) last: <reason>"; the fight: the "Draft 6:" line; the arena: the PERSONALITY line | |
+
+**If something looks wrong:**
+- Wrong level: read the readout's "last:" entry, or `Personality.history`.
+- A ride choice doesn't count: check its connection in `main.gd _ready`.
+- An execution doesn't count: `Personality.watch` in `D5Session.start`.
+- Esc does nothing: another node handled the key first.
+
+**Also fixed:** `D6Combo`'s head tracker no longer errors when the scene closes (an `is_inside_tree` guard).
+
+**Tested:**
+- New `test_d6_m7.gd`, ALL OK:
+  - The GDD's three players: calm 0 → 40; typical mix 14 → 47; rude 36 (Bad Civilian) → 58.
+  - Executions 62, 66, 70, 74, 78, 79.
+  - The caps at 39 and 0. Choices after the snap don't count.
+  - The real game starts at 0. Its reply, shop and forced-stop signals gave 24 (Bad Civilian) with the banner. The snap gave 52.
+  - An execution in the real fight gave 60 (Dangerous) with the banner, and the readout showed it.
+  - Esc pauses with the level shown; RESUME unpauses.
+  - The defeat call leaves it unchanged; time up gives 100. The save file matches.
+  - In the arena, the last driver out gives 100.
+  - Screenshots: the banner under the ride's centre text, and the pause menu.
+- `test_d5_main.gd`: ALL OK.
+
+## Draft 6 — the personality level as a HUD icon (designer change, 2026-12-19)
+
+**What it does:**
+- **The icon.** A round badge on the HUD, left of the pause button, in the ride and in the fight. Its colour shows the level: Civilian white-grey, Bad Civilian yellow, Cracked Civilian orange, Dangerous red, Criminal dark red. It has one chevron per level above Civilian (Civilian has a dot).
+- **Every move of the meter,** even inside a level, makes the badge pulse and shows an arrow beside it for 1.5 s: up (red, more criminal) or down (green). The number stays hidden.
+- The level banner and its sting stay as before (level changes only).
+
+**Where to look:**
+- `scripts/autoload/personality.gd`:
+  - `LevelIcon` (inner class: `show_change`, `_draw`; real time, so slow motion doesn't stretch it);
+  - built in `_build_ui`;
+  - updated in `_move_to` (any value change) and `reset`;
+  - `icon_state()` for tests;
+  - `level_index()`.
+- Settings: `[d6_personality]` icon_size, icon_gap, icon_colors, change_time.
+
+**If something looks wrong:**
+- No arrow: the value didn't change. Check `Personality.history`.
+- The icon overlaps something: change `icon_gap` / `pause_button_from_top_right`.
+
+**Tested:** `test_d6_m7.gd` (extended), ALL OK.
+- At the start: Civilian, no arrow.
+- After the ride choices: Bad Civilian with an up arrow. A calm reply inside the level gave a down arrow.
+- After an execution: Dangerous with an up arrow.
+- Screenshots in the ride and the fight.
+
+**Designer change (same day): the icon reacts only to level changes.** The pulse and the up/down arrow now come only when the level changes (with the banner), not for moves inside a level. The badge's colour and chevrons still always show the current level.
+- Where: `Personality._move_to` calls `_icon.show_change` only inside `if now != before`.
+- Tested: `test_d6_m7.gd`, ALL OK. A calm reply inside Bad Civilian (24 → 23) gave no down arrow. Level changes still gave the up arrow.
+
+## Draft 6 — finished (2026-12-19)
+
+**What Draft 6 added:**
+- **Waiting spots.** Bystanders and idle NPCs wait at the road edge or beside the autos.
+- **Pulling.** Finished drivers are dragged to the roadside; dead hostile NPCs are dragged too.
+- **Spacing.** Attackers spread out around Player 1 (front, left, right).
+- **The execution.** The prompt, the window, the head stomp and the shock reaction; after the last finisher, NPCs who are still active flee.
+- **Taunt.**
+  - An execution refunds 8 s of the taunt cooldown.
+  - A powered-up taunt glows orange with flames, and its leg strike sends the target flying with real contact.
+  - The taunt works during a charge and calls it off: the charger is scared or jeers back.
+  - No charges while the taunt is on, except Driver A's opening charge, which the taunt never affects.
+- **The driver combo.** A blue spark, three punches aimed at the head, one counter to block them all; a block slips the head left and right with a blur, in slow motion with a close-up.
+- **New attacks.**
+  - The Fat shoulder charge (it waits while Player 1 is in a special move).
+  - The grab and shove, which can be countered (Player 1 shoves back).
+  - The opening charge: Driver A's locked-on hit-back after the snap, which stuns Player 1 through the call.
+  - The double jab was removed.
+- **Player lunge.** A dash-in of 2 m or more throws the combo's next strike as a lunge that always lands.
+- **Autos.** The ride auto is an obstacle, and parked autos keep 2 m clear of it, so nobody gets stuck between autos.
+- **Personality meter.**
+  - Points before the snap, the snap, executions and the endings.
+  - A level banner with a sting, and a HUD badge whose arrow and pulse show only on level changes.
+  - A pause menu (Esc / II).
+  - Saved to `user://personality.cfg`.
+
+**Final check:** every Draft 6 test, run once in a row, ALL OK: test_d6_m1, m2, m3, m4, m5, m6, m7, test_d6_spacing, test_d6_fly, test_d6_lunge, test_d6_opening, and test_d5_main (the real game). Everything is on in the real game from F5 (`[draft5] fight = true`; every Draft 6 piece is created in `D5Session.start`).
+
+**Not done:**
+- Milestone 8, the Android Emulator run, postponed by the designer.
+- The design document's "assumptions to confirm" list is still open for the designer.
+
+## Draft 6 — the power-up taunt kicks two enemies, alternating legs (designer change, 2026-12-19)
+
+**What it does:**
+- **Two kicks.** After the power-up taunt's animation, Player 1 kicks the red-glow enemy with his **right leg** (strike_front_kick). 0.15 s after that blow he turns to the next enemy (red glow first, else the nearest standing enemy, within 6 m) and kicks him with his **left leg** (strike_roundhouse, cut in 0.45 s before its blow). The two blows land about 0.6 s apart.
+- **Same results for both:** blood, crack, camera shake, the flight with contact, one strike counted, no driver picks him up, and a bystander drags him off.
+- **The second enemy gets up earlier:** if no bystander has come for him, he is down 4 s (`second_down_time`) instead of 8 s (`leg_down_time`).
+- **One kick only** when no other enemy is within 6 m.
+- **Leg check:** measured with a probe at each clip's hit moment. strike_front_kick uses the right foot; strike_roundhouse uses the left.
+
+**Where to look:**
+- `scripts/draft5/d6_leg_strike.gd`:
+  - `start` → `_begin(d, no)` (the clip per kick, the second's cut-in);
+  - `_physics_process` (the hit at `_hit_at`, then `_second_at` → `_second_target` → `_begin(d2, 2)`);
+  - `_kick` (the down time per kick);
+  - `pick(exclude)`;
+  - `kicked` (for tests).
+- Settings: `[d6_taunt]` kicks, second_after, second_range, second_windup, second_down_time.
+
+**If something looks wrong:**
+- No second kick: nobody was within `second_range`.
+- The wrong leg: swap the clips in `kicks`.
+- The second blow lands late: raise `second_windup`.
+
+**Tested:** new `test_d6_twokick.gd`, ALL OK.
+- **Arena:**
+  - Drivers A then B were kicked with front kick, then roundhouse, 0.60 s apart.
+  - Each took one strike and was down and leg-struck.
+  - Their down times were 9.0 s and 5.0 s (with the get-up), and B was up while A was still down.
+  - A lone enemy got one kick.
+- **Real game:** a power-up taunt kicked Drivers D and A. The real-game part was run on its own after the arena part's run timed out (the test waited on physics frames).
+- Screenshots: both kicks.
+
+## Draft 6 — a little blood on every hit, and stains on the models (designer change, 2026-12-19)
+
+**What it does:** every blow that lands, on anyone (drivers, hostile NPCs, Player 1, allies), makes:
+- **a tiny spray.** 2 to 7 small red drops fly out of the struck body part, away from the attacker. The count follows the blow: a jab about 4; a heavy, kick, counter-strike or finisher blow more (a heavy 7). On Player 1 it follows his damage.
+- **a stain on the model.** An irregular red splat (three small turned pieces) sticks on the struck body part, on the side facing the attacker. A heavy blow leaves two. Punches stain the head; body moves and kicks stain the chest; Player 1 is stained on the head 70% of the time, else the chest.
+- **Stains stay** and move with the body for the rest of the fight, dead bodies included. Each character keeps at most 14; the oldest goes first.
+- **Not affected:** blocked or countered blows don't bleed. The execution and the power-up kicks keep their own bigger blood. All of it is off with `[d6_execute] gore = false`.
+
+**Where to look:**
+
+| Behaviour | File and function | Settings |
+|---|---|---|
+| The hit signal | `D4Fight.body_hit(who, from, move, heavy, damage)` (new), emitted in `D4Driver.take_strike`, `D4Player.take_hit` and `D5Ally.take_hit` (additive lines) | |
+| Spray and stain | `scripts/draft5/d6_blood.gd` (D6Blood): `_on_hit`, `power_of`, `part_of`, `_spray`, `_stain` (face towards the attacker, splat pieces), `_biggest_piece`, `stains_on` (tests) | `[d6_blood]` drops_min/max, drop_size, stain_min/max, stain_spread, stain_color, splat_pieces, max_stains, kick_power, strong_power, normal_power, full_damage, min_power, head_share |
+| Wiring | `D5Session.start` and `d5_arena.gd`: `blood.watch(fight)` | |
+
+**If something looks wrong:**
+- No blood at all: check `[d6_execute] gore`, and that `blood.watch(fight)` ran.
+- A stain floats off the body: `_biggest_piece` picked the wrong mesh on that joint.
+- Too much or too little: change `drops_*` and `stain_*`.
+
+**Tested:** new `test_d6_blood.gd`, ALL OK.
+- **Arena:**
+  - A jab gave 4 drops and one stain on the head; a heavy gave 7 drops and two stains; a kick stained the chest.
+  - A driver's punch stained Player 1.
+  - Stains stayed after he moved, the cap held at 14, and gore off gave no blood.
+- **Real game:** a landed strike on Driver A and his hit-back both bled and stained. The first try was blocked, with no blood, as intended.
+- **Close-up screenshot:** red splats on the face and chest. They were dark squares at first, so I made them brighter and irregular.
+
+**Designer changes (same day): fewer repeated stains; drivers' stains follow their knockouts.**
+- **Drivers** (not NPCs) no longer get a stain per blow; the small spray per blow stays. Their stains come with their knockout level:
+  - each knockout adds stains, the first a couple of small ones (2, small), then more and bigger (4, 7);
+  - **the last knockout before the finisher covers him in blood:** every body part at least once (face, neck, torso, hips, both arms, fists, thighs, shins, feet), then 30 more at random over them, full size. About 48 stains;
+  - it works however the knockout happened (the brawl, a counter, the leg strike), because `_process` watches `D4Driver.knockdowns`.
+- **Hostile NPCs, allies and Player 1** keep a stain per blow (at most 14).
+- **Fix:** the stains now lean towards his front (he faces −Z). At first they leaned towards his back.
+- **Where to look:** `d6_blood.gd`:
+  - `_on_hit` (drivers: spray only);
+  - `_process` (`_levels`);
+  - `bloody(d, level)`;
+  - `_is_driver`;
+  - the cap per kind in `_stain`.
+- **Settings:** `[d6_blood]` level_stains_first (2), level_stains_last (9), level_power_first (0.2), level_parts, last_level_stains (30), last_level_parts, driver_max_stains (80).
+- **Phone load:** a fully bloody driver carries about 48 stains of 3 small meshes each. Lower `splat_pieces`, `last_level_stains` or `driver_max_stains` if a phone struggles.
+- **Tested:** `test_d6_blood.gd`, ALL OK.
+  - A driver's jab and heavy sprayed but left no stain.
+  - Stains per knockout were 2, 4, 7, then 48 at the last. Face, chest, both wrists, an elbow, a knee and an ankle were all stained.
+  - An active NPC got a stain per blow, and Player 1 per blow (cap 14). Gore off gave no blood.
+  - Real game: Driver A was unstained after a landed strike and stained at his knockout; Player 1 was stained by the hit-back.
+  - Close-up from the front: bloody all over.

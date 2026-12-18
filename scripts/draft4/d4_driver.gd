@@ -136,6 +136,10 @@ var rig_script: Script
 ## (radians, NAN = none: the Draft 4 sideways wander) at formation_radius.
 var formation_angle := NAN
 var formation_radius := 0.0
+## Draft 6 (designer change, D5Spacing): his spot round Player 1 while he
+## attacks, an angle as formation_angle (NAN = none: straight in, Draft 4).
+## He goes round to it at punching distance and swings only there.
+var attack_angle := NAN
 ## Draft 5: a hostile NPC fighting as a driver (D5Enemy): not counted in
 ## "Drivers left", never helps or is helped.
 var is_npc := false
@@ -143,6 +147,13 @@ var is_npc := false
 ## some attacks at an ally NPC (anything with take_hit(from, damage) and
 ## is_out()). Cleared when the attack ends.
 var attack_target: Node3D
+## Draft 6 Milestone 6 (D6Attacks): his attack's special kind: "" (a punch),
+## "charge" (Fat heavy) or "grab" (rare light). (The double jab was removed.)
+var special := ""
+## Draft 6: no "!", no spark and no counter chain for this attack.
+var _no_counter := false
+## Draft 6: the next blow's damage instead of his own (-1: his own).
+var _damage_override := -1.0
 
 
 ## Call before adding him to the scene.
@@ -307,6 +318,8 @@ func take_slot(attack_now := false) -> void:
 ## his next knockdown; `knock_out_count` (a countered heavy, designer
 ## change) completes that count at once.
 func take_strike(from: Node3D, move: String, heavy: bool, knock_out_count := false) -> void:
+	if fight:
+		fight.body_hit.emit(self, from, move, heavy, 0.0)  # Draft 6: the blood (D6Blood)
 	strikes_taken += 1
 	if is_winding_up():
 		punches_interrupted += 1
@@ -343,6 +356,8 @@ func take_strike(from: Node3D, move: String, heavy: bool, knock_out_count := fal
 func swing() -> void:
 	if state != State.IDLE:
 		return
+	if special != "" and fight and fight.get("specials") and fight.specials.swing(self):
+		return  # Draft 6: D6Attacks runs this attack
 	if not heavy and fight:
 		fight.brain.note_light()
 	_set_state(State.SWING)
@@ -434,10 +449,10 @@ func _physics_process(delta: float) -> void:
 				var harmless: bool = not heavy and p != null and p.heavy_chain_running()
 				if _ally_target_ok():
 					if D4Player.flat_distance(attack_target.global_position, global_position) <= _n.driver_punch_reach + 0.2:
-						if attack_target.take_hit(self, D4Builds.damage(build) * (_swing_scale if heavy else _light_damage)):
+						if attack_target.take_hit(self, _blow_damage()):
 							punches_landed += 1
 				elif p and not dodged and not harmless and D4Player.flat_distance(p.global_position, global_position) <= _n.driver_punch_reach:
-					if p.take_hit(self, D4Builds.damage(build) * (_swing_scale if heavy else _light_damage)):
+					if p.take_hit(self, _blow_damage()):
 						punches_landed += 1
 			if _swing_done and state_time >= _swing_hit_at + _n.punch_recover:
 				_set_state(State.IDLE)
@@ -519,7 +534,16 @@ func _think(delta: float) -> void:
 				ta.y = 0.0
 				dist = ta.length()
 				toward = ta / dist if dist > 0.01 else toward
-			if dist <= _n.punch_distance + 0.1:
+			if not _ally_target_ok() and not is_nan(attack_angle) and not _at_attack_spot(p, dist):
+				# Draft 6: round to his spot first (spaced from the others).
+				if mind_time > _n.give_up:
+					_set_mind(Mind.RETREATING)
+				else:
+					v = _to_attack_spot(p)
+			elif special != "" and fight.get("specials") and fight.specials.start_from(self, dist):
+				swing()  # Draft 6: the shoulder charge starts from further off
+				return
+			elif dist <= _n.punch_distance + 0.1:
 				# Light wind-ups come at least light_gap apart (designer change):
 				# too soon after another, he holds until the gap has passed.
 				if heavy or fight.brain.light_free():
@@ -595,6 +619,7 @@ func _attack() -> void:
 ## Starts an attack (walks up, then punches): heavy or light.
 func _begin_attack(is_heavy: bool) -> void:
 	heavy = is_heavy
+	special = fight.specials.pick(self) if fight and fight.get("specials") else ""  # Draft 6
 	if heavy:
 		heavies += 1
 	else:
@@ -663,6 +688,8 @@ func _set_state(s: State) -> void:
 
 
 func _set_mind(m: Mind) -> void:
+	if m != Mind.ATTACKING:
+		attack_angle = NAN
 	if m != Mind.ATTACKING and state != State.SWING:
 		attack_target = null
 	mind = m
@@ -689,7 +716,7 @@ func time_to_blow() -> float:
 ## The counter icon shows (heavy attacks only): the last icon_time seconds
 ## of his wind-up, until Player 1 dodges the punch.
 func counter_open() -> bool:
-	return heavy and is_winding_up() and not dodged and time_to_blow() <= _swing_icon and not _ally_target_ok()
+	return heavy and is_winding_up() and not dodged and time_to_blow() <= _swing_icon and not _ally_target_ok() and not _no_counter
 
 
 ## He blocks one of Player 1's strikes and hits back (an ordinary strike,
@@ -784,6 +811,7 @@ func attack_heavy_now() -> bool:
 		return false
 	if state == State.IDLE and mind == Mind.ATTACKING and not heavy:
 		heavy = true
+		special = fight.specials.pick(self) if fight.get("specials") else ""  # Draft 6
 		lights -= 1
 		heavies += 1
 		fight.brain.attacks_total -= 1  # the light he gave up isn't counted
@@ -797,13 +825,13 @@ func attack_heavy_now() -> bool:
 ## His heavy attack is under way (walking up or winding up): he can join a
 ## counter chain.
 func heavy_attacking() -> bool:
-	return heavy and ((state == State.IDLE and mind == Mind.ATTACKING) or is_winding_up())
+	return heavy and not _no_counter and special != "charge" and ((state == State.IDLE and mind == Mind.ATTACKING) or is_winding_up())
 
 
 ## The spark shows: a light attack's whole wind-up, until Player 1 dodges it.
 ## Counter now counters it alone (no chain).
 func light_open() -> bool:
-	return not heavy and is_winding_up() and not dodged and not _lights_off() and not _ally_target_ok()
+	return not heavy and is_winding_up() and not dodged and not _lights_off() and not _ally_target_ok() and not _no_counter
 
 
 func _build_spark() -> void:
@@ -840,6 +868,8 @@ func _update_slow(delta: float) -> float:
 	var want := 1.0
 	if fight and fight.is_slowed(self):
 		want = Config.value("d4_slow", "slow_speed")
+	elif fight and not fight.focus_pair.is_empty() and not fight.focus_pair.has(self):
+		want = fight.focus_others_speed  # Draft 6: a blocked combo's slow motion
 	var blend: float = Config.value("d4_slow", "slow_blend")
 	slow = move_toward(slow, want, delta * (1.0 - float(Config.value("d4_slow", "slow_speed"))) / maxf(blend, 0.01))
 	rig.anim.speed_scale = _anim_speed * slow
@@ -1058,3 +1088,39 @@ func _formation(p: Node3D, _delta: float) -> Vector3:
 ## Draft 5: his attack goes at a standing ally.
 func _ally_target_ok() -> bool:
 	return attack_target != null and is_instance_valid(attack_target) and not attack_target.is_out()
+
+
+## Draft 6: at his attack spot: within punching distance and within
+## [d6_spacing] swing_within degrees of his angle, or he has tried for
+## patience seconds (then he swings from where he is).
+func _at_attack_spot(p: Node3D, dist: float) -> bool:
+	if dist > _n.punch_distance + 0.1:
+		return false
+	if mind_time >= float(Config.value("d6_spacing", "patience")):
+		return true
+	var from_p := global_position - p.global_position
+	return absf(angle_difference(atan2(from_p.z, from_p.x), attack_angle)) \
+			<= deg_to_rad(float(Config.value("d6_spacing", "swing_within")))
+
+
+## Draft 6: heads for his attack spot, round Player 1 rather than across:
+## aims at most [d5_circle] max_step_angle ahead along a ring at punching
+## distance, at the approach speed.
+func _to_attack_spot(p: Node3D) -> Vector3:
+	var from_p := global_position - p.global_position
+	from_p.y = 0.0
+	var now := atan2(from_p.z, from_p.x)
+	var step_max := float(Config.value("d5_circle", "max_step_angle"))
+	var a := now + clampf(angle_difference(now, attack_angle), -step_max, step_max)
+	var goal: Vector3 = p.global_position + Vector3(cos(a), 0.0, sin(a)) * _n.punch_distance
+	var v: Vector3 = goal - global_position
+	v.y = 0.0
+	return v.normalized() * _n.approach_speed if v.length() > 0.05 else Vector3.ZERO
+
+
+## Draft 6: this blow's damage: his own (heavy or light), or D6Attacks'
+## override.
+func _blow_damage() -> float:
+	if _damage_override >= 0.0:
+		return _damage_override
+	return D4Builds.damage(build) * (_swing_scale if heavy else _light_damage)

@@ -24,6 +24,8 @@ signal prompt_changed(prompt: Prompt)
 signal message_shown(text: String)
 signal stopped_at_shop(shop_index: int)
 signal confrontation_triggered(reason: String)
+## Draft 6 Milestone 7: the player forced a stop the driver refused.
+signal force_stopped
 
 enum Prompt { NONE, STOP, FORCE_STOP }
 enum State { DRIVING, PULLING_IN, AT_SHOP, CONFRONTATION }
@@ -85,6 +87,7 @@ func press_stop() -> void:
 		Prompt.STOP:
 			_request_stop()
 		Prompt.FORCE_STOP:
+			force_stopped.emit()  # (Draft 6: the personality meter)
 			_accept_stop(_force_extra)
 
 

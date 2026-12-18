@@ -65,6 +65,7 @@ var d4: D4Session  # Draft 4 fight ([draft4] fight = true)
 func _ready() -> void:
 	Engine.time_scale = 1.0
 	Meters.reset()
+	Personality.reset()  # Draft 6 Milestone 7: a new game starts as a Civilian
 	chase_camera.make_current()
 
 	ride.prompt_changed.connect(hud.set_prompt)
@@ -72,6 +73,10 @@ func _ready() -> void:
 	ride.stopped_at_shop.connect(shop.start)
 	ride.confrontation_triggered.connect(_on_confrontation_triggered)
 	shop.finished.connect(_on_shop_finished)
+	# Draft 6 Milestone 7: choices before the snap move the personality meter.
+	shop.bought.connect(func(option: ShopSequence.Option, _locked: bool) -> void:
+		Personality.pre_snap("offer" if option == ShopSequence.Option.WITH_DRIVER else "for_you"))
+	ride.force_stopped.connect(func() -> void: Personality.pre_snap("forced_stop"))
 	hud.stop_button_pressed.connect(ride.press_stop)
 	hud.shop_option_chosen.connect(shop.choose)
 	hud.interact_pressed.connect(shop.interact)
@@ -199,6 +204,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The snap starts: everything else stops, "Enough!" and the scream.
 func _on_confrontation_triggered(reason: String) -> void:
+	Personality.snap()  # Draft 6 Milestone 7
 	# Shop case: if the purchase is done and the player is walking back, GET IN
 	# stays available for the ~2 s before the driver gets out.
 	if shop.step != ShopSequence.Step.RETURNING:
@@ -230,6 +236,8 @@ func _on_conversation_started(_number: int) -> void:
 
 
 func _on_conversation_replied(reply: ConversationSystem.Reply, timed_out: bool, _change: float) -> void:
+	# Draft 6 Milestone 7: a timed-out reply counts as the one picked.
+	Personality.pre_snap("calm" if reply == ConversationSystem.Reply.CALM else "snappy")
 	var cue := "reply_calm" if reply == ConversationSystem.Reply.CALM else "reply_snappy"
 	AudioCues.stop("driver_mumble")
 	if not timed_out:
@@ -297,6 +305,7 @@ func _start_draft4_fight() -> void:
 	d4.name = "Draft4Fight"
 	add_child(d4)
 	d4.start(player_at, driver_at, Track.point(confrontation.fight_distance), Track.point(1.0) - Track.point(0.0))
+	d4.keep_clear_of([auto])  # Draft 6: the ride auto is an obstacle too
 	d4.restart_requested.connect(_restart)
 
 func _restart() -> void:
@@ -341,6 +350,7 @@ func _update_debug_text() -> void:
 		RideController.State.keys()[ride.state], ride.stop_count,
 		"-" if ride.current_zone < 0 else str(ride.current_zone + 1),
 		"off (shop 1 done or passed)" if Meters.first_shop_done else "ON, max %d until shop 1 is done or passed" % int(Meters.rage.ceiling)])
+	lines.append("Personality: %s (%d)   last: %s   (Esc pause)" % [Personality.level(), Personality.value, Personality.history.back() if not Personality.history.is_empty() else "-"])  # Draft 6 Milestone 7
 	var due: Array[String] = []
 	for number: int in conversation.pending:
 		due.append("#%d at %.0f m" % [number, conversation.pending[number]])

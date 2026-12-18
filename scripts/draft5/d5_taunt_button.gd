@@ -38,6 +38,12 @@ func _process(_delta: float) -> void:
 
 ## The cooldown ring: the part still to wait, shrinking clockwise.
 func _draw_ring() -> void:
+	if taunt and taunt.charged:
+		# Draft 6: charged by an execution: a pulsing glow ring ([d6_taunt]).
+		var c: Color = Config.value("d6_taunt", "charged_color")
+		c.a = 0.55 + 0.45 * sin(Time.get_ticks_msec() / 1000.0 * TAU * float(Config.value("d6_taunt", "charged_pulse")) / 2.0)
+		_ring.draw_arc(size / 2.0, size.x / 2.0 - 2.0, 0.0, TAU, 64, c, 10.0, true)
+		return
 	if taunt == null or taunt.ready_now() or taunt.no_cooldown:
 		return
 	var left := taunt.cooldown_left / maxf(taunt.cooldown(), 0.01)

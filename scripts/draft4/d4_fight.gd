@@ -13,6 +13,9 @@ signal strike_missed
 signal dashed
 ## A driver's blow hit Player 1.
 signal player_hit(driver: Node3D)
+## Draft 6 (D6Blood): any blow landed on anyone: who, by whom, the move
+## ("" for blows on Player 1), heavy, and the damage (Player 1 only).
+signal body_hit(who: Node3D, from: Node3D, move: String, heavy: bool, damage: float)
 ## A driver starts a punch; its blow lands `windup` seconds later.
 signal driver_attack_started(driver: Node3D, windup: float)
 ## Milestone 5: Player 1 counters `driver` (dodges back out of his punch).
@@ -64,6 +67,12 @@ var brain: D4Brain
 ## Milestone 6: drivers block and counter ordinary strikes (off in
 ## practice).
 var drivers_defend := true
+## Draft 6 Milestone 6: the new driver attacks (D6Attacks), or null.
+var specials: Node = null
+## Draft 6 (D6Combo): the slow-motion pair (Player 1's attacker; empty: off):
+## every other driver runs at focus_others_speed.
+var focus_pair: Array = []
+var focus_others_speed := 1.0
 ## Milestone 9: true once Player 1 is defeated or the police are called.
 var over := false
 ## Milestone 10: the parked autos as obstacles (null: open ground).

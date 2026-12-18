@@ -16,6 +16,9 @@ const CUES := [
 	"taunt_laugh", "taunt_stun", "wave_advance", "heavy_warning", "heavy_swing", "heavy_hit",
 	"npc_join", "npc_call", "npc_call_fail", "npc_call_success", "ally_join", "npc_hit",
 	"npc_out", "bystander_arrive", "pull_away", "target_switch",
+	"execute_crush", "blood_splat", "crowd_gasp", "npc_scared", "leg_strike_crack",
+	"spark_zap", "combo_hit",
+	"charge_rush", "grab_grunt",
 ]
 
 var d4: D4Audio
@@ -128,3 +131,41 @@ func _pull_sound(n: Node3D, d: Node3D) -> void:
 func _cue(cue: String) -> void:
 	played[cue] = played.get(cue, 0) + 1
 	AudioCues.play(cue)
+
+
+## Draft 6 Milestone 3: the execution's sounds: a gasp (and a scared cry if
+## anyone is scared) as the shock starts, the crush and the splat at the
+## stomp (the splat only with gore on).
+func watch_execution(e: D5Execution) -> void:
+	e.execution_started.connect(func(_d: Node3D) -> void:
+		_cue("crowd_gasp")
+		if not e.scared.is_empty():
+			_cue("npc_scared"))
+	e.stomped.connect(func(_d: Node3D) -> void:
+		_cue("execute_crush")
+		if bool(Config.value("d6_execute", "gore")):
+			_cue("blood_splat"))
+
+
+## Draft 6 Milestone 4: the power-up leg strike's crack (and the splat, with
+## gore on).
+func watch_leg_strike(l: D6LegStrike) -> void:
+	l.struck.connect(func(_d: Node3D) -> void:
+		_cue("leg_strike_crack")
+		if bool(Config.value("d6_execute", "gore")):
+			_cue("blood_splat"))
+
+
+## Draft 6 Milestone 5: the blue spark's zap as a combo starts; each combo
+## punch that lands; each one blocked (the Draft 4 block sound).
+func watch_combo(c: D6Combo) -> void:
+	c.combo_started.connect(func(_d: Node3D) -> void: _cue("spark_zap"))
+	c.punch_landed.connect(func(_d: Node3D, _dmg: float) -> void: _cue("combo_hit"))
+	c.punch_blocked.connect(func(_d: Node3D) -> void: _cue("counter_blocked"))
+
+
+## Draft 6 Milestone 6: the shoulder charge's rush and the grab's grunt;
+## the jab and landed hits use the Draft 4 punch sounds already.
+func watch_attacks(a: D6Attacks) -> void:
+	a.charge_rushed.connect(func(_d: Node3D) -> void: _cue("charge_rush"))
+	a.grab_started.connect(func(_d: Node3D) -> void: _cue("grab_grunt"))

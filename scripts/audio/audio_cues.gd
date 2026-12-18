@@ -35,6 +35,12 @@ const CUE_NAMES := [
 	"taunt_laugh", "taunt_stun", "wave_advance", "heavy_warning", "heavy_swing", "heavy_hit",
 	"npc_join", "npc_call", "npc_call_fail", "npc_call_success", "ally_join", "npc_hit",
 	"npc_out", "bystander_arrive", "pull_away", "target_switch",
+	# Draft 6 (D5Audio.watch_execution).
+	"execute_crush", "blood_splat", "crowd_gasp", "npc_scared", "leg_strike_crack",
+	"spark_zap", "combo_hit",
+	"charge_rush", "grab_grunt",
+	# Draft 6 Milestone 7 (Personality): the level banner.
+	"level_sting",
 ]
 ## Cues that repeat until stopped.
 const LOOPING_CUES := ["engine_rev", "player_low_health", "police_siren"]

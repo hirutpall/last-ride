@@ -37,6 +37,9 @@ var ally_rolled := false
 var random_rolls := 0
 ## Milestone 9: "" (no call yet), "calling", "failed" or "success".
 var backup_result := ""
+## Draft 6: stand everyone down when the last driver is out.
+var stand_down_on_last_driver := false
+var stood_down := false
 
 var _random_left := 0.0
 var _count := 0
@@ -50,6 +53,11 @@ func watch(f: D4Fight, c: D5Crowd, pulling: D5Pulling, g: D5Glow) -> void:
 		if n.original:
 			join_hostile(n))
 	f.finisher_landed.connect(func(_d: Node3D) -> void: finishers += 1)
+	# Draft 6: the last driver's finisher ends the fight: hostile NPCs and
+	# allies stand down at once (the police are on their way).
+	f.driver_out.connect(func(_d: Node3D) -> void:
+		if f.drivers_left() == 0 and stand_down_on_last_driver:
+			stand_down())
 	_random_left = _f("random_join_every")
 	if f.brain is D5Brain:
 		(f.brain as D5Brain).allies = allies
@@ -77,6 +85,8 @@ func candidates(busy := false) -> Array:
 
 
 func _physics_process(delta: float) -> void:
+	if stood_down:
+		return
 	if fight == null or fight.over:
 		return
 	if finishers >= int(_f("random_join_after_finishers")):
@@ -179,3 +189,19 @@ func _on_backup_ended(e: Node3D, success: bool) -> void:
 			pool = candidates(true)
 		if not pool.is_empty():
 			join_hostile(pool.pick_random())
+
+
+## Draft 6: the fight is ending: no more waves, no joins, and (designer
+## change) every active NPC still standing, hostile or ally, flees: runs
+## away from Player 1 and is gone once he is [d5_npc] flee_distance out.
+
+func stand_down() -> void:
+	stood_down = true
+	if fight.brain is D5Brain:
+		(fight.brain as D5Brain).held = true
+	for e in hostiles_fighting():
+		if e.calling_backup:
+			e._end_backup_call(false)
+		e.flee()
+	for a in allies_fighting():
+		a.flee()

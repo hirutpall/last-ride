@@ -59,6 +59,8 @@ func take_hit(from: Node3D, _damage := 0.0) -> bool:
 	if out:
 		return false
 	hits_taken += 1
+	if fight:
+		fight.body_hit.emit(self, from, "jab", false, 0.0)  # Draft 6: the blood (D6Blood)
 	_face(from.global_position - global_position, 1.0)
 	if hits_taken >= int(_f("ally_hits")):
 		out = true
@@ -81,7 +83,29 @@ func _physics_process(delta: float) -> void:
 		return
 	_t += delta
 	_since_punch += delta
-	if fight.over or fight.finisher_running:
+	if fleeing:
+		var away := global_position - fight.player.global_position
+		away.y = 0.0
+		if away.length() < 0.01:
+			away = Vector3.FORWARD
+		var speed := float(Config.value("d5_npc", "flee_speed"))
+		var dir := away.normalized()
+		if fight.nav:  # round the parked autos
+			var s: Vector3 = fight.nav.steer(global_position, global_position + dir * 8.0)
+			if s != Vector3.ZERO:
+				dir = s
+		velocity = dir * speed
+		move_and_slide()
+		global_position.y = 0.0
+		_face(dir, 1.0)
+		if rig.current() != "run":
+			rig.play("run")
+		rig.anim.speed_scale = speed / float(Config.value("d4_brain", "clip_speed"))
+		if global_position.distance_to(_flee_from) >= float(Config.value("d5_npc", "flee_distance")):
+			visible = false
+			process_mode = Node.PROCESS_MODE_DISABLED
+		return
+	if fight.over or fight.finisher_running or stood_down:
 		velocity = Vector3.ZERO
 		if rig.current() != "fight_idle" and mind != Mind.HIT:
 			rig.play("fight_idle")
@@ -176,3 +200,25 @@ func _face(dir: Vector3, weight: float) -> void:
 	if dir.length() < 0.01:
 		return
 	rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), clampf(weight, 0.0, 1.0))
+
+
+## Draft 6: the fight is ending (the last driver is out): he stops.
+var stood_down := false
+
+
+func stand_down() -> void:
+	stood_down = true
+
+
+## Draft 6 (designer change): the last driver is finished: he runs away
+## from Player 1 and is gone once he is [d5_npc] flee_distance out.
+var fleeing := false
+var _flee_from := Vector3.ZERO
+
+
+func flee() -> void:
+	if out or fleeing:
+		return
+	fleeing = true
+	stood_down = true
+	_flee_from = global_position

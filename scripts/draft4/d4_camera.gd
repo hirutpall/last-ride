@@ -39,6 +39,14 @@ var _manual_pitch := 0.0
 var _since_drag := 99.0
 var _push_left := 0.0
 var _push_length := 0.5
+## Draft 6 (D5Execution): while set, a close-up of Player 1 and this body,
+## framed like the finisher ([d6_execute] zoom_distance, zoom_focus).
+var close_up: Node3D = null
+## Draft 6 (D6Combo): a blocked combo's close-up on Player 1's head slips:
+## the attacking driver (null: off). Seen past the driver, onto Player 1's
+## face, zoomed in ([d6_combo] focus_*), at the real pace.
+var dodge_focus: Node3D = null
+var _dodge_on := false
 var _focus := Vector3.ZERO
 var _shake := 0.0
 var _current_distance := 0.0
@@ -117,6 +125,9 @@ func _process(delta: float) -> void:
 
 
 func _update(delta: float, snap: bool) -> void:
+	if is_instance_valid(dodge_focus) and not fight.finisher_running:
+		# Draft 6: the dodge close-up moves at the real pace, focus_ease times faster
+		delta *= float(Config.value("d6_combo", "focus_ease")) / maxf(Engine.time_scale, 0.05)
 	var p := fight.player
 	var target := _target()
 	var chest := p.global_position + Vector3.UP * 1.2
@@ -132,8 +143,17 @@ func _update(delta: float, snap: bool) -> void:
 			want_yaw = atan2(-to.x, -to.z)
 	# Milestone 8: the finisher is framed from the side, so neither body hides
 	# the other.
-	if fight.finisher_running and fight.finisher_target:
-		var line := fight.finisher_target.global_position - p.global_position
+	var framed: Node3D = fight.finisher_target if fight.finisher_running else (close_up if is_instance_valid(close_up) else null)
+	var dodging := is_instance_valid(dodge_focus) and not fight.finisher_running and not is_instance_valid(close_up)
+	_dodge_on = dodging
+	if dodging:
+		# Draft 6: from behind the driver's shoulder, looking at Player 1's face
+		var face := p.global_position - dodge_focus.global_position
+		face.y = 0.0
+		if face.length() > 0.1:
+			want_yaw = atan2(-face.x, -face.z) + deg_to_rad(float(Config.value("d6_combo", "focus_angle")))
+	elif framed:
+		var line := framed.global_position - p.global_position
 		line.y = 0.0
 		if line.length() > 0.1:
 			want_yaw = atan2(-line.x, -line.z) + deg_to_rad(float(Config.value("d4_finisher", "side_angle")))
@@ -154,6 +174,13 @@ func _update(delta: float, snap: bool) -> void:
 		_push_left -= delta
 		want_distance -= _push_in * clampf(_push_left / _push_length * 2.0, 0.0, 1.0)
 	# Milestone 8: zoom in on the finisher, aimed between the two.
+	if is_instance_valid(close_up) and not fight.finisher_running:
+		want_distance = float(Config.value("d6_execute", "zoom_distance"))
+		focus = chest.lerp(close_up.global_position + Vector3.UP * 0.6, float(Config.value("d6_execute", "zoom_focus")))
+	if dodging:
+		want_distance = float(Config.value("d6_combo", "focus_distance"))
+		var head: Node3D = p.rig.joints.get("head")
+		focus = (head.global_position if head else chest + Vector3.UP * 0.3) + Vector3.UP * float(Config.value("d6_combo", "focus_lift"))
 	if fight.finisher_running and fight.finisher_target:
 		want_distance = Config.value("d4_finisher", "zoom_distance")
 		focus = chest.lerp(fight.finisher_target.global_position + Vector3.UP * 1.0, float(Config.value("d4_finisher", "zoom_focus")))
@@ -194,7 +221,7 @@ func _update(delta: float, snap: bool) -> void:
 	# Rise over any driver standing between the camera and Player 1. (Checked
 	# from the normal position, so the camera doesn't bob up and down.)
 	occluded = _is_blocked(pos, chest)
-	var want_lift := _occlusion_lift if occluded else 0.0
+	var want_lift := _occlusion_lift if occluded and not _dodge_on else 0.0
 	_lift = lerpf(_lift, want_lift, 1.0 if snap else clampf(_occlusion_smoothing * delta, 0.0, 1.0))
 	pos.y += _lift
 	pos = _clear_of_walls(chest, pos)
@@ -207,7 +234,8 @@ func _update(delta: float, snap: bool) -> void:
 
 ## Where the camera sits when turned to `yaw` (before lift and shake).
 func _camera_point(yaw: float) -> Vector3:
-	var offset := Basis(Vector3.UP, yaw) * Vector3(_side, _height + _manual_pitch * 3.0, _current_distance)
+	var h := float(Config.value("d6_combo", "focus_height")) if _dodge_on else _height + _manual_pitch * 3.0  # (Draft 6: low for the dodge close-up)
+	var offset := Basis(Vector3.UP, yaw) * Vector3(0.0 if _dodge_on else _side, h, _current_distance)
 	var pos := _focus + offset - Vector3.UP * 1.2
 	pos.y = maxf(pos.y, 0.6)
 	return pos

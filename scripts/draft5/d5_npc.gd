@@ -2,12 +2,13 @@ class_name D5Npc
 extends CharacterBody3D
 ## One NPC or bystander (GDD "NPCs and bystanders"): the white-clothed NPC
 ## model (D5Rig.setup_npc) and, for now, the bystander life:
-##  - WALKING: walks (or runs, when far) to his spot near the fight, round
+##  - WALKING: walks (or runs, when far) to his waiting spot (Draft 6: at
+##    the road edge or beside an auto, from D5Crowd), round
 ##    the parked autos (D4Navigation);
 ##  - STANDING: faces the fight and plays a random idle (npc_taunt,
-##    phone_call or npc_scared), a new one every few seconds. If the fight
-##    drifts away from his spot, or Player 1 comes too close, he moves to a
-##    new spot.
+##    phone_call or npc_scared), a new one every few seconds. Draft 6: he
+##    never circles or follows the fight; only if he is pushed off his spot
+##    (or left it to drag a body) does he walk back.
 ##  - PULLING: D5Pulling moves him (to a downed driver, then dragging him).
 ##  - JOINED: taken out of the bystanders (Milestone 8 makes him fight; for
 ##    now he walks up near Player 1 and stands in a fighting stance).
@@ -20,9 +21,11 @@ var crowd: Node  # D5Crowd
 var rig: D5Rig
 var original := true
 var mind := Mind.WALKING
-## His spot: this angle around Player 1 (radians), at [d5_crowd]
-## stand_distance.
+## Draft 6: his waiting spot (D5Crowd). JOINED (the old stand-in) still
+## uses `angle`: this angle around Player 1 (radians), at [d5_crowd]
+## joined_distance.
 var angle := 0.0
+var home := Vector3.ZERO
 var idle_clip := ""
 var label := ""
 ## His look (D5Rig.setup_npc): kept when he joins a side.
@@ -48,7 +51,9 @@ func fight_player() -> Node3D:
 func spot() -> Vector3:
 	var p := fight_player()
 	var c: Vector3 = p.global_position if p else Vector3.ZERO
-	var r := float(Config.value("d5_crowd", "joined_distance" if mind == Mind.JOINED else "stand_distance"))
+	if mind != Mind.JOINED:
+		return home
+	var r := float(Config.value("d5_crowd", "joined_distance"))
 	return Vector3(c.x + cos(angle) * r, 0.0, c.z + sin(angle) * r)
 
 
@@ -81,11 +86,8 @@ func _physics_process(delta: float) -> void:
 				_face(to_p, delta)
 		Mind.STANDING:
 			velocity = Vector3.ZERO
-			var too_close := to_p.length() < float(Config.value("d5_crowd", "keep_away"))
-			if dist > float(Config.value("d5_crowd", "move_when_off_by")) or too_close:
-				if too_close:
-					crowd.respot(self)
-				mind = Mind.WALKING
+			if dist > float(Config.value("d5_crowd", "move_when_off_by")):
+				mind = Mind.WALKING  # pushed off his spot: back to it
 				return
 			_face(to_p, delta)
 			_idle_left -= delta
@@ -94,7 +96,7 @@ func _physics_process(delta: float) -> void:
 	global_position.y = 0.0
 
 
-func _walk_to(goal: Vector3, dist: float, delta: float) -> void:
+func _walk_to(goal: Vector3, dist: float, delta: float, speed_over := -1.0) -> void:
 	var dir := (goal - global_position)
 	dir.y = 0.0
 	dir = dir.normalized()
@@ -103,8 +105,9 @@ func _walk_to(goal: Vector3, dist: float, delta: float) -> void:
 		var s := nav.steer(global_position, goal)
 		if s != Vector3.ZERO:
 			dir = s
-	var running := dist > float(Config.value("d5_crowd", "run_beyond"))
-	var speed := float(Config.value("d5_crowd", "run_speed" if running else "walk_speed"))
+	var running := dist > float(Config.value("d5_crowd", "run_beyond")) if speed_over < 0.0 \
+			else speed_over > float(Config.value("d6_execute", "run_from_speed"))
+	var speed := float(Config.value("d5_crowd", "run_speed" if running else "walk_speed")) if speed_over < 0.0 else speed_over
 	velocity = dir * speed
 	move_and_slide()
 	_face(dir, delta * 2.0)
@@ -145,3 +148,11 @@ func _face(dir: Vector3, delta: float) -> void:
 		return
 	var yaw := atan2(-dir.x, -dir.z)
 	rotation.y = lerp_angle(rotation.y, yaw, clampf(delta * 8.0, 0.0, 1.0))
+
+
+## Draft 6: hit by a stray blow while waiting: a flinch, then his idles go on.
+func flinch() -> void:
+	rig.anim.speed_scale = 1.0
+	rig.play("hit_body")
+	_idle_left = rig.length_of("hit_body")
+	idle_clip = ""

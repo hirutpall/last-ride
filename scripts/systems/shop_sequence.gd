@@ -17,6 +17,9 @@ extends Node
 
 ## The player is back in the auto; the ride can continue.
 signal finished(shop_index: int)
+## Draft 6 Milestone 7: CONFIRM pressed (before the rage changes): the
+## option bought, and whether FOR YOU was picked with the driver option locked.
+signal bought(option: Option, while_locked: bool)
 
 enum Option { FOR_YOU, WITH_DRIVER }
 enum Step { IDLE, CHOOSING, TO_COUNTER, RETURNING }
@@ -136,6 +139,7 @@ func _process(delta: float) -> void:
 # Step 4: apply the chosen option's effects.
 func _confirm() -> void:
 	step = Step.RETURNING  # set first: the rage change below may cancel the task
+	bought.emit(chosen, chosen_while_locked)  # (Draft 6: the personality meter)
 	match chosen:
 		Option.WITH_DRIVER:
 			Meters.tokens.add(-_offer_cost)

@@ -20,6 +20,12 @@ var lean := {}
 var hand_targets := {}
 var elbow_hint := Vector3(0.4, -0.4, -0.2)
 var knee_hint := Vector3(0.1, 0.0, 1.0)
+## Draft 6 (D6Combo): bone name -> degrees to tip that bone sideways (about
+## the body's front-back axis; + tips towards his right): the head slips.
+var side_lean := {}
+## Draft 6: "Left" / "Right" -> 0..1, how far the hand reach is blended in
+## over the clip's arm (missing: fully).
+var hand_weight := {}
 
 
 func _process_modification_with_delta(_delta: float) -> void:
@@ -28,6 +34,10 @@ func _process_modification_with_delta(_delta: float) -> void:
 		return
 	if crouch > 0.0:
 		_crouch(sk)
+	for bone: String in side_lean:
+		var j := sk.find_bone(B + bone)
+		if j >= 0:
+			_turn_global(sk, j, Basis(Vector3.BACK, deg_to_rad(float(side_lean[bone]))))
 	for bone: String in lean:
 		var i := sk.find_bone(B + bone)
 		if i >= 0:
@@ -36,8 +46,18 @@ func _process_modification_with_delta(_delta: float) -> void:
 	for side: String in hand_targets:
 		var target: Variant = hand_targets[side]
 		if target != null:
+			var w := float(hand_weight.get(side, 1.0))
+			if w <= 0.0:
+				continue
+			var ua := sk.find_bone(B + side + "Arm")
+			var fa := sk.find_bone(B + side + "ForeArm")
+			var keep := [sk.get_bone_pose_rotation(ua), sk.get_bone_pose_rotation(fa)] if ua >= 0 and fa >= 0 else []
 			_reach(sk, side + "Arm", side + "ForeArm", side + "Hand", to_skel * (target as Vector3),
 					_side_hint(elbow_hint, side))
+			if w < 1.0 and keep.size() == 2:
+				# blend: part of the way from the clip's arm to the reach
+				sk.set_bone_pose_rotation(ua, (keep[0] as Quaternion).slerp(sk.get_bone_pose_rotation(ua), w))
+				sk.set_bone_pose_rotation(fa, (keep[1] as Quaternion).slerp(sk.get_bone_pose_rotation(fa), w))
 
 
 ## Hips down by `crouch`, knees bent so the feet stay planted.

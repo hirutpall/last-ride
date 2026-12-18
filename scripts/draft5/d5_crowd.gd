@@ -9,7 +9,10 @@ extends Node3D
 ##    (an NPC joins a side: Milestone 8; for now the arena's 5 key), a
 ##    replacement bystander walks in from the road or the nearby shops.
 ##    Replacements never join; only the five NPCs from the autos can;
-##  - bystanders stand round the fight, spread out, and play random idles.
+##  - Draft 6: bystanders wait at fixed spots at the road edge or beside the
+##    parked autos (no circling) and play random idles. An NPC who joins
+##    leaves his spot and runs into the fight (D5Joins); his spot is free
+##    for the replacement.
 ## Numbers: [d5_crowd].
 
 signal npc_arrived(npc: D5Npc)
@@ -27,6 +30,9 @@ var originals: Array = []
 var bystanders: Array = []
 var replacements := 0
 var _looks := 0
+## Draft 6: the waiting spots, and who has each one (spot index -> NPC).
+var spots: Array[Vector3] = []
+var taken := {}
 
 
 func begin(f: D4Fight, on_road: Vector3, along: Vector3) -> void:
@@ -40,6 +46,7 @@ func arrive_from_autos(autos: Array) -> void:
 	if not originals.is_empty():
 		return
 	obstacles = autos.duplicate()
+	_make_spots()
 	for auto: Node3D in autos:
 		var to_fight := fight.player.global_position - auto.global_position
 		to_fight.y = 0.0
@@ -47,15 +54,18 @@ func arrive_from_autos(autos: Array) -> void:
 		if side.dot(to_fight) < 0.0:
 			side = -side
 		var along := auto.global_transform.basis.z
-		_add(true, auto.global_position + side * 1.3 + along * float(Config.value("d5_crowd", "out_beside_driver")))
+		var n := _add(true, auto.global_position + side * 1.3 + along * float(Config.value("d5_crowd", "out_beside_driver")))
+		_take_spot(n, auto.global_position + side * float(Config.value("d5_crowd", "beside_auto")))
 
 
 ## DEBUG (no autos): the five NPCs walk in from the road.
 func walk_in_five() -> void:
 	if not originals.is_empty():
 		return
+	_make_spots()
 	for i in 5:
-		_add(true, _walk_in_point())
+		var n := _add(true, _walk_in_point())
+		_take_spot(n, n.global_position)
 
 
 func _add(original: bool, at: Vector3) -> D5Npc:
@@ -68,8 +78,6 @@ func _add(original: bool, at: Vector3) -> D5Npc:
 	n.name = n.label.replace(" ", "")
 	add_child(n)
 	n.global_position = Vector3(at.x, 0.0, at.z)
-	var from_p := at - fight.player.global_position
-	n.angle = _free_angle(atan2(from_p.z, from_p.x), n)
 	everyone.append(n)
 	bystanders.append(n)
 	if original:
@@ -83,10 +91,8 @@ func take_from_bystanders(n: D5Npc) -> void:
 	if not bystanders.has(n) or not n.original:
 		return
 	bystanders.erase(n)
+	_free_spot(n)
 	n.join()
-	var p := fight.player.global_position
-	var from_p := n.global_position - p
-	n.angle = atan2(from_p.z, from_p.x)
 	_top_up()
 
 
@@ -98,6 +104,7 @@ func _top_up() -> void:
 	while bystanders.size() < want:
 		replacements += 1
 		var r := _add(false, _walk_in_point())
+		_take_spot(r, r.global_position)
 		replacement_called.emit(r)
 
 
@@ -120,31 +127,76 @@ func _walk_in_point() -> Vector3:
 			return p + away * far + road_direction * randf_range(-far * 0.5, far * 0.5)
 
 
-## A new spot for `n` (Player 1 came too close): the free angle nearest
-## to the side away from him.
+## Back to his own waiting spot (after a drag): he keeps it.
 func respot(n: D5Npc) -> void:
-	var from_p := n.global_position - fight.player.global_position
-	n.angle = _free_angle(atan2(from_p.z, from_p.x), n)
+	if not taken.values().has(n):
+		_take_spot(n, n.global_position)
 
 
-## The angle nearest `want` that keeps min_gap from the other bystanders'
-## spots and keeps the spot clear of the parked autos.
-func _free_angle(want: float, n: D5Npc) -> float:
-	var gap := float(Config.value("d5_crowd", "min_gap"))
-	var r := float(Config.value("d5_crowd", "stand_distance"))
-	var clear := float(Config.value("d5_crowd", "auto_clearance"))
+## The waiting spots (Draft 6), made once:
+##  - beside each parked auto, beside_auto metres out on the fight's side;
+##  - along the road edge on the fight's side, road_edge_side metres from
+##    the road's centre line, every road_edge_spacing metres within
+##    road_edge_range of the fight, kept auto_clearance from the autos.
+## Spots within keep_clear of Player 1 are skipped when one is handed out.
+func _make_spots() -> void:
+	spots.clear()
+	taken.clear()
 	var p := fight.player.global_position
-	for step in 24:
-		var tries: Array = [want] if step == 0 else [want + step * 0.13, want - step * 0.13]
-		for a: float in tries:
-			var ok := true
-			for o: D5Npc in bystanders:
-				if o != n and absf(angle_difference(o.angle, a)) < gap:
-					ok = false
-			var at := Vector3(p.x + cos(a) * r, 0.0, p.z + sin(a) * r)
-			for auto: Node3D in obstacles:
-				if is_instance_valid(auto) and Vector2(auto.global_position.x - at.x, auto.global_position.z - at.z).length() < clear:
-					ok = false
-			if ok:
-				return a
-	return want
+	var away := road_direction.cross(Vector3.UP)
+	if away.dot(p - road_point) < 0.0:
+		away = -away
+	for auto: Node3D in obstacles:
+		if is_instance_valid(auto):
+			var at := auto.global_position + away * float(Config.value("d5_crowd", "beside_auto"))
+			spots.append(Vector3(at.x, 0.0, at.z))
+	var side := float(Config.value("d5_crowd", "road_edge_side"))
+	var step := float(Config.value("d5_crowd", "road_edge_spacing"))
+	var reach := float(Config.value("d5_crowd", "road_edge_range"))
+	var clear := float(Config.value("d5_crowd", "auto_clearance"))
+	var level := (p - road_point).dot(road_direction)
+	var k := -reach
+	while k <= reach + 0.001:
+		var at := road_point + road_direction * (level + k) + away * side
+		at.y = 0.0
+		var ok := true
+		for s: Vector3 in spots:
+			if Vector2(s.x - at.x, s.z - at.z).length() < float(Config.value("d5_crowd", "spot_gap")):
+				ok = false
+		for auto: Node3D in obstacles:
+			if is_instance_valid(auto) and Vector2(auto.global_position.x - at.x, auto.global_position.z - at.z).length() < clear:
+				ok = false
+		if ok:
+			spots.append(at)
+		k += step
+
+
+## Gives `n` the free spot nearest `near` (not too close to Player 1).
+func _take_spot(n: D5Npc, near: Vector3) -> void:
+	if spots.is_empty():
+		_make_spots()
+	_free_spot(n)
+	var p := fight.player.global_position
+	var keep := float(Config.value("d5_crowd", "keep_clear"))
+	var best := -1
+	for pass_ in 2:
+		for i in spots.size():
+			if taken.has(i):
+				continue
+			if pass_ == 0 and Vector2(spots[i].x - p.x, spots[i].z - p.z).length() < keep:
+				continue
+			if best < 0 or spots[i].distance_to(near) < spots[best].distance_to(near):
+				best = i
+		if best >= 0:
+			break
+	if best < 0:
+		n.home = Vector3(near.x, 0.0, near.z)  # no spot left: where he is
+		return
+	taken[best] = n
+	n.home = spots[best]
+
+
+func _free_spot(n: D5Npc) -> void:
+	for i in taken.keys():
+		if taken[i] == n:
+			taken.erase(i)

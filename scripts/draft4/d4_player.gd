@@ -30,7 +30,17 @@ extends CharacterBody3D
 ## police come: D4Ending).
 ## Numbers: [d4_freeflow], [d4_reactions] and [d4_counter] in the data file.
 
-enum State { FREE, STRIKE, DASH, HIT, DASH_IN, COUNTER, FINISHER, DEFEATED, TAUNT }
+enum State { FREE, STRIKE, DASH, HIT, DASH_IN, COUNTER, FINISHER, DEFEATED, TAUNT, EXECUTE }
+
+## Draft 6 (D6Combo): the Counter button was pressed (in any state).
+signal counter_pressed
+## Draft 6 (D6Combo): held in a driver combo: attack, dash and counter do
+## nothing (counter_pressed still fires).
+var held := false
+## Draft 6 (D6Attacks): a shoulder charge is under way: no counter, counter
+## chain, finisher or execution may start (the taunt may: it calls the
+## charge off).
+var charge_lock := false
 
 var fight: D4Fight
 ## Camera used to turn stick input into a world direction.
@@ -80,6 +90,12 @@ var _tween: Tween
 ## The driver the last strike went to (a new one means a switch dash).
 var _last_target: Node3D
 var _dash_in_time := 0.0
+## Draft 6 designer change: this dash-in is a shoulder-charge lunge (far
+## targets), and whether its blow has landed. [d6_lunge].
+var _lunging := false
+var _lunge_landed := false
+## The strike the attack combo would throw next (the lunge's blow).
+var _chain_move := ""
 ## Milestone 5: the chain being dodged (drivers in order), those still to
 ## be dodged, what is left of the chain window, and the counter-strikes
 ## still to come ([driver, place in the chain, heavy chain]).
@@ -139,11 +155,13 @@ func _ready() -> void:
 ## True while he can't be hurt (dashing, dashing across to a target, or
 ## dodging in a counter).
 func is_invulnerable() -> bool:
-	return state == State.DASH or state == State.DASH_IN or state == State.COUNTER or state == State.FINISHER or state == State.DEFEATED
+	return state == State.DASH or state == State.DASH_IN or state == State.COUNTER or state == State.FINISHER or state == State.DEFEATED or state == State.EXECUTE
 
 
 ## The Attack button.
 func attack() -> void:
+	if held:
+		return  # Draft 6: held in a driver combo (D6Combo)
 	if fight and fight.over:
 		return  # Milestone 10: the fight has ended (police, defeat)
 	match state:
@@ -156,6 +174,8 @@ func attack() -> void:
 				_buffered_attack = true
 		State.FINISHER:
 			pass  # Milestone 8: nothing until the finisher ends
+		State.EXECUTE:
+			pass  # Draft 6: nothing until the execution ends
 		State.TAUNT:
 			pass  # Draft 5: nothing until the taunt animation ends
 		State.DASH, State.DASH_IN, State.COUNTER:
@@ -164,9 +184,11 @@ func attack() -> void:
 
 ## The Dash button.
 func dash() -> void:
+	if held:
+		return  # Draft 6: no dashing out of a driver combo (D6Combo)
 	if fight and fight.over:
 		return
-	if state == State.DASH or state == State.DASH_IN or state == State.HIT or state == State.COUNTER or state == State.FINISHER or state == State.DEFEATED or state == State.TAUNT or _dash_ready_in > 0.0:
+	if state == State.DASH or state == State.DASH_IN or state == State.HIT or state == State.COUNTER or state == State.FINISHER or state == State.DEFEATED or state == State.TAUNT or state == State.EXECUTE or _dash_ready_in > 0.0:
 		return
 	if state == State.STRIKE and not _impact_done:
 		return  # mid-swing: the blow comes out first
@@ -203,6 +225,7 @@ func take_hit(from: Node3D, damage := 0.0, force := false) -> bool:
 	rig.play("hit_head", _n.reaction_speed, 0.0)
 	stats.hits_taken += 1
 	stats.damage_taken += damage
+	fight.body_hit.emit(self, from, "", false, damage)  # Draft 6: the blood (D6Blood)
 	set_health(health - damage)
 	if health <= 0.0:
 		_end_counter()
@@ -245,6 +268,10 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector3.ZERO
 			if state_time >= _taunt_length:
 				_finish()
+		State.EXECUTE:
+			velocity = Vector3.ZERO  # Draft 6: D5Execution places him
+			if state_time >= _execute_length:
+				_finish()
 		State.DEFEATED:
 			velocity = Vector3.ZERO
 		State.DASH:
@@ -268,7 +295,7 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector3.ZERO
 			if state_time >= _n.hit_stun:
 				_finish()
-	if state != State.STRIKE:
+	if state != State.STRIKE and state != State.EXECUTE:  # (Draft 6: the execution places him exactly)
 		velocity.y = 0.0
 		move_and_slide()
 	global_position.y = 0.0
@@ -297,7 +324,7 @@ func _start_strike() -> void:
 	var dir := move_direction()
 	target = fight.pick_target(self, dir, view)
 	move = _chain[chain_step % _chain.size()]
-	var finishing: bool = target != null and target.finisher_open()
+	var finishing: bool = target != null and target.finisher_open() and not charge_lock  # (Draft 6: none during a charge)
 	if finishing:
 		move = "finisher"  # Milestone 8
 	var glide := 0.0
@@ -308,6 +335,7 @@ func _start_strike() -> void:
 		glide = to.length() - _stop_distance(move)
 		# Dash across to a new target beyond a short hop, or to any target far
 		# away; otherwise glide in while the strike plays.
+		_chain_move = move  # (Draft 6: the lunge throws this one)
 		var far: bool = glide > _n.long_lunge
 		var dash_in: bool = far or (target != _last_target and glide > _n.switch_dash_min)
 		if far and not finishing:
@@ -332,9 +360,27 @@ func _begin_dash_in(to: Vector3) -> void:
 	var stop: Vector3 = target.global_position - to.normalized() * _stop_distance(move)
 	stop.y = 0.0
 	var travel := flat_distance(global_position, stop)
-	_dash_in_time = clampf(travel / _n.switch_dash_speed, 0.08, _n.switch_dash_max_time)
-	var clip: float = _n.dash_clip_to - _n.dash_clip_from
-	rig.play("dash", clip / _dash_in_time, _n.dash_clip_from)
+	# Draft 6: a far target gets a shoulder-charge lunge that is itself the
+	# hit; a near one the old dash (then a strike).
+	_lunging = move != "finisher" and travel >= float(Config.value("d6_lunge", "min_distance"))
+	_lunge_landed = false
+	if _lunging:
+		# the blow is the strike the attack combo would throw next, its clip
+		# timed so the blow lands as he arrives at that strike's reach
+		if _chain_move != "":
+			move = _chain_move
+		stop = target.global_position - to.normalized() * _stop_distance(move)
+		stop.y = 0.0
+		travel = flat_distance(global_position, stop)
+		_dash_in_time = clampf(travel / float(Config.value("d6_lunge", "speed")), 0.08, float(Config.value("d6_lunge", "max_time")))
+		var hit := D4Animations.hit_time(move)
+		var rate := clampf(hit / _dash_in_time, float(Config.value("d6_lunge", "clip_speed_min")), float(Config.value("d6_lunge", "clip_speed_max")))
+		rig.play(move, rate, maxf(hit - rate * _dash_in_time, 0.0))
+		stats.lunges += 1
+	else:
+		_dash_in_time = clampf(travel / _n.switch_dash_speed, 0.08, _n.switch_dash_max_time)
+		var clip: float = _n.dash_clip_to - _n.dash_clip_from
+		rig.play("dash", clip / _dash_in_time, _n.dash_clip_from)
 	_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_tween.tween_property(self, "global_position", stop, _dash_in_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	stats.switch_dashes += 1
@@ -344,6 +390,9 @@ func _begin_dash_in(to: Vector3) -> void:
 ## End of the dash across: snap to face the target (he may have moved)
 ## and strike, with a small glide if he is no longer at striking distance.
 func _arrive() -> void:
+	if _lunging:
+		_arrive_lunge()  # Draft 6
+		return
 	if target == null or not is_instance_valid(target) or not target.can_be_hit():
 		_finish()
 		return
@@ -446,9 +495,14 @@ func _process_strike() -> void:
 ## it is auto-dodged too (up to four in all), and each dodge restarts the
 ## window. When it closes he counter-strikes each of them in turn.
 func counter() -> void:
+	counter_pressed.emit()  # Draft 6 (D6Combo): heard in any state
+	if held:
+		return
+	if charge_lock:
+		return  # Draft 6: not during a shoulder charge
 	if fight and fight.over:
 		return
-	if state == State.HIT or state == State.COUNTER or state == State.DASH or state == State.FINISHER or state == State.DEFEATED or state == State.TAUNT:
+	if state == State.HIT or state == State.COUNTER or state == State.DASH or state == State.FINISHER or state == State.DEFEATED or state == State.TAUNT or state == State.EXECUTE:
 		return
 	var d := _counterable()
 	if d == null:
@@ -890,3 +944,49 @@ func start_taunt() -> float:
 	_taunt_length = rig.length_of("taunt")
 	rig.play("taunt", 1.0, 0.0)
 	return _taunt_length
+
+
+## Draft 6 (D5Execution): the execution move. He plays `clip` once; nothing
+## he presses counts and nothing hits him until it ends (D5Execution places
+## him). Only from FREE. Returns the clip's length (0: not now).
+var _execute_length := 0.0
+func start_execute(clip: String) -> float:
+	if state != State.FREE or (fight and fight.over):
+		return 0.0
+	_stop_tween()
+	velocity = Vector3.ZERO
+	state = State.EXECUTE
+	state_time = 0.0
+	_buffered_attack = false
+	chain_step = 0
+	_execute_length = rig.length_of(clip)
+	rig.play(clip, 1.0, 0.0)
+	return _execute_length
+
+
+## Draft 6 designer change: the lunge's blow (the next strike of the attack
+## combo: punch, kick...) meets the target as the
+## dash ends: it always connects (no block or counter) and counts as one
+## strike (the combo's last strike is the heavy one). He holds the rest of the clip for
+## [d6_lunge] recover seconds, then is free (a tapped attack follows).
+func _arrive_lunge() -> void:
+	if _lunge_landed:
+		_lunging = false
+		_finish()
+		return
+	_lunge_landed = true
+	_dash_in_time += float(Config.value("d6_lunge", "recover"))
+	if target == null or not is_instance_valid(target) or not target.can_be_hit():
+		return
+	if flat_distance(global_position, target.global_position) > _stop_distance(move) + float(Config.value("d6_lunge", "reach_spare")):
+		stats.missed += 1
+		fight.strike_missed.emit()
+		return  # he moved away meanwhile
+	_last_target = target
+	_since_last_strike = 0.0
+	chain_step += 1
+	_heavy = chain_step % _chain.size() == 0  # (the chain's last strike)
+	target.take_strike(self, move, _heavy)
+	stats.landed += 1
+	combo += 1
+	fight.strike_landed.emit(target, _heavy)

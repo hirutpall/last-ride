@@ -17,6 +17,10 @@ extends Node
 signal taunted
 signal animation_ended
 signal effect_ended
+## Draft 6: an execution charged the taunt (ready already), and a charged
+## taunt's animation is over (D6LegStrike strikes now).
+signal charged_up
+signal power_strike
 
 enum Phase { READY, ANIMATION, EFFECT }
 
@@ -36,6 +40,16 @@ var taunts := 0
 var aura: D5Aura
 ## For tests: drivers pushed back at the last press.
 var pushed: Array = []
+## Draft 6 Milestone 4: charged by an execution while ready (the button
+## glows); the running taunt is a power-up one (its leg strike comes when
+## the animation ends). For tests: refunds given.
+var charged := false
+var power := false
+var refunds := 0
+## Draft 6 (designer change): the flames round Player 1 during a power-up
+## taunt (press to effect end), and whether they are on.
+var flames: D6Flames
+var flaming := false
 
 
 func setup(f: D4Fight, g: D5Glow, r: D5Reckless) -> void:
@@ -46,6 +60,9 @@ func setup(f: D4Fight, g: D5Glow, r: D5Reckless) -> void:
 	aura = D5Aura.new()
 	aura.name = "TauntAura"
 	f.player.add_child(aura)
+	flames = D6Flames.new()
+	flames.name = "PowerFlames"
+	f.player.add_child(flames)
 	reckless.ended.connect(_on_effect_ended)
 
 
@@ -60,16 +77,21 @@ func ready_now() -> bool:
 
 ## The Taunt button (or E). Returns true if he taunts.
 func press() -> bool:
-	if not ready_now() or fight == null or fight.over or fight.finisher_running:
+	if not ready_now() or fight == null or fight.over or fight.finisher_running:  # (Draft 6: allowed during a charge; it calls the charge off)
 		return false
 	var p := fight.player
 	if p.start_taunt() <= 0.0:
 		return false
+	# Draft 6: a charged taunt is a power-up taunt; the charge is used up.
+	power = charged
+	charged = false
 	phase = Phase.ANIMATION
 	cooldown_left = cooldown()
 	taunts += 1
 	if glow:
-		glow.set_glow(p, "yellow")
+		# Draft 6 (designer change): a power-up taunt glows orange, with flames
+		# (D6Flames) instead of the golden aura, until the effect ends.
+		glow.set_glow(p, "orange" if power else "yellow")
 	(fight.brain as D5Brain).held = true
 	jeerers.clear()
 	stunned.clear()
@@ -81,7 +103,10 @@ func press() -> bool:
 		_react(pool[i], i < count)
 	_push_back(pool)
 	if aura:
-		aura.set_on(true)
+		aura.set_on(not power)
+	flaming = power
+	if flames:
+		flames.set_on(power)
 	taunted.emit()
 	return true
 
@@ -106,7 +131,8 @@ func _physics_process(delta: float) -> void:
 ## Standing and in the fight: he reacts to the taunt.
 func _can_react(d: D4Driver) -> bool:
 	return is_instance_valid(d) and not d.out and d.state != D4Driver.State.DOWN \
-			and d.state != D4Driver.State.CALLING and d.state != D4Driver.State.STUNNED
+			and d.state != D4Driver.State.CALLING and d.state != D4Driver.State.STUNNED \
+			and not d.get_meta("taunt_proof", false)  # (Draft 6: the opening charge)
 
 
 ## Stops him (a punch on its way hits nothing) and plays his reaction:
@@ -134,6 +160,9 @@ func _animation_over() -> void:
 	stunned.clear()
 	(fight.brain as D5Brain).held = false
 	animation_ended.emit()
+	if power and not fight.over:
+		power_strike.emit()  # Draft 6: the leg strike (D6LegStrike)
+	power = false
 	if fight.over:
 		_on_effect_ended()
 		return
@@ -151,6 +180,9 @@ func _on_effect_ended() -> void:
 		glow.set_glow(fight.player, "")
 	if aura:
 		aura.set_on(false)
+	if flames:
+		flames.set_on(false)
+	flaming = false
 	effect_ended.emit()
 
 
@@ -176,3 +208,16 @@ func _push_back(who: Array) -> void:
 		d._tween.tween_property(d, "global_position", to, float(Config.value("d5_taunt", "push_time"))) \
 				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		pushed.append(d)
+
+
+## Draft 6 Milestone 4: an execution succeeded. The taunt cooldown drops by
+## [d6_taunt] refund seconds (ready at once if less was left); if the taunt
+## was ready already, it is charged instead (a power-up taunt next press).
+func on_execution() -> void:
+	if ready_now():
+		if not charged:
+			charged = true
+			charged_up.emit()
+		return
+	cooldown_left = maxf(cooldown_left - float(Config.value("d6_taunt", "refund")), 0.0)
+	refunds += 1

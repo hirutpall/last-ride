@@ -37,6 +37,11 @@ var road_direction := Vector3.RIGHT
 var builds: Array = []
 var phase := Phase.WAITING
 var autos: Array[Node3D] = []
+## Designer change (Draft 6): other solid vehicles already in the fight (the
+## auto Player 1 rode in). No parking spot leaves less than [d4_parking]
+## vehicle_gap metres between a parked auto and one of these, and the
+## navigation steers round them too.
+var keep_clear: Array = []
 
 
 func begin(f: D4Fight, maker: Callable, on_road: Vector3, along: Vector3, driver_builds: Array) -> void:
@@ -100,7 +105,7 @@ func _send_autos() -> void:
 		return
 	# Parked: obstacles from now on.
 	if fight.nav:
-		fight.nav.bake(fight.player.global_position, autos)
+		fight.nav.bake(fight.player.global_position, Array(autos) + keep_clear)
 	for i in autos.size():
 		_driver_out_of(autos[i], i + 1)
 	phase = Phase.DONE
@@ -118,7 +123,7 @@ func arrive_now() -> void:
 		auto.global_position = spot
 		auto.rotation.y = atan2(-road_direction.x, -road_direction.z)
 	if fight.nav:
-		fight.nav.bake(fight.player.global_position, autos)
+		fight.nav.bake(fight.player.global_position, Array(autos) + keep_clear)
 	for i in autos.size():
 		_driver_out_of(autos[i], i + 1)
 	phase = Phase.DONE
@@ -138,12 +143,19 @@ func parking_spots() -> Array:
 	var row_centre := road_point + road_direction * along + _side() * float(Config.value("d4_parking", "park_side"))
 	var clear := float(Config.value("d4_parking", "clear_radius"))
 	var spots: Array = []
+	# Designer change (Draft 6): a spot too close to another vehicle (the
+	# ride auto) is left empty and the row takes the next spot out at an end
+	# instead; spots are then in order along the road.
 	for shift in [0, 1, -1, 2, -2, 3, -3]:
 		spots.clear()
 		var blocked := false
-		for i in 5:
-			var s: Vector3 = row_centre + road_direction * spacing * (i - 2 + shift)
+		for k: int in [-2, -1, 0, 1, 2, 3, -3, 4, -4, 5, -5]:
+			if spots.size() == 5:
+				break
+			var s: Vector3 = row_centre + road_direction * spacing * (k + shift)
 			s.y = 0.0
+			if _too_close_to_vehicles(s):
+				continue
 			spots.append(s)
 			var who: Array = [fight.player] + fight.drivers
 			for x: Node3D in who:
@@ -151,6 +163,8 @@ func parking_spots() -> Array:
 					blocked = true
 		if not blocked:
 			break
+	var dir := road_direction
+	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.dot(dir) < b.dot(dir))
 	return spots
 
 
@@ -185,3 +199,33 @@ func _make_auto() -> Node3D:
 			n.visible = false
 	autos.append(auto)
 	return auto
+
+
+## Designer change: an auto parked at `spot` (lined up with the road) would
+## leave less than vehicle_gap metres to one of `keep_clear`: a pocket where
+## people get wedged.
+func _too_close_to_vehicles(spot: Vector3) -> bool:
+	var gap := float(Config.value("d4_parking", "vehicle_gap"))
+	var footprint: Vector2 = Config.value("d4_navigation", "auto_footprint")
+	var parked := Transform3D(Basis.looking_at(road_direction, Vector3.UP), spot)
+	for v: Variant in keep_clear:
+		if not is_instance_valid(v):
+			continue
+		if _box_gap(parked, (v as Node3D).global_transform, footprint) < gap:
+			return true
+	return false
+
+
+## The flat gap between two auto footprints (0 if they overlap): the nearest
+## corner of either to the other's box.
+static func _box_gap(a: Transform3D, b: Transform3D, fp: Vector2) -> float:
+	var best := INF
+	for pair: Array in [[a, b], [b, a]]:
+		var from: Transform3D = pair[0]
+		var to_inv: Transform3D = (pair[1] as Transform3D).affine_inverse()
+		for k: Vector2 in [Vector2(-fp.x, -fp.y), Vector2(fp.x, -fp.y), Vector2(fp.x, fp.y), Vector2(-fp.x, fp.y), Vector2.ZERO]:
+			var l: Vector3 = to_inv * (from * Vector3(k.x / 2.0, 0.0, k.y / 2.0))
+			var dx := maxf(absf(l.x) - fp.x / 2.0, 0.0)
+			var dz := maxf(absf(l.z) - fp.y / 2.0, 0.0)
+			best = minf(best, Vector2(dx, dz).length())
+	return best

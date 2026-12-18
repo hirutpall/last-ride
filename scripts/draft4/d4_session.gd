@@ -143,3 +143,11 @@ func debug_lines() -> Array[String]:
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+
+
+## Designer change (Draft 6): other solid vehicles already at the fight (the
+## auto Player 1 rode in, from main.gd): the navigation steers round them at
+## once, and the five autos park clear of them (D4Reinforcements.keep_clear).
+func keep_clear_of(vehicles: Array) -> void:
+	reinforcements.keep_clear = vehicles
+	fight.nav.bake(player.global_position, vehicles)

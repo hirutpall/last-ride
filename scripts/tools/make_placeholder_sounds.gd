@@ -93,6 +93,21 @@ func _initialize() -> void:
 		"bystander_arrive": _bystander_arrive(),
 		"pull_away": _pull_away(),
 		"target_switch": _target_switch(),
+		# Draft 6 cues (Milestone 3: the execution).
+		"execute_crush": _thud(45.0, 9.0, 0.8, 0.45),
+		"blood_splat": _sweep(320.0, 90.0, 0.35, 0.25, 1.4),
+		"crowd_gasp": _sweep(900.0, 500.0, 0.6, 0.12, 2.5),
+		"npc_scared": _voice(260.0, 380.0, 0.5, 800.0, 1400.0, 0.25, 0.5),
+		# Draft 6 Milestone 4: the leg strike: a sharp crack over a thud.
+		"leg_strike_crack": _thud(110.0, 18.0, 1.0, 0.3),
+		# Draft 6 Milestone 5: the blue spark (an electric zap) and a combo punch.
+		"spark_zap": _sweep(2400.0, 900.0, 0.22, 0.3, 1.2),
+		"combo_hit": _thud(130.0, 22.0, 0.35, 0.14),
+		# Draft 6 Milestone 6: the charge (a heavy rushing whoosh) and the grab (a grunt).
+		"charge_rush": _sweep(160.0, 520.0, 0.5, 0.45, 0.6),
+		"grab_grunt": _thud(95.0, 9.0, 0.6, 0.3),
+		# Draft 6 Milestone 7: the personality banner (a low rising sting).
+		"level_sting": _level_sting(),
 	}
 	for cue_name: String in sounds:
 		var path := ProjectSettings.globalize_path(FOLDER + cue_name + ".wav")
@@ -731,3 +746,11 @@ func _pull_away() -> AudioStreamWAV:
 ## The red target glow moves: a light tick.
 func _target_switch() -> AudioStreamWAV:
 	return _wav(_bell(2400.0, 0.05, 0.18, 40.0))
+
+
+## Draft 6 Milestone 7: two low bell hits, then a held higher one.
+func _level_sting() -> AudioStreamWAV:
+	var s := _bell(196.0, 0.12, 0.45, 10.0)
+	_append(s, _bell(233.0, 0.12, 0.45, 10.0))
+	_append(s, _bell(294.0, 0.7, 0.5, 4.0))
+	return _wav(s)

@@ -22,6 +22,13 @@ var crowd: D5Crowd
 var pulling: D5Pulling
 var joins: D5Joins
 var audio5: D5Audio
+var spacing: D5Spacing
+var execution: D5Execution
+var execute_button: D6ExecuteButton
+var leg_strike: D6LegStrike
+var combo: D6Combo
+var attacks: D6Attacks
+var blood: D6Blood
 
 
 func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_direction: Vector3) -> void:
@@ -69,10 +76,54 @@ func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_dir
 	joins.name = "Joins"
 	add_child(joins)
 	joins.watch(fight, crowd, pulling, glow)
+	# Draft 6: the last driver's finisher ends the fight.
+	ending.end_on_last_driver = true
+	joins.stand_down_on_last_driver = true
+	# Draft 6: attackers spread out round Player 1.
+	spacing = D5Spacing.new()
+	spacing.name = "Spacing"
+	add_child(spacing)
+	spacing.watch(fight)
+	# Draft 6 Milestone 3: the execution move.
+	execution = D5Execution.new()
+	execution.name = "Execution"
+	add_child(execution)
+	execution.watch(fight, pulling, camera)
+	execute_button = D6ExecuteButton.new()
+	execute_button.watch(execution)
+	hud._root.add_child(execute_button)
+	# Draft 6 Milestone 4: the taunt refund and the power-up leg strike.
+	leg_strike = D6LegStrike.new()
+	leg_strike.name = "LegStrike"
+	add_child(leg_strike)
+	leg_strike.watch(fight, taunt, glow, pulling, execution)
+	# Draft 6 Milestone 5: the driver combo and the blue spark.
+	combo = D6Combo.new()
+	combo.name = "Combo"
+	add_child(combo)
+	combo.watch(fight)
+	combo.camera = camera
+	# Draft 6 Milestone 6: the shoulder charge, and the grab and shove.
+	attacks = D6Attacks.new()
+	attacks.name = "Attacks"
+	add_child(attacks)
+	attacks.watch(fight, taunt, combo)
+	attacks.execution = execution
+	attacks.leg_strike = leg_strike
 	audio5 = D5Audio.new()
 	audio5.name = "Draft5Audio"
 	add_child(audio5)
 	audio5.watch(audio, fight, taunt, joins, crowd, pulling, glow)
+	audio5.watch_execution(execution)
+	audio5.watch_leg_strike(leg_strike)
+	audio5.watch_combo(combo)
+	audio5.watch_attacks(attacks)
+	# Draft 6 (designer change): a little blood on every hit, and stains.
+	blood = D6Blood.new()
+	blood.name = "Blood"
+	add_child(blood)
+	blood.watch(fight)
+	Personality.watch(fight, execution, ending)  # Draft 6 Milestone 7: the personality meter
 
 
 ## Drivers get the Draft 5 rig.
@@ -87,8 +138,11 @@ func add_driver(letter: String, build: int, at: Vector3) -> D4Driver:
 	return d
 
 
-## E taunts (the TAUNT button does the same).
+## E taunts (the TAUNT button does the same); R executes (Draft 6).
 func _unhandled_input(event: InputEvent) -> void:
+	if running and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R:
+		execution.press()  # Draft 6: R executes (the EXECUTE button does the same)
+		return
 	if running and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
 		taunt.press()
 		return
@@ -102,4 +156,6 @@ func debug_lines() -> Array[String]:
 		["none", "LIGHT", "HEAVY"][b.kind], ["ready", "ANIMATION", "EFFECT"][taunt.phase], taunt.cooldown_left,
 		crowd.bystanders.size(), joins.hostiles_fighting().size(), joins.allies_fighting().size(),
 		joins.backup_result if joins.backup_result != "" else "not yet", fight.enemies_left()])
+	lines.insert(3, "Draft 6: executions %d   windows open %d   executing %s   combos %d (blocked %d)   charges %d  grabs %d (countered %d)   personality %s (%d)   |  R execute  Esc pause" % [
+			execution.executions, execution.open.size(), "Driver " + execution.executing.letter if execution.executing else "-", combo.combos, combo.blocks, attacks.counts.charge, attacks.counts.grab, attacks.counts.grab_countered, Personality.level(), Personality.value])
 	return lines

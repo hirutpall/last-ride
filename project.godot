@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 Config="*res://scripts/autoload/config.gd"
 Meters="*res://scripts/autoload/meters.gd"
 AudioCues="*res://scripts/audio/audio_cues.gd"
+Personality="*res://scripts/autoload/personality.gd"
 
 [display]
 

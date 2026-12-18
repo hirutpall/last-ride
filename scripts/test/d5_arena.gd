@@ -62,6 +62,13 @@ var crowd: D5Crowd
 var pulling: D5Pulling
 var joins: D5Joins
 var audio5: D5Audio
+var spacing: D5Spacing
+var execution: D5Execution
+var execute_button: D6ExecuteButton
+var leg_strike: D6LegStrike
+var combo: D6Combo
+var attacks: D6Attacks
+var blood: D6Blood
 var _target_switches := 0
 
 
@@ -111,10 +118,58 @@ func _ready() -> void:
 	joins.name = "Joins"
 	add_child(joins)
 	joins.watch(fight, crowd, pulling, glow)
+	# Draft 6: the last driver's finisher ends the fight.
+	ending.end_on_last_driver = true
+	joins.stand_down_on_last_driver = true
+	# Draft 6: attackers spread out round Player 1.
+	spacing = D5Spacing.new()
+	spacing.name = "Spacing"
+	add_child(spacing)
+	spacing.watch(fight)
+	# Draft 6 Milestone 3: the execution move.
+	execution = D5Execution.new()
+	execution.name = "Execution"
+	add_child(execution)
+	execution.watch(fight, pulling, camera)
+	execute_button = D6ExecuteButton.new()
+	execute_button.watch(execution)
+	hud._root.add_child(execute_button)
+	# Draft 6 Milestone 4: the taunt refund and the power-up leg strike.
+	leg_strike = D6LegStrike.new()
+	leg_strike.name = "LegStrike"
+	add_child(leg_strike)
+	leg_strike.watch(fight, taunt, glow, pulling, execution)
+	# Draft 6 Milestone 5: the driver combo and the blue spark.
+	combo = D6Combo.new()
+	combo.name = "Combo"
+	add_child(combo)
+	combo.watch(fight)
+	combo.camera = camera
+	# Draft 6 Milestone 6: the shoulder charge, and the grab and shove.
+	attacks = D6Attacks.new()
+	attacks.name = "Attacks"
+	add_child(attacks)
+	attacks.watch(fight, taunt, combo)
+	attacks.execution = execution
+	attacks.leg_strike = leg_strike
 	audio5 = D5Audio.new()
 	audio5.name = "Draft5Audio"
 	add_child(audio5)
 	audio5.watch(audio, fight, taunt, joins, crowd, pulling, glow)
+	audio5.watch_execution(execution)
+	audio5.watch_leg_strike(leg_strike)
+	audio5.watch_combo(combo)
+	audio5.watch_attacks(attacks)
+	# Draft 6 (designer change): a little blood on every hit, and stains.
+	blood = D6Blood.new()
+	blood.name = "Blood"
+	add_child(blood)
+	blood.watch(fight)
+	# Draft 6 Milestone 7: the arena starts just after a calm snap (40,
+	# Cracked Civilian), so executions and the last finisher move the meter.
+	Personality.reset()
+	Personality.snap()
+	Personality.watch(fight, execution, ending)
 	glow.target_changed.connect(func(_t: Node3D) -> void: _target_switches += 1)
 
 
@@ -131,6 +186,9 @@ func _process(delta: float) -> void:
 	wave_line += "\nTAUNT %s   cooldown %.1f s%s   jeering %s   stunned %s   |  E taunt  0 cooldown %s" % [["ready", "ANIMATION", "EFFECT"][taunt.phase], taunt.cooldown_left, " (off)" if taunt.no_cooldown else "", taunt.jeerers.map(func(d: D4Driver) -> String: return d.letter), taunt.stunned.map(func(d: D4Driver) -> String: return d.letter), "off" if taunt.no_cooldown else "on"]
 	wave_line += "\nCROWD  bystanders %d   NPCs %d   joined %d   replacements %d   %s   |  4 NPCs now  5 one joins" % [crowd.bystanders.size(), crowd.originals.size(), joins.hostiles.size() + joins.allies.size(), crowd.replacements, "   ".join(crowd.bystanders.map(func(n: D5Npc) -> String: return "%s %s" % [n.label.replace("Bystander", "B").replace("NPC ", "N"), n.idle_clip if n.mind == D5Npc.Mind.STANDING else "walking"]))]
 	wave_line += "   |  PULLS now %d, started %d, waiting %d, hit by mistake %d   I dead body\nJOINS  hostile %d (fighting %d)   allies %d (fighting %d)   ally attacks %d   finishers %d   enemies left %d   |  5 joins against  6 joins with\nBACKUP CALL %s   |  - force a backup call" % [pulling.pulls.size(), pulling.started, pulling.waiting.size(), pulling.mistakes, joins.hostiles.size(), joins.hostiles_fighting().size(), joins.allies.size(), joins.allies_fighting().size(), (fight.brain as D5Brain).ally_attacks, joins.finishers, fight.enemies_left(), ({"": "not yet", "calling": "CALLING", "failed": "failed (hit in time)", "success": "succeeded (another joined)"} as Dictionary)[joins.backup_result]]
+	if execution:
+		wave_line += "\nEXECUTE  done %d   windows open %d   executing %s   |  R execute      COMBO  %d (blocked %d)%s   |  , always combo\nPERSONALITY  %s (%d)   executions %d   |  Esc pause" % [execution.executions, execution.open.size(), "Driver " + execution.executing.letter if execution.executing else "-", combo.combos, combo.blocks, " (ALWAYS)" if combo.force_chance >= 0.0 else "", Personality.level(), Personality.value, Personality.executions]
+		wave_line += "\nATTACKS  charges %d (hit %d, waited %d)   grabs %d (hit %d, countered %d)   lock %s   forced: %s   |  . cycle charge/grab" % [attacks.counts.charge, attacks.hits.charge, attacks.counts.charge_waits, attacks.counts.grab, attacks.hits.grab, attacks.counts.grab_countered, player.charge_lock, attacks.force if attacks.force != "" else "off"]
 	hud.debug_label.text = wave_line + "\n" + hud.debug_label.text
 	hud.debug_label.text = ("DRAFT 5   red glow on: %s   (switches %d)   blue: %d   yellow: %s   glows %s   |  C glows  M ally stand-in  U yellow\n" % [
 		("Driver " + glow.target.letter) if glow.target else "nobody", _target_switches, blues,
@@ -174,6 +232,16 @@ func _unhandled_input(event: InputEvent) -> void:
 						joins.join_hostile(pool[0])
 					else:
 						joins.join_ally(pool[0])
+				return
+			KEY_PERIOD:
+				var order := ["", "charge", "grab"]  # Draft 6: force an attack kind
+				attacks.force = order[(order.find(attacks.force) + 1) % order.size()]
+				return
+			KEY_COMMA:
+				combo.force_chance = -1.0 if combo.force_chance >= 0.0 else 1.0  # Draft 6: always combo on/off
+				return
+			KEY_R:
+				execution.press()  # Draft 6: execute
 				return
 			KEY_E:
 				taunt.press()
