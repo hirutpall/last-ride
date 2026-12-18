@@ -21,3 +21,9 @@ func value(section: String, key: String) -> Variant:
 		push_error("Config: missing value [%s] %s in %s" % [section, key, CONFIG_PATH])
 		return null
 	return _file.get_value(section, key)
+
+
+## Changes a value for this run only (the data file is not touched). The
+## Draft 5 scenes use it to put Draft 5's own timings in place of Draft 4's.
+func override(section: String, key: String, v: Variant) -> void:
+	_file.set_value(section, key, v)

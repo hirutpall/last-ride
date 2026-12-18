@@ -1600,3 +1600,352 @@ Everything is OK: `m8`, `m7`, `kd`, `m1`–`m6`, `m5b`, `m6b`, `wave`, `test_d3_
   - New `test_d4_main.gd`, all OK: Draft 4 models seated and on foot, Driver A Fat, the snap opens the Draft 4 fight with old characters and HUD hidden, the countdown runs, F strikes, the call starts the reinforcements, and sounds play.
   - Screenshots of the seated pair and of the fight.
   - `test_d3_m7` now switches Draft 4 off before checking the Draft 3 real-game path.
+
+## Draft 5 · Milestone 1: every clip on every body, and the NPC model
+
+**Designer decisions before building** (recorded at the top of the Draft 5 GDD):
+- Draft 4's attack rules stay. Triple damage and the 0.8 s heavy icon apply only during the taunt's effect.
+- The police come once every driver and every NPC still fighting is out.
+- The call lasts 3 s and the autos arrive over 2 s.
+- The heavy punch is the existing `driver_punch`; the NPC punch is the light punch.
+- During the taunt, a few attackers chosen at random play `npc_taunt` back at Player 1 instead of looking stunned.
+- The emulator run stays postponed.
+
+**What was built:**
+- **The clips:** the designer's five new Mixamo clips (`taunt`, `npc_taunt`, `npc_scared`, `drag`, `dragged`) were copied from `C:\game DeV\for claude\mixamo` into `assets/animations/mixamo/`. They went through `import_mixamo.gd` into the shared library, which now has 39 clips. `npc_taunt`, `npc_scared`, `drag` and `dragged` loop, and the drag's backward slide was taken out (the game moves bodies itself). The `taunt` is 3.3 s, longer than the GDD's 2 s placeholder, which comes up at Milestone 5.
+- **The NPC model:** new `scripts/draft5/d5_rig.gd` (`D5Rig`) extends the Draft 4 rig without changing it. It uses the Normal body shape with ordinary clothes. Shirt, trousers and skin cycle through the lists in `[d5_npc_look]`, so neighbouring NPCs differ. NPCs have sandals and no moustache. `D5Rig.all_clips()` lists every clip.
+- **The showcase:** new `scenes/test/d5_showcase.tscn` shows Player 1, a Fat, a Normal and a Thin driver, and three NPCs, all playing the same clip.
+  - Left and Right step through the clips.
+  - 1 to 5 jump to the new ones.
+  - N shows new NPC looks.
+- **Draft 4 files changed (additive only):** `[d4_animations] loop` gained the four looping Draft 5 clips. The library file gained five clips; nothing in it was changed or removed.
+
+**Checked:**
+- Compile check clean.
+- All 39 clips exist on all 7 bodies.
+- Screenshots of `taunt`, `npc_taunt`, `npc_scared`, `drag` and `dragged`: every body plays them, and the NPC look reads as ordinary people.
+
+**Milestone 1 follow-ups (designer requests):**
+- **NPCs and bystanders are dressed in white** (shirt and trousers, in slightly different whites; skin tones still vary), set in `[d5_npc_look]`.
+- **Taunt reaction (for Milestone 5):** a few attackers chosen at random play `npc_taunt` back at Player 1. The others look a bit stunned. This is recorded in the GDD decisions.
+- **The pulling hands now meet.** Measured on the real rigs:
+  - the `dragged` clip kept the body about 1 m off the ground;
+  - the puller's hands in `drag` sit about 1.0 m up, 0.8 m above a body on the floor;
+  - the driver's hands lie by his sides.
+
+  The fixes:
+  - `D5Rig` lowers clips listed in `[d5_drag] floor_clips` until the lowest box touches the floor.
+  - New `D5Reach`, a skeleton modifier that runs after the animation, bends the bones on top of any clip. It does leans, plus a two-bone arm reach to a world point.
+  - New `D5Drag` pairs a puller with a driver:
+    - the puller bends forward and the driver's chest lifts a little;
+    - the puller is placed so the shoulder-to-shoulder gap is 90% of both arm lengths;
+    - each side's meeting point splits that line by arm length, and both wrists reach it every frame (left holds left);
+    - the pair walks back at the clip's own speed (0.32 m/s).
+- **Checked:** in the showcase (key **D**: an NPC pulling a Fat driver and one pulling a Thin driver), the wrist gap measured 0.000 m on all four hands. The drivers' hips sit 0.22–0.26 m above the floor. Screenshots show the puller bent over holding the driver's raised hands.
+- **Designer's new knockdown animation.** The new `knockdown.fbx` was copied in from `C:\game DeV\for claude\mixamo` and re-imported. Measured, it had three problems: it stood still for 0.9 s before falling, travelled 1.5 m while falling, and started 40° turned from the fighting stance and ended 54° turned from the get-up's first pose. These are fixed when the library loads, in memory only; the file is unchanged. New `[d4_animations]` settings:
+  - `trim_start` cuts the first 0.9 s;
+  - `pin_hips` keeps the hips over one spot, so he falls where he stands;
+  - `knockdown` joins `align_to_stance`;
+  - new `align_to_end` turns and moves `get_up` and `helped_up` to begin where the knockdown ends.
+
+  The new code (`_trim`, `_pin_hips`, and `_align` lining up to a clip's last frame) is in `d4_animations.gd`. It is driven only by these settings, so other clips are untouched.
+  - **Checked:** the clip is now 3.6 s and he reaches the floor at 1.05 s, with no hips travel. The start matches the stance heading, and the get-up starts at the knockdown's end spot and heading. About 45° of roll remains, because he lands a little on his side and the get-up starts flat; the blend covers it. `test_d4_kd` and `test_d4_m7` are ALL OK.
+  - **Note:** the clip is shared, so Draft 4 gets the new knockdown too. The old one stays under the `draft-4` tag.
+- **Designer's new taunt animation.** The new `taunt.fbx` was copied in from `C:\game DeV\for claude\mixamo` and re-imported. It is now **1.07 s** (was 3.3 s) and plays in place. It faces square to the front like `walk` and `npc_taunt`; the 50° difference to `fight_idle` is that stance's bladed footing, so no alignment is needed. Its length matters at Milestone 5, where the GDD planned about 2 s for the pause in attacks.
+
+## Draft 5 · Milestone 2: the target glows (red, blue, yellow)
+
+- **New `scripts/draft5/d5_glow.gd` (`D5Glow`).** It lays a soft additive tint over a body's boxes (a material overlay: cheap, never full-screen), with a slow shared pulse. Colours, strength and pulse are in `[d5_glow]`.
+  - **Red:** the enemy Player 1 would hit next. Every frame it asks the very same question his strike asks: `D4Fight.pick_target` with his stick direction, or the nearest driver in front of the camera with the stick untouched. During a strike or finisher it stays on the driver he is striking. When the fight is over or he is defeated, nobody glows. A `target_changed` signal is ready for Milestone 10's `target_switch` tick.
+  - **Blue:** allies, via `set_glow(body, "blue")`. The NPCs arrive at Milestone 6; until then the arena's M key marks a driver as a stand-in.
+  - **Yellow:** Player 1 during his taunt (designer change), via `set_glow(player, "yellow")`. It will be switched on and off at Milestone 5; until then the U key stands in.
+  - **Red wins** on a body that is also blue.
+- **Strength:** first tried at 40%, which looked painted rather than glowing in the screenshot, so it is now 20%.
+- **New `scenes/test/d5_arena.tscn`** (`scripts/test/d5_arena.gd`) extends the Draft 4 arena, so every Draft 4 key still works. It adds the glow and a Draft 5 line in the readout (who is red, switches, blues, yellow). Debug keys: C glows on/off, M ally stand-in, U yellow stand-in.
+- **No Draft 4 file changed.**
+- **Tested:** new `test_d5_m2.gd`, ALL OK on two runs (the arena's builds are random).
+  - With the stick untouched, red is on the driver his strike picks, and every other driver is plain.
+  - With the stick pushed towards each of the 5 drivers in turn, red follows his pick 5 of 5.
+  - Blue on the ally stand-in and yellow on Player 1 both show.
+  - Red wins on a blue body.
+  - C clears every glow.
+  - While he strikes, red stays on the struck driver.
+  - Screenshots checked.
+- **Designer's third taunt animation** (copied in from `C:\game DeV\for claude\mixamo` and re-imported). It is **6.87 s** long and faces forward, so no alignment is needed. Measured: it starts low (hips at 0.54 m, about half standing height) and stays low for about 5.5 s, then rises to standing (hips about 1.0 m) by 6 s. The game's 0.15 s blend drops him into it from the fighting stance. Its length matters at Milestone 5.
+- **Designer change: the taunt plays faster, and he gets up faster.** `D5Rig.retime_clips()` re-times clips once, in memory, on the shared library (the file is unchanged), following `[d5_retime]`: per clip, `[from second, speed]` parts. The taunt runs ×2 up to clip second 5.0 (crouched taunting), then ×3 for his getting up. **Checked:** 6.87 s became 3.12 s; he stays crouched until 2.5 s and stands by 3.0 s (hips 0.54 → 1.02 m); a second setup doesn't speed it up again.
+- **Taunt rules recorded for Milestone 5 (GDD decision 9):** no driver or NPC starts an attack until the taunt animation has finished, and the 5 s effect timer starts only once the animation is over.
+
+## Draft 5 · Milestone 3: the wave brain
+
+- **New `scripts/draft5/d5_brain.gd` (`D5Brain`, extends `D4Brain`).** The Draft 4 parts stay: the 3 attacker slots and their 1 s refill, the extra 4th attacker in a heavy counter chain, and the helpers. What changes is that drivers no longer swing on their own rhythm. The brain sends **waves** instead:
+  - **Members:** the slot holders free to attack (up to 3).
+  - **Light (60%):** every member steps in with a light attack. Draft 4's 0.1 s light gap still spaces the wind-ups, so each can be countered.
+  - **Heavy (40%):** each member is planned heavy with 60% chance (at least one), decided before the wave starts. The heavies step in 0.25–0.6 s apart, so they can be countered and chained. The other members fall back to the circle.
+  - **Each member swings once.** The next wave starts **1 s after the last swing** of the one before.
+  - A member who is hit or busy when his turn comes starts once he is free, or drops out after 2 s. A wave is ended after 8 s at most.
+  - **The extra chain attacker** is the only one who attacks outside a wave. He comes in heavy, so he can join the chain.
+  - Kept from Draft 4: light attacks at 70% damage with the spark, heavy-counter knockdowns, chains of up to 4, and the frozen slow motion for drivers outside a heavy chain (planned heavies are not frozen).
+  - Signals `wave_started` / `wave_ended` and a `wave_log` are there for tests and the later milestones.
+- **Numbers:** new `[d5_waves]` in the data file.
+- **The Draft 5 arena** swaps its Draft 4 brain for `D5Brain`. Its readout has a wave line (kind, members, heavies, countdown to the next wave, waves so far, slot holders). Keys **7 / 8** force the next wave light / heavy.
+- **No Draft 4 file changed.** The real game still runs the Draft 4 brain until Draft 5 is switched on in it.
+- **Tested:** new `test_d5_m3.gd` (75 s of fighting, every attack countered), ALL OK. One first-run failure was a bug in the test itself (a lambda copying a number).
+  - 24 waves: 63% light.
+  - At most 3 members, at most 4 slots.
+  - Every heavy wave has a heavy, and light waves have none; 79% of heavy-wave members went heavy.
+  - No driver attacked outside a wave.
+  - The gap between waves was 1.00 s every time.
+  - Counter chains of 4 formed.
+- **Full Draft 3 / Draft 4 suite** (18 tests: d4 m1–m11, m5b, m6b, wave, kd, main; d3 m1, m7): all OK. `test_d4_m1` first failed only because it expected exactly the 34 Draft 4 clips; the library now also holds the 5 Draft 5 clips (39), so the test now counts both.
+
+## Draft 5 · Milestone 4: heavy attacks during the taunt's effect
+
+- **New `scripts/draft5/d5_reckless.gd` (`D5Reckless`).** It is the taunt's effect (designer decision 1): for its 5 s, drivers' heavies do **3× the build's damage** (Fat 45, Normal 30, Thin 21) and show their **counter icon for 0.8 s**. The rest of the time, heavies are as in Draft 4 (×1, 0.6 s).
+  - **The wind-up is lengthened during the effect.** Draft 4 heavy wind-ups are only 0.75 / 0.65 / 0.6 s, too short for a 0.8 s icon, so during the effect they are 0.95 / 0.88 / 0.82 s (Fat / Normal / Thin).
+  - **A swing keeps the numbers it started with.** A heavy begun just before the effect ends still hits triple and keeps its 0.8 s icon.
+  - The finisher pauses the effect's timer, like the countdown.
+  - `started` / `ended` signals are there for the yellow glow and the taunt at Milestone 5.
+  - Numbers in the new `[d5_reckless]` section.
+- **Draft 4 file, additive only.** `d4_driver.gd` gets `heavy_scale` (default 1) and remembers each swing's damage scale and icon time when it starts. With the defaults, Draft 4 behaves exactly as before.
+- **Draft 5 arena:** key **9** starts the effect now (a stand-in until the taunt). The readout shows "RECKLESS" and the time left.
+- **Tested:** new `test_d5_m4.gd`, ALL OK. The first run had a test bug (it punched before the driver had recovered).
+  - For each build, the heavy with the effect off does Draft 4 damage with a 0.6 s icon. With it on: triple damage and a 0.8 s icon. Lights are unchanged (70%). After the effect, heavies are back to Draft 4.
+  - A heavy started during the effect and ended mid-swing kept 45 damage and its 0.8 s icon.
+  - The effect ends by itself after 5.02 s.
+  - In real waves during the effect, every heavy icon showed for 0.80 s.
+- **Rerun with the combat tests:** `test_d5_m4` ALL OK twice (Normal build included), and `test_d5_m3`, d4 m4–m9, m5b and m6b all OK. **`test_d4_m10` is flaky:** its "autos arrive in about 1 s" check measures real-clock time, and alone it gave 1.12 s (pass), 1.29 s and 1.33 s (fails). Milestones 4–5 don't touch the reinforcements, and it passed in the Milestone 3 suite. The likely cause is a frame hitch when the new drivers are built (the animation library is now 39 clips). The Draft 5 call timing (3 s + 2 s, Milestone 9) replaces these numbers anyway. `test_d4_wave` and `test_d4_main` failed only when run alongside other Godot tests, and pass alone.
+
+## Draft 5 · Milestone 5: the taunt
+
+- **New `scripts/draft5/d5_taunt.gd` (`D5Taunt`).** E or the TAUNT button.
+  - **When he can taunt:** only when he is free, and not within the **20 s** cooldown, which starts at the press.
+  - **What he does:** his sped-up taunt clip plays once (about 3.1 s) and he gets the **soft yellow glow**. Attack, dash and counter do nothing meanwhile.
+  - **During the animation, nobody attacks** (designer decision 9). The brain holds its waves and ends the running one. An attack under way is called off, and a punch on its way hits nothing.
+  - **Reactions (designer decision 6):** **1 or 2 random drivers jeer** back with `npc_taunt`, facing him. The others look **a bit stunned**: the stunned clip at 0.6 speed. A driver who gets up meanwhile looks stunned too.
+  - **The effect timer starts only once the animation is over** (designer decision 9). Then the 5 s effect (`D5Reckless`, Milestone 4) runs, and the first wave comes 0.3 s later.
+  - **"Any attack can be countered and chained" (my interpretation, switchable):** during the effect, every wave is a full heavy wave, so every attack shows the 0.8 s icon, can join a chain and hits triple if missed. Waves come 0.6 s apart instead of 1 s. `[d5_taunt] reckless_all_heavy = false` gives normal 60/40 waves instead.
+  - **The yellow glow ends with the effect** (designer decision 8). Normal waves then resume.
+  - Signals `taunted` / `animation_ended` / `effect_ended` are there for the audio (Milestone 10, the laugh).
+- **New `scripts/draft5/d5_taunt_button.gd` (`D5TauntButton`).** A round TAUNT button on the right, between COUNTER and DASH. It is greyed out until ready, and a ring shrinks over the 20 s cooldown.
+- **Numbers:** new `[d5_taunt]` section (cooldown, jeerers, speeds, gaps, button).
+- **`D5Brain`:** `held` (no waves during the animation) and `reckless` (all-heavy waves, the shorter gap).
+- **Draft 4 file, additive only.** `d4_player.gd` gets a `TAUNT` state, added at the end of the list so the other numbers don't change, and `start_taunt()`. Attack, dash and counter ignore him while taunting.
+- **Draft 5 arena:** E taunt, 0 cooldown off/on, and a TAUNT line in the readout (phase, cooldown, who jeers, who is stunned).
+- **Fixed on the way:**
+  - A `Color` with 3 numbers stopped the data file loading; it needs 4 (the alpha).
+  - A driver stunned mid-approach kept his attack intention; the taunt now calls it off.
+- **Tested:** new `test_d5_m5.gd`, ALL OK on two runs.
+  - He taunts and glows yellow. 1–2 jeer and the rest are stunned.
+  - A second press is refused, and attack and dash do nothing meanwhile.
+  - Nobody attacks during the animation (3.05 s), and no hit got through.
+  - The effect starts only after it (4.97 s left), and the stunned drivers are back in the fight.
+  - During the effect: 6 heavy attacks and 0 light.
+  - The glow ends with the effect. The cooldown still has 11.8 s to go and the button is grey.
+  - With the cooldown off, he can taunt again.
+  - Screenshot checked.
+
+## Draft 5 · Milestone 6: the NPCs and the five bystanders
+
+- **New `scripts/draft5/d5_npc.gd` (`D5Npc`).** One NPC or bystander, on the white-clothed NPC model (`D5Rig.setup_npc`). What he does:
+  - **Walking:** to his spot near the fight. He walks, or runs when more than 6 m away, and goes round the parked autos using the Draft 4 navigation.
+  - **Standing:** faces the fight and plays a random idle (taunting `npc_taunt`, `phone_call` or scared `npc_scared`), a different one every 4–8 s. If the fight drifts 3 m from his spot he follows it. If Player 1 comes within 3.5 m he moves to a new spot.
+  - **Joined:** the stand-in until Milestone 8. He keeps 3.5 m from Player 1 in the fighting stance.
+  - `original`: one of the five from the autos (only they can join).
+- **New `scripts/draft5/d5_crowd.gd` (`D5Crowd`).**
+  - **Arrival:** when the reinforcement autos park, **one NPC gets out of each** beside its driver, giving five NPCs.
+  - **Spots:** round Player 1 at 7.5 m, at least 0.5 rad apart, at least 2 m from a parked auto.
+  - **Always five bystanders** from then on. When an NPC leaves the bystanders, a **replacement walks in** from 18 m away: along the road either way, or from the shops side.
+  - **Replacements can never join.**
+  - Signals `npc_arrived` / `replacement_called` for later milestones.
+- **Numbers:** new `[d5_crowd]` section.
+- **Draft 5 arena:**
+  - New **`scenes/test/d5_fight_start.tscn`** starts with Driver A and the call (like `d4_fight_start`), and the NPCs come with the autos.
+  - Key **4** brings the NPCs now (the autos park at once; in `d5_arena`, with no call, the five walk in).
+  - Key **5**: one NPC leaves the bystanders (join stand-in), and a replacement walks in.
+  - A CROWD line in the readout (bystanders, NPCs, joined, replacements, each bystander's idle).
+- **No Draft 4 file changed.**
+- **Fixed on the way:** an NPC who left the bystanders stopped 3 m short of Player 1, because the bystanders' "follow when 3 m off" rule applied to him too. He now has his own rule.
+- **Tested:** new `test_d5_m6.gd`, ALL OK on two runs.
+  - No NPCs before the autos. 5 NPCs from 5 autos, each getting out beside his auto.
+  - All 5 stand within 4.4 s, about 7.5 m from Player 1, spread at least 3.8 m apart, none in an auto.
+  - All play idles, and 5 of 5 changed idle within 8.5 s.
+  - When one leaves, there are still 5 bystanders. The replacement starts 19 m out, can't be taken to join, and walks in and stands in 5.4 s.
+  - The one who left goes up to 4 m from Player 1.
+  - When Player 1 walks at a bystander, the bystander moves to 7 m away.
+  - Screenshot checked.
+
+## Draft 5 · Designer change: the drivers keep a circle round Player 1
+
+- **Designer request:** attackers more spread out, always keeping a circle round Player 1, with a set radius and a set distance between them.
+- **Before (Draft 4):** each driver wandered sideways on his own, flipping direction at random. Slot holders sat at 2.4 m with a ±0.4 m step in and out, the others at 4.5 m. Only a short push kept them apart, so they bunched.
+- **Now (`D5Brain` formation):** every frame the brain gives each driver a place.
+  - **Two rings:** slot holders go on the **attack ring (2.8 m)**, the others on the **wait ring (4.8 m)**.
+  - **Equal angles** (360° ÷ number on the ring), in the order they already stand, matched with the rotation that moves them least, so nobody crosses another.
+  - **The radius is fixed** (no step in and out).
+  - **Each ring turns slowly as a whole** (0.15 rad/s, a full turn in about 42 s), changing direction every 4–8 s, so they still circle.
+  - **Walking to a place:** each driver walks round the ring (aiming at most 0.5 rad ahead) rather than across it, at up to 4 m/s, so they keep up when Player 1 runs (5 m/s).
+- **The calculation:** neighbours on a ring of radius R with n places are 2R sin(180°/n) apart.
+  - Attack ring: 3 attackers → 120° → **4.85 m** apart; 4 (chain) → **3.96 m**.
+  - Wait ring: 3 waiting → **8.3 m**; up to 8 later with NPCs → **3.67 m**.
+  - An attacker and a waiting driver 60° apart: **4.18 m**.
+  - It never drops below about 3.5 m.
+- **Numbers:** new `[d5_circle]` section.
+- **Draft 4 file, additive only.** `d4_driver.gd` gets `formation_angle` (default NAN, meaning the Draft 4 wander) and `formation_radius`, plus `_formation()`. Draft 4 is unchanged unless a Draft 5 brain sets them.
+- **Tested** (new `test_d5_circle.gd`, 25 s of fighting with Player 1 countering and walking):
+  - **Settled** (waves paused): attackers at 2.77–2.80 m, 119–122° apart; waiting drivers at 4.73–4.79 m, 180° apart. This held on every run.
+  - **While Player 1 is still:** drivers average 0.05–0.07 m off their ring, and the closest neighbours are 2.5–2.8 m apart.
+  - **The first speed was too low:** at 2.2 m/s the drivers fell behind when Player 1 ran, so it was raised to 4 m/s.
+  - **Brief bunching remains:** right after Player 1 glides or runs, or when a waiting driver walks in to take a free slot, a pair can pass within 1.5 m (2 of 60 checks in one of three runs).
+
+## Draft 5 · Milestone 7: bystanders pulling knocked-down drivers
+
+- **New `scripts/draft5/d5_pulling.gd` (`D5Pulling`).**
+  - **Who pulls:** when a driver goes down, with **70%** chance the nearest standing bystander who can get to him with 0.8 s to spare runs over. That can be an original NPC or a replacement.
+  - **How:** the bystander swings the driver round (0.5 s) so his head points the way they go, then drags him by the wrists. This is `D5Drag`, the Milestone 1 wrist pull; the hands meet exactly (0.000 m).
+  - **Designer change, where to:** towards **the road**, **the outermost circle** (where the bystanders stand, 7.5 m out) or **the nearest other bystander**, picked at random (`goal_weights`). He stops within 1 m of it, or after 3 m.
+  - **Pulling is only movement.** The time on the ground never changes. The bystander lets go 0.15 s before the get-up and puts the driver back in his lying pose, so Draft 4's get-up plays.
+  - **The last driver is never pulled.** Draft 4 already gives him 2 s on the ground and lets Player 1 hit him there.
+  - **A driver picking him up wins** (Draft 4's help halves the time): the bystander lets go when the helper reaches him.
+  - **Hit by mistake:** a Player 1 strike that lands while a pulling bystander is right in front of him (1.6 m, 50° either side) hits the bystander too. He joins against Player 1 and a replacement walks in. Fighting comes at Milestone 8. A replacement who is hit just lets go, since replacements can't join.
+  - Signals `pull_started` / `pull_ended` / `npc_hit_by_mistake`.
+- **`D5Drag`** now moves the bodies (the NPC and the driver), not just the rigs. The showcase still works, because the bodies default to the rigs.
+- **`D5Npc`** gets a `PULLING` state, during which `D5Pulling` moves him.
+- **Numbers:** new `[d5_pull]` section.
+- **Draft 4 file, additive only.** `d4_driver.gd` gets `rig_script`, so the Draft 5 arenas give drivers the Draft 5 rig whose arms can reach.
+- **Bug fix (Draft 4, in the real game too): drivers got up without the get-up animation.** Since the designer's new knockdown clip (3.6 s, shorter than the 4 s on the ground), the clip finished before the get-up time. Draft 4 only started the get-up while "knockdown" was still playing, so drivers popped up at the end with no get-up. A finished knockdown now counts as lying too. Before the fix the unpulled test driver played `knockdown` then nothing; now `knockdown` then `get_up`.
+- **Draft 5 arena:** key **I** knocks the nearest driver down and sends a bystander to pull him. There is a PULLS count in the readout.
+- **Fixed on the way:**
+  - A pull that ended at the very last frame of the knockdown clip skipped the get-up; it now ends a moment before.
+  - An edit to the data file briefly lost three pull settings; restored.
+- **Tested:** new `test_d5_m7.gd`, ALL OK on the last runs.
+  - Drivers have the Draft 5 rig.
+  - A bystander grabs with the hands meeting (0.000 m) and drags him 0.47–0.77 m.
+  - Time on the ground: 4.93–5.00 s pulled vs 5.02 s unpulled.
+  - The get-up plays.
+  - The bystander goes back to his spot.
+  - Six pulls each got closer to their goal: road, circle and bystanders all came up, at 0.5–0.9 m each.
+  - A mistaken hit makes him join and a replacement walks in.
+  - A driver picking him up wins: 3.02 s on the ground.
+  - The last driver is never pulled and is down 3.03 s (2 s + 1 s get-up).
+  - Screenshot checked.
+
+## Draft 5 — designer changes: golden aura, taunt push-back, only dead bodies are pulled (2026-12-18)
+
+- **Golden aura (new `scripts/draft5/d5_aura.gd`, `D5Aura`).** From the taunt press until the effect ends, Player 1 has a gold ring on the ground and gold sparks rising round him, on top of the yellow glow. Designer follow-up: it **pulses**. The ring brightens and swells about 1.2 times a second, and the sparks surge on each beat. It fades in and out over 0.3 s. It costs one flat quad and 24 small particles. Numbers: new `[d5_aura]` section.
+- **Taunt push-back.** Pressing Taunt pushes every attacker within 4 m 1 m straight away from Player 1 over 0.3 s (`[d5_taunt]` push_radius / push_distance / push_time).
+- **Pulling: only dead bodies** (`d5_pulling.gd` rewritten).
+  - Bystanders no longer touch a driver who is only knocked down; the drivers pick him up as in Draft 4.
+  - Every body put out for good (a driver after his finisher, a hostile NPC out of health) is dragged by the wrists by the nearest free bystander, all the way to the nearest other bystander, at 0.7 m/s. The drag clips play faster to match.
+  - If no one is free, the body waits for the next one. If the bystander he is heading for joins the fight, he heads for the bystanders' ring instead.
+  - The body stays lying in its last pose where it is left.
+  - `[d5_pull]` rewritten: pull_chance, min_drag_time, max_distance, let_go_before and goal_weights are gone; body_drag_speed, steer_rate and give_up_after are new. `D5Drag` gets a `speed`.
+  - Debug key **I** now puts the nearest driver out.
+- **Tested:**
+  - `test_d5_m5` (with new aura and push-back checks): ALL OK. The aura is on during the taunt and off after; the three attackers in range were each pushed exactly +1.00 m.
+  - `test_d5_m7` (rewritten): ALL OK.
+    - A knocked-down driver is never pulled; a driver picks him up (3.02 s down).
+    - A dead body gets a bystander at once and is dragged 7.1 m in 12.4 s, ending 1.19 m from another bystander, hands meeting (0.000 m).
+    - The bystander goes back; two bodies at once both get bystanders.
+    - Screenshot checked.
+
+## Draft 5 Milestone 8 — NPCs join either side (2026-12-18)
+
+- **New `scripts/draft5/d5_enemy.gd` (`D5Enemy`).** A hostile NPC is a Draft 4 driver (`is_npc`) with the NPC's white look.
+  - Out after **13 strikes**, no knockdowns, no blocks, no counters, no finisher.
+  - Punches light only, at 60% of a Normal driver's damage (**6**).
+  - Shares the attacker slots and waves; in a heavy wave he comes in light after the heavies.
+- **New `scripts/draft5/d5_ally.gd` (`D5Ally`).** An ally with a blue glow.
+  - Runs to the nearest standing driver and punches him every 2.5 s; each punch that lands is one strike on that driver's count.
+  - Out after **6 blows**.
+- **New `scripts/draft5/d5_joins.gd` (`D5Joins`).**
+  - Hit by mistake while pulling → joins against Player 1.
+  - Random join: once two drivers have faced finishers, a roll every 10 s at 25% (**my pick**: the GDD gives no rate).
+  - The first time two NPCs fight against Player 1: 80% one ally joins, then 40% another.
+  - Only the original five can join; each is replaced so there are always five bystanders.
+  - Signal `first_hostile` is ready for the Milestone 9 backup call.
+- **Drivers attack allies:** about 1 in 4 wave attacks go at the nearest standing ally (`ally_target_share` 0.25). Those show no counter icon or spark.
+- **Police rule:** "Drivers left" does not count hostile NPCs, but the police only come once all drivers **and** hostile NPCs are out (`D4Fight.enemies_left()`).
+- **Draft 4 files, additive only:**
+  - `d4_driver.gd`: `is_npc`, `attack_target` (approach, facing and blow go at an ally; cleared when the attack ends).
+  - `d4_fight.gd`: `enemies_left()`; `drivers_left()` skips NPCs.
+  - `d4_ending.gd`: police on `enemies_left() == 0`.
+  - `d4_brain.gd`: NPCs never help or get helped up.
+- **D5Brain:** NPCs never attack heavy; an all-NPC heavy wave becomes light.
+- **Numbers:** new `[d5_npc]` section.
+- **Draft 5 arena:** keys **5** / **6** make a bystander join against / with Player 1; new JOINS readout line.
+- **Fixed on the way:** typed filters crashed on NPCs who had joined (they are freed); the readout and lists now check for that.
+- **Tested:** new `test_d5_m8.gd`, ALL OK.
+  - A joined NPC fights as a driver, keeps his look, isn't in "Drivers left" but is in the police count; still five bystanders.
+  - His punch does 6.0; Player 1 can target him; out after exactly 13 strikes with no knockdown; never finisher-ready.
+  - His dead body is dragged to the bystanders.
+  - No random join before two finishers; one after.
+  - Two against Player 1 → two allies (chances forced to 100%), both blue.
+  - Allies landed 16 punches (driver strikes +24 with Player 1's); drivers sent 4 attacks at allies, 4 landed.
+  - Hostile NPCs never attacked heavy.
+  - All drivers out with NPCs still fighting: no police; last NPC out: police come.
+  - Screenshot checked.
+- **Full suite (Milestone 8), one test at a time.**
+  - Passed first time: d4_m1, m3, m4, m5, m6, m6b, m7, kd, m8, m9, m10, m11; d3_m1, d3_m7; d5_m2, m3, m4, m5, m6, m7, m8.
+  - Passed on a headless rerun: d4_m2, d4_m5b, d4_wave (three times in a row) and d5_circle (its screenshot step can't run headless). These need a random chain or exact frame timing, and this suite ran in a window.
+  - **d4_main:** the test's single punch was sometimes blocked and countered by the driver (Draft 4's random defence), so the call never started; the call starts on the first punch that lands. The test now turns driver defence off for that punch: ALL OK. The game is unchanged.
+
+## Draft 5 Milestone 9 — the backup call; Draft 5 call timing (2026-12-18)
+
+- **Backup call** (`D5Joins.start_backup_call`, `D5Enemy.start_backup_call`):
+  - The first NPC to join against Player 1 stops, takes out his phone and calls for **3 s**. A punch of his already on its way is called off.
+  - **New `scripts/draft5/d5_call_warning.gd` (`D5CallWarning`):** a red "!" inside a red ring that runs down over the call, floating above his head, always facing the camera and drawn on top. The "!" throbs faster as time runs out.
+  - Unlike Driver A he **can** be hit while calling. A strike that lands stops the call (failed) and he fights on.
+  - No strike in time: the call succeeds and another NPC joins against Player 1 at once. If every NPC is busy dragging a body, one drops it.
+  - Only the first NPC of a fight calls.
+  - Signals `backup_call_started` / `backup_call_ended` on `D5Joins`, ready for the Milestone 10 sounds.
+  - Numbers: new `[d5_backup]` section.
+- **Draft 5 call timing (GDD decision 3):** in the Draft 5 scenes Driver A's call lasts **3 s** and the autos arrive over **2 s** (new `[d5_call]` section). The Draft 4 game keeps 2 s + 1 s. To do that, `Config` gets `override()`, which changes a value for that run only; the data file is untouched.
+- **Draft 5 arena:** debug key **-** forces a backup call; new BACKUP CALL readout line.
+- **Tested:** new `test_d5_m9.gd`, ALL OK.
+  - Draft 5 timing: Driver A's call 3.20 s; drivers out of the autos and running in 5.14 s after the call starts.
+  - Backup call: the first hostile calls, the ring shows above his head, he plays the phone call, stands still and can be hit.
+  - Not hit: the call ends at about 3 s, he never attacked or moved (0.00 m), and another NPC joined at once. The ring goes and he fights on; the second NPC makes no call.
+  - Hit 2.1 s in: Player 1's strike landed, the call failed, no one else joined in the next 2.5 s, and he kept fighting.
+  - Only the first NPC calls.
+  - A close-up screenshot shows the "!" and the ring over the caller, phone to his ear.
+  - Reran test_d5_m6 and d5_m7: ALL OK. test_d5_m8 now skips the first NPC's call (test_d5_m9 covers it): ALL OK.
+
+## Draft 5 Milestone 10 — audio (2026-12-18)
+
+- **New `scripts/draft5/d5_audio.gd` (`D5Audio`).** It plays the 16 Draft 5 cues from the GDD on top of every Draft 4 cue, listening only to the Draft 5 parts' signals.
+  - **taunt_laugh:** the designer's recording, copied into `audio/` (mono WAV, 1.7 s).
+  - **taunt_stun:** with the laugh, when the drivers react.
+  - **wave_advance:** when a wave starts.
+  - **heavy_warning:** when a heavy's 0.8 s icon appears during the taunt effect. Outside the effect, Draft 4's counter_warning plays as before.
+  - **heavy_swing:** just before a heavy blow, through Draft 4's attack pool, so the 3-at-once limit holds.
+  - **heavy_hit:** when a heavy lands on Player 1.
+  - **npc_join / ally_join**, and **npc_call / npc_call_fail / npc_call_success** for the backup call.
+  - **npc_hit / npc_out:** for hostile NPCs and allies. `D5Ally` gets a `hit` signal for this.
+  - **bystander_arrive:** when a replacement walks in.
+  - **pull_away:** when the drag actually starts.
+  - **target_switch:** when the red glow moves, at most once per 0.12 s (`[d5_audio]`).
+- **The 15 other cues are placeholders** added to `scripts/tools/make_placeholder_sounds.gd` (it never overwrites, so real recordings dropped in under the same names are safe). `AudioCues` knows the new names.
+- **Draft 5 arena:** D5Audio is wired in.
+- **Quick check:** new `test_d5_m10.gd`, ALL OK.
+  - Every Draft 5 cue has a file; the laugh is the 1.68 s recording.
+  - In a short arena run every one of the 16 cues fired from its event. That run included a taunt, waves with heavies, a successful and a failed backup call, an ally, NPCs out and a body dragged.
+  - Reran test_d4_m11 (Draft 4 audio): ALL OK.
+- **To do:** the designer listens and says what to change.
+
+## Draft 5 Milestone 11 — postponed (2026-12-18)
+
+- The designer postponed the Android Emulator run again ("we will do later"). Draft 5 ends at Milestone 10 for now.
+
+## Draft 5 in the real game (2026-12-18)
+
+- **New `scripts/draft5/d5_session.gd` (`D5Session`, built on `D4Session`).** After the snap, the real game now plays the Draft 5 fight: the Draft 4 fight with every Draft 5 part on top.
+  - The parts: the wave brain and circle, the glows, the taunt (E or the TAUNT button) with its effect, aura and push-back, the five NPCs and bystanders, dragging dead bodies, joins and allies, the backup call, and the Draft 5 sounds.
+  - Drivers use the Draft 5 rig. Driver A's call lasts 3 s and the autos arrive over 2 s.
+- **Switch:** new `[draft5] fight = true` in the data file; false brings back the Draft 4 fight. `main.gd` picks the session from it, and the readout title says DRAFT 5.
+- **The Draft 5 test arenas stay** for debug keys (forcing waves, joins, calls). The real game has only Draft 4's N / P / L keys plus E for the taunt.
+- **Tested:** new `test_d5_main.gd`, ALL OK on two runs. The first run failed three checks: that run's first punch didn't connect in time and the test waited too short; after adding printouts it passed twice.
+  - The snap starts D5Session: Driver A on the Draft 5 rig, the wave brain, the TAUNT button on screen, the countdown running.
+  - A punch starts Driver A's call, which lasts 3.03 s; five drivers arrive; five NPCs get out and stand as bystanders; waves run.
+  - E taunts with the aura on; an NPC joins and makes the backup call; Draft 5 sounds play.
+  - Two screenshots checked: the aura round Player 1 with bystanders and the autos; the fight with a blue ally and a heavy-attack "!" icon.
+  - test_d4_main (now running the Draft 5 fight): ALL OK.

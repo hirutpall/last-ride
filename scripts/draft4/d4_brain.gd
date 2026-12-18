@@ -304,7 +304,7 @@ func _send_helpers() -> void:
 		var best: D4Driver = null
 		var best_dist := INF
 		for h: D4Driver in fight.drivers:
-			if h == d or h.has_slot or not h.can_fight() or h.is_attacking() or h.state != D4Driver.State.IDLE:
+			if h == d or h.is_npc or d.is_npc or h.has_slot or not h.can_fight() or h.is_attacking() or h.state != D4Driver.State.IDLE:
 				continue
 			if in_wave_plan(h) or fight.player.is_queued(h):
 				continue

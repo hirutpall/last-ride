@@ -77,6 +77,22 @@ func _initialize() -> void:
 		"driver_yell": _voice(170.0, 260.0, 0.55, 750.0, 1200.0, 0.2, 0.6),
 		"driver_hurt": _voice(140.0, 100.0, 0.25, 600.0, 1000.0, 0.3, 0.55),
 		"driver_death": _voice(150.0, 60.0, 1.2, 550.0, 900.0, 0.35, 0.6),
+		# Draft 5 cues (Milestone 10). taunt_laugh is the designer's recording.
+		"taunt_stun": _taunt_stun(),
+		"wave_advance": _wave_advance(),
+		"heavy_warning": _wav(_bell(980.0, 0.3, 0.5, 8.0)),
+		"heavy_swing": _whoosh(160.0, 600.0, 0.4, 0.55),
+		"heavy_hit": _thud(55.0, 8.0, 0.6, 0.45),
+		"npc_join": _npc_join(),
+		"npc_call": _npc_call(),
+		"npc_call_fail": _npc_call_fail(),
+		"npc_call_success": _npc_call_success(),
+		"ally_join": _ally_join(),
+		"npc_hit": _thud(170.0, 30.0, 0.3, 0.12),
+		"npc_out": _sweep(420.0, 140.0, 0.5, 0.3, 0.1),
+		"bystander_arrive": _bystander_arrive(),
+		"pull_away": _pull_away(),
+		"target_switch": _target_switch(),
 	}
 	for cue_name: String in sounds:
 		var path := ProjectSettings.globalize_path(FOLDER + cue_name + ".wav")
@@ -624,3 +640,94 @@ func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	wav.stereo = false
 	wav.data = data
 	return wav
+
+
+# --- Draft 5 (Milestone 10) ---------------------------------------------------
+
+## Drivers stunned by the taunt: a wobbly, dizzy whistle going down.
+func _taunt_stun() -> AudioStreamWAV:
+	var n := int(RATE * 0.7)
+	var s := PackedFloat32Array()
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / n
+		phase += TAU * (900.0 - 500.0 * t + 60.0 * sin(TAU * 7.0 * t * 0.7)) / RATE
+		s.append(sin(phase) * 0.3 * minf(1.0, t * 15.0) * (1.0 - t))
+	return _wav(s)
+
+
+## A wave stepping in: three quick shuffles of feet.
+func _wave_advance() -> AudioStreamWAV:
+	var s := PackedFloat32Array()
+	for k in 3:
+		_append(s, _clack_samples(240.0 + 40.0 * k, 0.07))
+		for i in int(RATE * 0.04):
+			s.append(0.0)
+	return _wav(s)
+
+
+## An NPC joins against Player 1: a low two-note sting, down.
+func _npc_join() -> AudioStreamWAV:
+	var s := _bell(330.0, 0.18, 0.4)
+	_append(s, _bell(247.0, 0.35, 0.4))
+	return _wav(s)
+
+
+## The backup call: a phone's short double beep, insistent.
+func _npc_call() -> AudioStreamWAV:
+	var s := PackedFloat32Array()
+	for k in 3:
+		for i in int(RATE * 0.12):
+			var t := float(i) / RATE
+			s.append(sin(TAU * 1200.0 * t) * 0.25)
+		for i in int(RATE * 0.08):
+			s.append(0.0)
+	return _wav(s)
+
+
+## The call cut off: a drop and a click.
+func _npc_call_fail() -> AudioStreamWAV:
+	var s := _whoosh_samples(1500.0, 300.0, 0.12, 0.3)
+	_append(s, _clack_samples(1400.0, 0.06))
+	return _wav(s)
+
+
+## The call got through: a rising alarm.
+func _npc_call_success() -> AudioStreamWAV:
+	var s := _bell(392.0, 0.15, 0.4)
+	_append(s, _bell(523.0, 0.15, 0.4))
+	_append(s, _bell(659.0, 0.4, 0.45))
+	return _wav(s)
+
+
+## An NPC joins Player 1's side: a bright two-note sting, up.
+func _ally_join() -> AudioStreamWAV:
+	var s := _bell(523.0, 0.15, 0.4)
+	_append(s, _bell(784.0, 0.4, 0.4))
+	return _wav(s)
+
+
+## A replacement bystander walks in: two soft steps.
+func _bystander_arrive() -> AudioStreamWAV:
+	var s := _clack_samples(180.0, 0.08)
+	for i in int(RATE * 0.25):
+		s.append(0.0)
+	_append(s, _clack_samples(170.0, 0.08))
+	return _wav(s)
+
+
+## A body dragged on the ground: a long scrape.
+func _pull_away() -> AudioStreamWAV:
+	var n := int(RATE * 0.9)
+	var s := PackedFloat32Array()
+	var low := 0.0
+	for i in n:
+		var t := float(i) / n
+		low += (randf_range(-1.0, 1.0) - low) * 0.08
+		s.append(low * 1.6 * minf(1.0, t * 8.0) * minf(1.0, (1.0 - t) * 4.0) * (0.7 + 0.3 * sin(TAU * 6.0 * t)))
+	return _wav(s)
+
+
+## The red target glow moves: a light tick.
+func _target_switch() -> AudioStreamWAV:
+	return _wav(_bell(2400.0, 0.05, 0.18, 40.0))

@@ -1,7 +1,8 @@
 extends Node3D
 ## Main scene for Mission 1 (Draft 2 ride and snap; Draft 3 fight).
 ##
-## When the snap ends, the Draft 4 fight (D4Session; [draft4] fight = false
+## When the snap ends, the Draft 5 fight (D5Session; [draft5] fight = false
+## gives the Draft 4 fight, D4Session; [draft4] fight = false
 ## brings back Draft 3) or the Draft 3 freeflow fight (FreeflowSession) takes
 ## over where the auto stopped: Player 1 against Driver A, the call, five
 ## autos, the countdown and the police. ([draft3] freeflow_fight = false
@@ -290,7 +291,9 @@ func _start_draft4_fight() -> void:
 		who.global_position += Vector3.DOWN * 100.0  # out of the way of the fight
 	hud.visible = false
 	debug_label.visible = false
-	d4 = D4Session.new()
+	# Draft 5 ([draft5] fight = true): the Draft 4 fight with every Draft 5
+	# part on top (D5Session).
+	d4 = D5Session.new() if bool(Config.value("draft5", "fight")) else D4Session.new()
 	d4.name = "Draft4Fight"
 	add_child(d4)
 	d4.start(player_at, driver_at, Track.point(confrontation.fight_distance), Track.point(1.0) - Track.point(0.0))
@@ -322,7 +325,7 @@ func _toggle_camera() -> void:
 func _update_debug_text() -> void:
 	if d4:
 		if d4.running:
-			var d4_lines: Array[String] = ["DRAFT 4 - the fight    (R restart, T fast x4)"]
+			var d4_lines: Array[String] = ["%s - the fight    (R restart, T fast x4)" % ("DRAFT 5" if d4 is D5Session else "DRAFT 4")]
 			d4_lines.append_array(d4.debug_lines())
 			d4.hud.debug_label.text = "\n".join(d4_lines)
 		return

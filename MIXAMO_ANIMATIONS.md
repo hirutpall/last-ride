@@ -115,3 +115,19 @@ Tell Claude "Mixamo files are in". Claude will then:
 4. Check every animation on Fat, Normal and Thin in the showcase scene.
 
 The Draft 3 bodies and animations are not touched.
+
+## Draft 5: new animations to download
+
+Same character (**Y Bot**) and the same download settings as above. Put the files in `assets/animations/mixamo/` next to the others. Until a file arrives, the game uses a stand-in, so nothing breaks.
+
+| File name | Search Mixamo for | In Place | Used for | Stand-in until then |
+| --- | --- | --- | --- | --- |
+| `taunt.fbx` | Taunt (pick a cocky, "come on" one about 2 s long) | — | Player 1's taunt | fight_idle |
+| `npc_taunt.fbx` | Taunt (a different one from Player 1's), or Yelling | — | Bystanders and idle NPCs jeering | idle |
+| `npc_scared.fbx` | Terrified, or Scared | — | Bystanders and idle NPCs scared | idle |
+| `drag.fbx` | Pulling, or Dragging (walking backwards pulling something) | ✔ if shown | An NPC pulling a downed driver away | step_back |
+| `dragged.fbx` | Lying (a body lying on its back; a slight struggle is fine) | — | The downed driver being pulled | the knockdown's last frame |
+
+**Not needed:** the heavy punch uses the existing `driver_punch`, the NPC punch uses the existing light punch, and the NPC phone call uses the existing `phone_call`.
+
+When they are in, tell Claude "Draft 5 mixamo files are in", and Claude reruns the importer.

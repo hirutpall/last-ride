@@ -54,8 +54,20 @@ static var _library: AnimationLibrary
 static func library() -> AnimationLibrary:
 	if _library == null:
 		_library = load(Config.value("d4_animations", "library"))
+		# Draft 5: the designer's new knockdown stands still for its first
+		# second and travels 1.5 m as it falls; trim and pin it ([d4_animations]
+		# trim_start, pin_hips), then line up the clips that follow it
+		# (align_to_end).
+		var trims: Dictionary = Config.value("d4_animations", "trim_start")
+		for clip: String in trims:
+			_trim(_library, clip, float(trims[clip]))
+		for clip: String in Config.value("d4_animations", "pin_hips"):
+			_pin_hips(_library, clip)
 		for clip: String in Config.value("d4_animations", "align_to_stance"):
 			_align(_library, clip, "fight_idle")
+		var ends: Dictionary = Config.value("d4_animations", "align_to_end")
+		for clip: String in ends:
+			_align(_library, clip, String(ends[clip]), true)
 	return _library
 
 
@@ -78,7 +90,7 @@ static func hit_time(anim_name: String) -> float:
 ## key back by that much: the clip then starts exactly as he stands, facing
 ## the way he faces, and plays on from there. (In memory only; the file on
 ## disk is unchanged.)
-static func _align(lib: AnimationLibrary, clip: String, stance: String) -> void:
+static func _align(lib: AnimationLibrary, clip: String, stance: String, to_end := false) -> void:
 	var anim := lib.get_animation(clip)
 	var ref := lib.get_animation(stance)
 	if anim == null or ref == null or anim.has_meta("aligned"):
@@ -91,7 +103,9 @@ static func _align(lib: AnimationLibrary, clip: String, stance: String) -> void:
 		return
 	# The turn between the two first frames, about the vertical only.
 	var q0: Quaternion = anim.track_get_key_value(rot, 0)
-	var r0: Quaternion = ref.track_get_key_value(ref_rot, 0)
+	# (Draft 5: or with `stance`'s LAST frame, for a clip that follows it,
+	# like get_up after knockdown.)
+	var r0: Quaternion = ref.track_get_key_value(ref_rot, ref.track_get_key_count(ref_rot) - 1 if to_end else 0)
 	var facing: Vector3 = Basis(q0 * r0.inverse()) * Vector3.FORWARD
 	var yaw := atan2(-facing.x, -facing.z)
 	# A designer turn on top ([d4_animations] align_extra_turn, degrees, +
@@ -105,13 +119,55 @@ static func _align(lib: AnimationLibrary, clip: String, stance: String) -> void:
 		var start := Vector3(p0.x, 0.0, p0.z)
 		var home := Vector3.ZERO
 		if ref_pos >= 0:
-			var rp: Vector3 = ref.track_get_key_value(ref_pos, 0)
+			var rp: Vector3 = ref.track_get_key_value(ref_pos, ref.track_get_key_count(ref_pos) - 1 if to_end else 0)
 			home = Vector3(rp.x, 0.0, rp.z)
 		for i in anim.track_get_key_count(pos):
 			var p: Vector3 = anim.track_get_key_value(pos, i)
 			anim.track_set_key_value(pos, i, undo * (p - start) + home)
 	anim.set_meta("aligned", rad_to_deg(yaw))
 
+
+
+## Draft 5: cuts the first `seconds` off `clip` (in memory only).
+static func _trim(lib: AnimationLibrary, clip: String, seconds: float) -> void:
+	var anim := lib.get_animation(clip)
+	if anim == null or anim.has_meta("trimmed") or seconds <= 0.0 or seconds >= anim.length:
+		return
+	for t in anim.get_track_count():
+		var type := anim.track_get_type(t)
+		var first: Variant
+		if type == Animation.TYPE_ROTATION_3D:
+			first = anim.rotation_track_interpolate(t, seconds)
+		elif type == Animation.TYPE_POSITION_3D:
+			first = anim.position_track_interpolate(t, seconds)
+		else:
+			continue
+		var keep := []
+		for k in anim.track_get_key_count(t):
+			var at := anim.track_get_key_time(t, k)
+			if at > seconds:
+				keep.append([at - seconds, anim.track_get_key_value(t, k)])
+		while anim.track_get_key_count(t) > 0:
+			anim.track_remove_key(t, 0)
+		anim.track_insert_key(t, 0.0, first)
+		for k: Array in keep:
+			anim.track_insert_key(t, k[0], k[1])
+	anim.length -= seconds
+	anim.set_meta("trimmed", seconds)
+
+
+## Draft 5: keeps the hips over the same spot on the ground for the whole
+## clip (the body falls where he stands; the game moves him itself).
+static func _pin_hips(lib: AnimationLibrary, clip: String) -> void:
+	var anim := lib.get_animation(clip)
+	var pos := _hips_track(anim, Animation.TYPE_POSITION_3D) if anim else -1
+	if pos < 0 or anim.has_meta("pinned"):
+		return
+	var p0: Vector3 = anim.track_get_key_value(pos, 0)
+	for k in anim.track_get_key_count(pos):
+		var p: Vector3 = anim.track_get_key_value(pos, k)
+		anim.track_set_key_value(pos, k, Vector3(p0.x, p.y, p0.z))
+	anim.set_meta("pinned", true)
 
 static func _hips_track(anim: Animation, kind: int) -> int:
 	for t in anim.get_track_count():

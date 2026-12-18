@@ -219,6 +219,12 @@ func remove_driver(d: Node3D) -> void:
 
 ## Milestone 7: drivers not yet out for good (the HUD's "Drivers left").
 func drivers_left() -> int:
+	return drivers.filter(func(d: Node3D) -> bool: return not d.out and not d.is_npc).size() + incoming
+
+
+## Draft 5: drivers left plus hostile NPCs still fighting (the police come
+## when this reaches 0).
+func enemies_left() -> int:
 	return drivers.filter(func(d: Node3D) -> bool: return not d.out).size() + incoming
 
 

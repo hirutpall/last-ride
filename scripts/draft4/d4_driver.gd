@@ -105,6 +105,12 @@ var _swing_hit_at := 0.0
 var _swing_done := false
 var _windup := 0.65
 var _icon_time := 0.6
+## Draft 5 (D5Reckless, the taunt's effect): his heavies hit for heavy_scale
+## times his build's damage. A swing keeps the damage and icon time it
+## started with.
+var heavy_scale := 1.0
+var _swing_scale := 1.0
+var _swing_icon := 0.6
 var _light_windup := 0.45
 var _light_damage := 0.7
 var _needed: Array = [6, 5, 4, 3]
@@ -123,11 +129,27 @@ var _speed_loss := 0.07
 var _tween: Tween
 
 
+## Draft 5: the rig class to build (null: D4Rig). The Draft 5 arena uses
+## D5Rig, whose arms can reach (pulling a downed driver by the wrists).
+var rig_script: Script
+## Draft 5 (D5Brain formation): his place on a ring round Player 1, an angle
+## (radians, NAN = none: the Draft 4 sideways wander) at formation_radius.
+var formation_angle := NAN
+var formation_radius := 0.0
+## Draft 5: a hostile NPC fighting as a driver (D5Enemy): not counted in
+## "Drivers left", never helps or is helped.
+var is_npc := false
+## Draft 5: who his current attack goes at (null: Player 1). The brain sends
+## some attacks at an ally NPC (anything with take_hit(from, damage) and
+## is_out()). Cleared when the attack ends.
+var attack_target: Node3D
+
+
 ## Call before adding him to the scene.
 func setup(driver_letter: String, driver_build: int, trousers: Color, towel: bool) -> void:
 	letter = driver_letter
 	build = driver_build
-	rig = D4Rig.new()
+	rig = rig_script.new() if rig_script else D4Rig.new()
 	rig.build = build
 	rig.setup(HumanoidRig.Look.DRIVER, Config.value("humanoid", "driver_shirt_color"), towel, trousers)
 	add_child(rig)
@@ -326,6 +348,8 @@ func swing() -> void:
 	_set_state(State.SWING)
 	_swing_done = false
 	var windup := _windup if heavy else _light_windup
+	_swing_scale = heavy_scale if heavy else 1.0
+	_swing_icon = _icon_time
 	_swing_hit_at = windup
 	dodged = false
 	velocity = Vector3.ZERO
@@ -408,14 +432,20 @@ func _physics_process(delta: float) -> void:
 				_swing_done = true
 				# A light blow during a heavy counter chain is harmless (designer change).
 				var harmless: bool = not heavy and p != null and p.heavy_chain_running()
-				if p and not dodged and not harmless and D4Player.flat_distance(p.global_position, global_position) <= _n.driver_punch_reach:
-					if p.take_hit(self, D4Builds.damage(build) * (1.0 if heavy else _light_damage)):
+				if _ally_target_ok():
+					if D4Player.flat_distance(attack_target.global_position, global_position) <= _n.driver_punch_reach + 0.2:
+						if attack_target.take_hit(self, D4Builds.damage(build) * (_swing_scale if heavy else _light_damage)):
+							punches_landed += 1
+				elif p and not dodged and not harmless and D4Player.flat_distance(p.global_position, global_position) <= _n.driver_punch_reach:
+					if p.take_hit(self, D4Builds.damage(build) * (_swing_scale if heavy else _light_damage)):
 						punches_landed += 1
 			if _swing_done and state_time >= _swing_hit_at + _n.punch_recover:
 				_set_state(State.IDLE)
 				_set_mind(Mind.RETREATING)
 		State.DOWN:
-			if state_time >= _state_length - _getup_len and rig.current() == "knockdown":
+			# (A finished knockdown clip, current "", still counts: the clip is
+			# shorter than his time on the ground.)
+			if state_time >= _state_length - _getup_len and (rig.current() == "knockdown" or (rig.current() == "" and rig.anim.assigned_animation == "knockdown")):
 				if _helped and helper and is_instance_valid(helper):
 					# Pulled up by his helper: both clips together.
 					_play("helped_up", rig.length_of("helped_up") / _getup_len, 0.0)
@@ -473,7 +503,7 @@ func _think(delta: float) -> void:
 		Mind.IDLE:
 			if has_slot:
 				_set_mind(Mind.CIRCLING)
-			v = _ring(toward, dist, _n.wait_distance, _n.wait_speed, side, delta)
+			v = _ring(toward, dist, _n.wait_distance, _n.wait_speed, side, delta) if is_nan(formation_angle) else _formation(p, delta)
 		Mind.CIRCLING:
 			if not has_slot:
 				_set_mind(Mind.IDLE)
@@ -482,8 +512,13 @@ func _think(delta: float) -> void:
 			else:
 				_phase += delta * TAU / _n.step_period
 				var ring: float = _n.circle_distance + sin(_phase) * _n.step_in_out
-				v = _ring(toward, dist, ring, _n.circle_speed, side, delta)
+				v = _ring(toward, dist, ring, _n.circle_speed, side, delta) if is_nan(formation_angle) else _formation(p, delta)
 		Mind.ATTACKING:
+			if _ally_target_ok():
+				var ta := attack_target.global_position - global_position
+				ta.y = 0.0
+				dist = ta.length()
+				toward = ta / dist if dist > 0.01 else toward
 			if dist <= _n.punch_distance + 0.1:
 				# Light wind-ups come at least light_gap apart (designer change):
 				# too soon after another, he holds until the gap has passed.
@@ -497,7 +532,7 @@ func _think(delta: float) -> void:
 		Mind.RETREATING:
 			if has_slot and mind_time >= _n.retreat_min and _swing_clock >= _swing_due:
 				_attack()
-			elif dist >= _n.circle_distance - 0.1:
+			elif dist >= (_n.circle_distance if is_nan(formation_angle) else formation_radius) - 0.1:
 				_set_mind(Mind.CIRCLING if has_slot else Mind.IDLE)
 			else:
 				v = -toward * _n.retreat_speed
@@ -607,6 +642,12 @@ func _play(clip: String, speed: float, from: float) -> void:
 
 
 func _face_player(delta: float) -> void:
+	if _ally_target_ok() and (mind == Mind.ATTACKING or state == State.SWING):
+		var at := attack_target.global_position - global_position
+		at.y = 0.0
+		if at.length() > 0.05:
+			rotation.y = lerp_angle(rotation.y, atan2(-at.x, -at.z), clampf(_n.turn_speed * delta, 0.0, 1.0))
+		return
 	var p := fight.player if fight else null
 	if p == null:
 		return
@@ -622,6 +663,8 @@ func _set_state(s: State) -> void:
 
 
 func _set_mind(m: Mind) -> void:
+	if m != Mind.ATTACKING and state != State.SWING:
+		attack_target = null
 	mind = m
 	mind_time = 0.0
 
@@ -646,7 +689,7 @@ func time_to_blow() -> float:
 ## The counter icon shows (heavy attacks only): the last icon_time seconds
 ## of his wind-up, until Player 1 dodges the punch.
 func counter_open() -> bool:
-	return heavy and is_winding_up() and not dodged and time_to_blow() <= _icon_time
+	return heavy and is_winding_up() and not dodged and time_to_blow() <= _swing_icon and not _ally_target_ok()
 
 
 ## He blocks one of Player 1's strikes and hits back (an ordinary strike,
@@ -690,7 +733,7 @@ func _update_icon() -> void:
 		var top: Vector3 = head.global_position if head else global_position + Vector3.UP * 1.7
 		icon.global_position = top + Vector3.UP * float(Config.value("d4_counter", "icon_height"))
 		# Pulses as the blow comes near.
-		icon.scale = Vector3.ONE * (1.0 + 0.25 * (1.0 - time_to_blow() / _icon_time))
+		icon.scale = Vector3.ONE * (1.0 + 0.25 * (1.0 - time_to_blow() / _swing_icon))
 
 
 ## Walking up to punch, or punching.
@@ -760,7 +803,7 @@ func heavy_attacking() -> bool:
 ## The spark shows: a light attack's whole wind-up, until Player 1 dodges it.
 ## Counter now counters it alone (no chain).
 func light_open() -> bool:
-	return not heavy and is_winding_up() and not dodged and not _lights_off()
+	return not heavy and is_winding_up() and not dodged and not _lights_off() and not _ally_target_ok()
 
 
 func _build_spark() -> void:
@@ -994,3 +1037,24 @@ func _navigate(v: Vector3, p: Node3D, delta: float) -> Vector3:
 		_stuck_time = 0.0
 		_stuck_at = global_position
 	return v
+
+
+## Draft 5: walks to his formation place (formation_angle on a ring of
+## formation_radius round Player 1), round the ring rather than across it:
+## he aims at most [d5_circle] max_step_angle ahead along the ring.
+func _formation(p: Node3D, _delta: float) -> Vector3:
+	var from_p := global_position - p.global_position
+	from_p.y = 0.0
+	var now := atan2(from_p.z, from_p.x)
+	var step := clampf(angle_difference(now, formation_angle), -float(Config.value("d5_circle", "max_step_angle")), float(Config.value("d5_circle", "max_step_angle")))
+	var a := now + step
+	var goal := p.global_position + Vector3(cos(a), 0.0, sin(a)) * formation_radius
+	var v := goal - global_position
+	v.y = 0.0
+	return v * float(Config.value("d5_circle", "gain")) if v.length() * float(Config.value("d5_circle", "gain")) <= float(Config.value("d5_circle", "speed")) \
+			else v.normalized() * float(Config.value("d5_circle", "speed"))
+
+
+## Draft 5: his attack goes at a standing ally.
+func _ally_target_ok() -> bool:
+	return attack_target != null and is_instance_valid(attack_target) and not attack_target.is_out()

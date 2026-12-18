@@ -30,7 +30,7 @@ extends CharacterBody3D
 ## police come: D4Ending).
 ## Numbers: [d4_freeflow], [d4_reactions] and [d4_counter] in the data file.
 
-enum State { FREE, STRIKE, DASH, HIT, DASH_IN, COUNTER, FINISHER, DEFEATED }
+enum State { FREE, STRIKE, DASH, HIT, DASH_IN, COUNTER, FINISHER, DEFEATED, TAUNT }
 
 var fight: D4Fight
 ## Camera used to turn stick input into a world direction.
@@ -156,6 +156,8 @@ func attack() -> void:
 				_buffered_attack = true
 		State.FINISHER:
 			pass  # Milestone 8: nothing until the finisher ends
+		State.TAUNT:
+			pass  # Draft 5: nothing until the taunt animation ends
 		State.DASH, State.DASH_IN, State.COUNTER:
 			_buffered_attack = true
 
@@ -164,7 +166,7 @@ func attack() -> void:
 func dash() -> void:
 	if fight and fight.over:
 		return
-	if state == State.DASH or state == State.DASH_IN or state == State.HIT or state == State.COUNTER or state == State.FINISHER or state == State.DEFEATED or _dash_ready_in > 0.0:
+	if state == State.DASH or state == State.DASH_IN or state == State.HIT or state == State.COUNTER or state == State.FINISHER or state == State.DEFEATED or state == State.TAUNT or _dash_ready_in > 0.0:
 		return
 	if state == State.STRIKE and not _impact_done:
 		return  # mid-swing: the blow comes out first
@@ -239,6 +241,10 @@ func _physics_process(delta: float) -> void:
 			_process_strike()
 		State.FINISHER:
 			_process_finisher()
+		State.TAUNT:
+			velocity = Vector3.ZERO
+			if state_time >= _taunt_length:
+				_finish()
 		State.DEFEATED:
 			velocity = Vector3.ZERO
 		State.DASH:
@@ -442,7 +448,7 @@ func _process_strike() -> void:
 func counter() -> void:
 	if fight and fight.over:
 		return
-	if state == State.HIT or state == State.COUNTER or state == State.DASH or state == State.FINISHER or state == State.DEFEATED:
+	if state == State.HIT or state == State.COUNTER or state == State.DASH or state == State.FINISHER or state == State.DEFEATED or state == State.TAUNT:
 		return
 	var d := _counterable()
 	if d == null:
@@ -867,3 +873,20 @@ func stand_down() -> void:
 	_buffered_attack = false
 	if state != State.FINISHER and state != State.DEFEATED:
 		_end_counter()
+
+
+## Draft 5 (D5Taunt): plays his taunt clip once; he stands, and attack,
+## dash and counter do nothing until it ends. Only from FREE. Returns the
+## clip's length (0: he couldn't taunt now).
+var _taunt_length := 0.0
+func start_taunt() -> float:
+	if state != State.FREE or (fight and fight.over):
+		return 0.0
+	_stop_tween()
+	velocity = Vector3.ZERO
+	state = State.TAUNT
+	state_time = 0.0
+	_buffered_attack = false
+	_taunt_length = rig.length_of("taunt")
+	rig.play("taunt", 1.0, 0.0)
+	return _taunt_length

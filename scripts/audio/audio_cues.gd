@@ -31,6 +31,10 @@ const CUE_NAMES := [
 	"player_punch_swing", "player_kick_swing", "player_punch", "player_kick",
 	"player_hurt", "player_death", "slowmo_engage", "driver_yell", "driver_hurt",
 	"driver_death",
+	# Draft 5 (Milestone 10; D5Audio). taunt_laugh is the designer's recording.
+	"taunt_laugh", "taunt_stun", "wave_advance", "heavy_warning", "heavy_swing", "heavy_hit",
+	"npc_join", "npc_call", "npc_call_fail", "npc_call_success", "ally_join", "npc_hit",
+	"npc_out", "bystander_arrive", "pull_away", "target_switch",
 ]
 ## Cues that repeat until stopped.
 const LOOPING_CUES := ["engine_rev", "player_low_health", "police_siren"]

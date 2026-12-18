@@ -53,7 +53,7 @@ func begin(f: D4Fight, h: D4Hud, cam: Node3D) -> void:
 		counting = false
 		_call_after_pause("defeated"))
 	f.driver_out.connect(func(_d: Node3D) -> void:
-		if f.drivers_left() == 0 and not f.player.is_defeated():
+		if f.enemies_left() == 0 and not f.player.is_defeated():
 			counting = false  # the clock stops at the last driver out
 			_call_after_pause("all_out"))
 
@@ -93,8 +93,8 @@ func police_arrive(why: String) -> void:
 			float(Config.value("defeat", "police_drive_time")))
 	await police.arrived
 	await get_tree().create_timer(float(Config.value("defeat", "end_screen_delay")), true, false, true).timeout
-	var total := fight.drivers.size()
-	var out := total - fight.drivers_left()
+	var total := fight.drivers.filter(func(d: Node3D) -> bool: return not d.is_npc).size()
+	var out := maxi(total - fight.drivers_left(), 0)
 	if why == "defeated":
 		hud.show_end_screen("THE POLICE ARRIVED",
 			"Player 1 was beaten down. Drivers put out: %d of %d.\nThe police broke up the fight. Game over (for now)." % [out, total])
