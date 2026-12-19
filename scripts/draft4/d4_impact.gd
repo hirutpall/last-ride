@@ -75,8 +75,9 @@ func _on_player_hit(driver: Node3D) -> void:
 
 ## Flash, sparks and a shake at `at`.
 func hit_at(at: Vector3, heavy: bool) -> void:
-	_flash(at, _n.heavy_flash_size if heavy else _n.flash_size)
-	_sparks(at, _n.heavy_spark_count if heavy else _n.spark_count)
+	if not _d7_waves_instead():
+		_flash(at, _n.heavy_flash_size if heavy else _n.flash_size)
+		_sparks(at, _n.heavy_spark_count if heavy else _n.spark_count)
 	if camera:
 		camera.shake(_n.shake_heavy if heavy else _n.shake_light)
 
@@ -230,8 +231,9 @@ func _finisher_blow(driver: Node3D, last: bool) -> void:
 	var f := func(k: String) -> float: return float(Config.value("d4_finisher", k))
 	var part := "head" if driver.last_reaction == "hit_head" else "spine"
 	var at := _contact(driver, part, fight.player)
-	_flash(at, f.call("final_flash_size" if last else "blow_flash_size"))
-	_sparks(at, int(f.call("final_sparks" if last else "blow_sparks")), f.call("blow_spark_speed"))
+	if not _d7_waves_instead():
+		_flash(at, f.call("final_flash_size" if last else "blow_flash_size"))
+		_sparks(at, int(f.call("final_sparks" if last else "blow_sparks")), f.call("blow_spark_speed"))
 	if camera:
 		camera.shake(f.call("final_shake" if last else "blow_shake"))
 	_hit_stop(f.call("final_stop" if last else "blow_stop"), f.call("stop_speed"))
@@ -252,3 +254,10 @@ func _hit_stop(time: float, speed: float) -> void:
 ## ends (without putting back the slow-motion speed it saved).
 func _on_finisher_ended(_driver: Node3D, _heal: float) -> void:
 	stopping = false
+
+
+## Draft 7 designer change ([d7_blur] waves_instead_of_sparks): hits on
+## enemies show D7Blur's shockwave rings instead of the yellow flash and
+## sparks (Player 1 being hit keeps his flash).
+func _d7_waves_instead() -> bool:
+	return bool(Config.value("d7_blur", "enabled")) and bool(Config.value("d7_blur", "waves_instead_of_sparks"))

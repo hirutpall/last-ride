@@ -318,6 +318,9 @@ func take_slot(attack_now := false) -> void:
 ## his next knockdown; `knock_out_count` (a countered heavy, designer
 ## change) completes that count at once.
 func take_strike(from: Node3D, move: String, heavy: bool, knock_out_count := false) -> void:
+	if d7_opening_guard():
+		d7_shrugged += 1
+		return  # Draft 7 ([d7_opening]): after the first strike he ignores hits until his call
 	if fight:
 		fight.body_hit.emit(self, from, move, heavy, 0.0)  # Draft 6: the blood (D6Blood)
 	strikes_taken += 1
@@ -329,8 +332,8 @@ func take_strike(from: Node3D, move: String, heavy: bool, knock_out_count := fal
 		helps_stopped += 1
 		stop_help()  # Player 1 hit the helper: the help stops
 	if knockdowns < _needed.size():
-		count = int(_needed[knockdowns]) if knock_out_count else count + 1
-		if count >= int(_needed[knockdowns]):
+		count = needed_now() if knock_out_count else count + 1
+		if count >= needed_now():  # (Draft 7: + d7_extra for each return)
 			_knocked_down(from)
 			return
 	if state == State.DOWN:
@@ -411,6 +414,7 @@ func knock_down(time := -1.0, getup := -1.0) -> void:
 ## His count is complete: a knockdown (the next one needs fewer strikes).
 func _knocked_down(from: Node3D) -> void:
 	count = 0
+	d7_extra = 0  # Draft 7: the return penalty ends with the knockdown
 	knockdowns += 1
 	rig.injury = knockdowns  # slumps and limps more (Milestone 7)
 	last_reaction = "knockdown"
@@ -428,7 +432,7 @@ func _knocked_down(from: Node3D) -> void:
 ## Strikes still needed for his next knockdown (0 once he needs the
 ## finisher).
 func strikes_to_knockdown() -> int:
-	return int(_needed[knockdowns]) - count if knockdowns < _needed.size() else 0
+	return needed_now() - count if knockdowns < _needed.size() else 0
 
 
 ## Four knockdowns done: only the finisher (Milestone 8) puts him out.
@@ -454,11 +458,17 @@ func _physics_process(delta: float) -> void:
 				_swing_done = true
 				# A light blow during a heavy counter chain is harmless (designer change).
 				var harmless: bool = not heavy and p != null and p.heavy_chain_running()
-				if _ally_target_ok():
+				if has_meta("d7_counter_back"):
+					remove_meta("d7_counter_back")  # Draft 7: his counter (D7CounterBack)
+					if p and not dodged:
+						D7CounterBack.punish(self, p)
+					else:
+						_damage_override = -1.0
+				elif _ally_target_ok():
 					if D4Player.flat_distance(attack_target.global_position, global_position) <= _n.driver_punch_reach + 0.2:
 						if attack_target.take_hit(self, _blow_damage()):
 							punches_landed += 1
-				elif p and not dodged and not harmless and D4Player.flat_distance(p.global_position, global_position) <= _n.driver_punch_reach:
+				elif p and not dodged and not harmless and not (no_hit_back() and player_on_me()) and D4Player.flat_distance(p.global_position, global_position) <= _n.driver_punch_reach:  # (Draft 7: not while Player 1 is attacking him)
 					if p.take_hit(self, _blow_damage()):
 						punches_landed += 1
 			if _swing_done and state_time >= _swing_hit_at + _n.punch_recover:
@@ -829,6 +839,8 @@ func defend_roll() -> String:
 	var roll := randf()
 	var counter: float = Config.value("d4_defence", "counter_chance")
 	if roll < counter:
+		if no_hit_back():
+			return "land"  # Draft 7: the one being attacked never hits back
 		return "counter"
 	if roll < counter + float(Config.value("d4_defence", "block_chance")):
 		return "block"
@@ -1192,7 +1204,9 @@ func note_player_hit() -> void:
 
 ## He may not start a new attack (Player 1 is hitting him).
 func hit_locked() -> bool:
-	return _hit_lock > 0.0 and bool(Config.value("d7_hit_lock", "enabled"))
+	if d7_opening_guard():
+		return false  # Draft 7 ([d7_opening]): nothing stops his opening charge
+	return (_hit_lock > 0.0 or player_on_me()) and bool(Config.value("d7_hit_lock", "enabled"))
 
 
 ## Draft 7: another enemy closer than [d7_spacing] min_gap: the one farther
@@ -1241,3 +1255,52 @@ func _steps_in() -> bool:
 	if to.length() > float(Config.value("d7_step_in", "face_range")) or to.length() < 0.01:
 		return false
 	return to.normalized().dot(-global_transform.basis.z) > 0.7
+
+
+## Draft 7 designer change ([d7_hit_lock] no_hit_back): the enemy Player 1
+## is attacking never hits him back: no counter when his strike lands
+## (defend_roll), no hit-back in a counter chain, and a punch or grab he was
+## already winding up hits nothing while Player 1's strike or dash at him
+## is under way. (Only other attackers can interrupt Player 1.)
+func no_hit_back() -> bool:
+	return bool(Config.value("d7_hit_lock", "enabled")) and bool(Config.value("d7_hit_lock", "no_hit_back"))
+
+
+## Player 1's strike or dash is aimed at him and hasn't landed yet.
+func player_on_me() -> bool:
+	if fight == null or fight.player == null:
+		return false
+	var p := fight.player
+	if p.target != self:
+		return false
+	if p.state == D4Player.State.DASH_IN:
+		return true
+	return p.state == D4Player.State.STRIKE and not p._impact_done
+
+
+## Draft 7 designer change ([d7_switch] return_extra): extra strikes his
+## current knockdown needs, return_extra (2) each time Player 1 comes back to
+## him after switching away (D4Player._d7_too_long_on), up to max_extra; back
+## to 0 at his knockdown.
+var d7_extra := 0
+
+
+## Strikes his next knockdown needs, with the return penalty.
+func needed_now() -> int:
+	if knockdowns >= _needed.size():
+		return 0
+	return int(_needed[knockdowns]) + d7_extra
+
+
+# --- Draft 7: the opening driver can't be stopped ([d7_opening]) ---------------
+# From Player 1's first strike (lunge_back_and_call) until his phone call
+# starts (_start_call), strikes don't flinch, push, count or knock him down:
+# he does his shoulder charge and makes the call. take_strike returns early;
+# D4Player._process_strike skips the block/counter rolls for him.
+
+## Strikes he shrugged off this way (tests and the readout).
+var d7_shrugged := 0
+
+
+func d7_opening_guard() -> bool:
+	return _call_pending and bool(Config.value("d7_opening", "unstoppable"))

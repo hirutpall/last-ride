@@ -31,6 +31,8 @@ var counter_slow: D7CounterSlow
 var fist_sparks: D7FistSparks
 var hit_weight: D7HitWeight
 var body_react: D7BodyReact
+var charge_aura: D7ChargeAura
+var motion_blur: D7Blur
 var attacks: D6Attacks
 var blood: D6Blood
 
@@ -125,6 +127,16 @@ func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_dir
 	body_react.name = "BodyReact"
 	add_child(body_react)
 	body_react.watch(fight)
+	charge_aura = D7ChargeAura.new()  # Draft 7: the brute's purple charge aura
+	charge_aura.name = "ChargeAura"
+	add_child(charge_aura)
+	charge_aura.watch(fight)
+	motion_blur = D7Blur.new()  # Draft 7: motion blur and shockwaves
+	motion_blur.name = "MotionBlur"
+	add_child(motion_blur)
+	motion_blur.watch(fight, leg_strike)
+	if taunt.has_method("on_combo_dodged"):
+		combo.combo_blocked.connect(taunt.on_combo_dodged)  # Draft 7: a dodged combo heals
 	# Draft 6 Milestone 6: the shoulder charge, and the grab and shove.
 	attacks = D6Attacks.new()
 	attacks.name = "Attacks"

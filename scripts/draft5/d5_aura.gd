@@ -16,8 +16,13 @@ var _strength := 0.0
 var _t := 0.0
 
 
+## Draft 7: another colour (alpha > 0), set before adding it (the brute's
+## purple charge aura, D7ChargeAura).
+var color := Color(0, 0, 0, 0)
+
+
 func _ready() -> void:
-	var c: Color = Config.value("d5_aura", "color")
+	var c: Color = color if color.a > 0.0 else Config.value("d5_aura", "color")
 	# The ring: a flat quad with a radial gold gradient, brightest in a band.
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.55, 0.8, 1.0])

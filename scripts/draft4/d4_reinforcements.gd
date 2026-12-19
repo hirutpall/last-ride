@@ -140,7 +140,9 @@ func parking_spots() -> Array:
 	var spacing := float(Config.value("d4_parking", "park_spacing"))
 	var p := fight.player.global_position
 	var along := (p - road_point).dot(road_direction) + float(Config.value("d4_parking", "park_ahead"))
-	var row_centre := road_point + road_direction * along + _side() * float(Config.value("d4_parking", "park_side"))
+	# Draft 7 designer change ([d7_layout]): the far side of the road.
+	var far := -1.0 if bool(Config.value("d7_layout", "enabled")) else 1.0
+	var row_centre := road_point + road_direction * along + _side() * far * float(Config.value("d4_parking", "park_side"))
 	var clear := float(Config.value("d4_parking", "clear_radius"))
 	var spots: Array = []
 	# Designer change (Draft 6): a spot too close to another vehicle (the

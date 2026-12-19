@@ -3174,3 +3174,292 @@ The design document `THE LAST RIDE Draft 7 Game Design Document.md` is copied in
   - the multi-touch check of the stick and fight buttons;
   - performance with the full cast.
 - If it stutters, the first things to lower are the Draft 7 additions: `[d6_combo] blur_*` (the head blur was raised), `[d7_sparks] count`, `[d7_body_react] max_active`.
+
+## Draft 7: slow-mo sped up (designer change, 2026-12-19)
+
+- `[d7_counter_slow] speed` 0.2 → 0.3 (70% slower).
+- `[d7_chain_slow] speed` 0.2 → 0.3 (70% slower). Chain joiners are never slower than this.
+- `[d6_combo] focus_speed` 0.3 → 0.4 (60% slower).
+
+## Draft 7: an uncluttered fight layout (designer change, 2026-12-19)
+
+- **Problem:** autos (+3.5 m from the road's centre line), dragged bodies (+6.8 m) and bystanders (+5–5.5 m) all sat in one strip between the road and the fight (centre about +11 m). Player 1 chased fights into it.
+- **Now** (`[d7_layout]`; distances from `D5Crowd.fight_centre`, where Player 1 stood when the fight began; the fight's own rings reach about 6 m):
+  - **Autos park on the far side of the road**, −3.5 m (`D4Reinforcements.parking_spots`, `far`). Drivers cross the road to the fight.
+  - **Bodies** are dragged to the ring `body_radius` 11 m out: the nearest point to the body, stepped round until `[d5_pull] body_gap` 1.3 m from other bodies and at least `road_clear` 5 m from the road's centre line (`D5Pulling._d7_drop_point`).
+  - **Bystanders:**
+    - `auto_spots` 2 spots beside the two autos nearest the fight, on their far side.
+    - A ring of spots `crowd_radius` 13 m out, `crowd_spacing` 4 m apart: angle step 2·asin(4 / 26) = 17.7°, 15 spots in all. None on the road or at an auto (`D5Crowd._d7_make_spots`).
+    - Each bystander takes the nearest free spot (as before).
+  - `enabled = false` restores the Draft 6 layout.
+- **If something looks wrong:**
+  - Crowd too far or too close: `crowd_radius`.
+  - Crowd too spread or bunched: `crowd_spacing`.
+  - Bodies in the way: `body_radius`.
+  - Something on the road: `road_clear`.
+  - Log line: `[D5Crowd] layout: N spots`.
+- **Tested** (`test_d7_layout.gd`): ALL OK.
+  - Autos at −3.5 m.
+  - 5 bystanders: 2 by the autos, 3 on the 13 m ring, closest pair 4.0 m, all reached their spots.
+  - Body drops on the 11 m ring, 8.2 m apart at the closest, all off the road.
+
+## Draft 7: slow-mo sped up again (designer change, 2026-12-19)
+
+- `[d7_counter_slow] speed` 0.3 → 0.35 (65% slower).
+- `[d7_chain_slow] speed` 0.3 → 0.32 (68% slower).
+- `[d6_combo] focus_speed` 0.4 → 0.52 (48% slower).
+
+## Draft 7: the brute's rage before his shoulder charge (designer change, 2026-12-19)
+
+- **What:** during the shoulder charge's warning (`[d6_attacks] charge_warning` 0.8 s, when Player 1 must dash), the brute plays `brute_rage` instead of the slow crouch:
+  - chest out, arms wide (0.22 s);
+  - a roar with his head back and fists up (0.5 s);
+  - a low lean-in (0.8 s), from which the rush (`shoulder_charge` from 0.25 s) blends on.
+- **How:**
+  - Built in code: `scripts/draft7/d7_rage_anim.gd` (`D7RageAnim`), using `D7StepBackAnim.build` (the taunt's pose solver), not looping.
+  - Poses in `[d7_rage]`; the clip is stretched to fill the warning.
+  - Installed by `D7Taunt.setup`; played in `D6Attacks._begin`.
+  - Also the opening charge.
+  - `enabled = false` restores the crouch.
+- **Preview:** `taunt_preview.tscn`, press C until "brute_rage".
+- **If something looks wrong:**
+  - A pose: `[d7_rage]` chest_out / roar / lean_in.
+  - Missing: look for the `[D7RageAnim] built` line.
+- **Tested** (`test_rage.gd`): ALL OK.
+  - The clip is `brute_rage` during the warning and `shoulder_charge` after it.
+  - Side and back screenshots of the three poses look right.
+
+## Draft 7: no hit-back from the enemy being attacked; brute's purple charge aura; fewer power-up taunts (designer changes, 2026-12-19)
+
+- **No hit-back** (`[d7_hit_lock] no_hit_back`; `D4Driver.no_hit_back()` / `player_on_me()`). Milestone 3's lock only stopped *new* attacks after a landed hit. Now the enemy Player 1 attacks never hits him back:
+  - `D4Driver.defend_roll`: no "counter" roll when Player 1's strike lands. It lands instead; blocks unchanged. This also means `strike_countered` no longer fires, so driver combos now start only after a block.
+  - `D4Player._land_counter`: no hit-back on a chain's 4th counter-strike.
+  - A punch (`D4Driver` blow) or grab (`D6Attacks._grab_step`) already winding up hits nothing while Player 1's strike or dash at him is under way (`player_on_me`: Player 1's target, in DASH_IN, or in STRIKE before impact).
+  - `hit_locked()` is also true during that time, so he can't start an attack either.
+  - Only other attackers can interrupt Player 1.
+  - **Still open (asked the designer):** a *blocked* strike can start the driver's 6-punch combo (D6Combo), which is the attacked enemy attacking back.
+- **Purple charge aura** (`scripts/draft7/d7_charge_aura.gd`, `D7ChargeAura`, `[d7_charge_aura]`):
+  - D5Aura's ring and sparks, in `color` purple, round a brute from the start of his shoulder charge (the rage) to its end. Freed `fade_out` 1 s later.
+  - Reads `fight.specials.running`. `D5Aura` got a `color` override (additive).
+  - Wired in `d5_arena.gd` / `d5_session.gd` (`charge_aura`).
+- **Fewer power-up taunts** (`[d7_power] charge_chance` 0.85; `D7Taunt.on_execution`): an execution while the taunt is ready charged a power-up every time; now 85% of the time.
+  - Log line: `[D7Taunt] execution: no power-up this time`.
+  - (The refund on a not-ready taunt and the +25 heal are unchanged.)
+- **Tested** (`test_d7_fixes.gd`): ALL OK.
+  - With `counter_chance` forced to 1.0: 50 of 50 rolls landed.
+  - A winding-up punch during Player 1's strike: 0 damage (11 with the switch off). Locked while dashed at.
+  - The purple aura appears on the charging brute and is gone after.
+  - 334 of 400 executions charged a power-up (84%).
+- **Correction (same day):** the designer meant the taunt itself, not the power-up.
+  - `[d7_power] charge_chance` is back to 1.0: every execution while the taunt is ready charges a power-up, as before. The setting stays, for tuning.
+  - Instead, the taunt cooldown is 15% longer: `[d5_taunt] cooldown` 20 → 23 s. The combo boost, the 0.25 s counter refills and the 8 s execution refunds still apply on top.
+
+## Draft 7: keep switching: the 9th strike in a row on one driver is countered (designer change, 2026-12-19)
+
+- **What:** `D4Player._d7_too_long_on(target)`, called in `_process_strike` before `defend_roll`.
+  - Every strike reaching a driver counts, landed or blocked, across his knockdowns.
+  - The strike after `[d7_switch] max_in_a_row` (8) is countered by him (`counter_back`; `strike_countered` fires, so his combo can follow), overriding `[d7_hit_lock] no_hit_back`. Then the count restarts.
+  - A strike on anyone else resets the count; so does a counter-strike (`_land_counter`).
+  - Not when he's down or stunned, and not for hostile NPCs.
+- **Why across knockdowns:** `strikes_needed` 6/5/4/3, so without it 9 in a row needs 3+ blocks.
+- **Log line:** `[D4Player] <name> countered: more than 8 strikes in a row`.
+- **Tested** (`test_switch.gd`): ALL OK.
+  - Strikes 1–8 pass and the 9th is countered.
+  - Switching resets the count.
+  - A real 9th strike was countered: Player 1's health went 755 → 740.
+
+## Draft 7: harder but rewarding; screen jitter fix; 4th power kick fix (designer changes, 2026-12-19)
+
+- **High enemy damage** (`[d7_difficulty] damage_scale` 1.5; `D4Player.take_hit` multiplies every hit on Player 1: drivers, NPCs, combos, charges, grabs).
+  - An average hit goes from 8.7 to 13.1, so 800 health lasts about 61 hits instead of 92.
+  - The designer first asked for +15% (1.15), then for "high".
+- **10% more shoulder charges** (`[d7_difficulty] extra_charge` 0.067; `D6Attacks.pick`).
+  - A brute's (Fat) heavies are all charges already (`heavy_share` 0.4). So 0.04 more of his attacks come from his 0.6 lights: 0.04 / 0.6 = 0.067. Such a light attack becomes heavy plus charge.
+  - Count: `D6Attacks.extra_charges`.
+- **Bigger heals, sized in average hits of 13.1:**
+  - Taunt press: `[d7_taunt] heal` 10 → 40.
+  - Execution: `[d7_heal] execution` 25 → 40.
+  - New: a fully dodged driver combo heals `[d7_heal] combo_dodge` 20 (`D7Taunt.on_combo_dodged`, connected to `D6Combo.combo_blocked` in `d5_arena.gd` / `d5_session.gd`).
+  - Log line: `[D7Taunt] combo dodged: heal +20`.
+- **Screen jitter fix** (`D4Camera._target`, `[d7_camera] switch_margin` 0.8):
+  - With no target of his own, the camera aims at the nearest driver. During the taunt the attackers ring Player 1 at one distance, so "nearest" changed almost every frame.
+  - Measured during the taunt animation: about 50 camera reversals in 2 s.
+  - Now it keeps its driver until another is 0.8 m nearer: 2 reversals, 9 target changes instead of about 70.
+  - If the camera ever feels slow to switch: lower `switch_margin`, or `enabled = false`.
+  - (The kick shake was tried lower, then put back exactly as it was at the designer's request.)
+- **4th power kick fix** (`D6LegStrike._stagger`):
+  - The previous kicked driver flies 0.45 s, but the next kick starts 0.15 s after the blow. If he hit the next victim, the stagger shoved that victim away mid-kick, so the kick whiffed (it still counted).
+  - Now the current victim is never shoved.
+  - Still by design: with nobody standing within `[d6_taunt] second_range` 6 m, the chain ends early. Log line: `kick N done; next: nobody in range`.
+- **Tested** (`test_hard.gd`, `test_kick4.gd`, `probe_cam.gd`):
+  - A 20 hit takes 30.
+  - 202 of 3000 brute lights charged (6.7%).
+  - Heals were +20, +40 and +40.
+  - All kicks landed 1.14–1.20 m from Player 1.
+
+## Draft 7: power-up kick target kept off screen; motion blur and shockwaves (designer changes, 2026-12-19)
+
+- **Off-screen kick target fix:**
+  - The first power-up kick went to whoever had the red glow when the taunt animation ended. The glow is the nearest driver in front of the camera (`D4Fight.pick_target`), and the camera turns during the 3 s animation.
+  - Now `D7Taunt.press` stores `power_target` (the red-glow target at the press). `D6LegStrike.start` kicks him if he is still standing, then clears it.
+  - Log line: `[D6LegStrike] first kick: the target at the power-up press`.
+- **Motion blur and shockwaves** (`scripts/draft7/d7_blur.gd`, `D7Blur`, `[d7_blur]`; wired as `motion_blur` in `d5_arena.gd` / `d5_session.gd`, since `blur` is taken in D4Session):
+  - **Kicked attackers:** see-through copies of the whole body (`body_every`, `body_alpha`, `body_life`) while flying and falling (`D6LegStrike.struck` → `landed`), then `body_after_land` s more.
+  - **Shockwave:** a camera-facing quad with a screen-texture shader (`WAVE_SHADER`) that warps and 5-tap blurs a growing ring.
+    - Small (`wave_small_*`) on every `D4Fight.body_hit` from Player 1.
+    - Big (`wave_big_*`) on each power-up kick.
+  - **Player 1's punches and kicks:** while striking, countering, finishing or kicking, the fastest of fists and feet above `limb_speed` leaves copies of forearm + hand or shin + foot (`limb_*`).
+- **If it looks wrong:**
+  - Rings too strong or weak: `wave_*_strength` / `wave_blur`.
+  - Trails too long: `*_life`.
+  - Phone load: raise `body_every` / `limb_every`, or `enabled = false`.
+- **Tested** (`test_blur.gd`): ALL OK.
+  - The locked target was kicked first even though the glow had moved to another driver.
+  - A strike made 1 small ring and 5 limb copies.
+  - The kicks made 4 big rings and 65 body copies.
+  - Screenshots show both.
+- **Follow-up (same day): shockwaves instead of the yellow hit sparks** (`[d7_blur] waves_instead_of_sparks`):
+  - `D4Impact.hit_at` (strikes and knockdowns) and `_finisher_blow` no longer draw the yellow flash and sparks on enemies. Hits on Player 1 keep their flash.
+  - The small ring is bigger and stronger: `wave_small_size` 1.0 → 1.4, `wave_small_time` 0.22 → 0.26, `wave_small_strength` 0.02 → 0.035.
+  - Heavy hits are ×`wave_heavy_scale` 1.35 in size and strength (`D7Blur._on_body_hit`).
+  - Tested (`test_waves.gd`): a landed strike made 1 ring and 0 flashes; screenshot looks right.
+
+## Draft 7: counterable enemy counter and the throw, switch slip, finisher kick, dash blur, harder + more healing (designer changes, 2026-12-19)
+
+- **Enemy counter** (`scripts/draft7/d7_counter_back.gd`, `D7CounterBack`, `[d7_counter_back]`):
+  - A "counter" roll (now the 9th strike in a row, `[d7_switch]`) no longer hits back at once.
+  - Instead: `start` gives a heavy wind-up of `windup` 0.9 s with the counter icon all the way, `_damage_override` = build damage × `damage_mult` 3.
+  - Player 1's strikes on him hit nothing meanwhile (`D4Player._process_strike`, meta `d7_counter_back`). Only Counter stops it (the normal counter).
+  - Failed (`D4Driver` blow → `punish`): he plays the end of Player 1's "finisher" clip (`finisher_lead` before its last blow).
+    - Then `_land`: the damage (Normal 60, Fat 90, Thin 42 at `damage_scale` 2).
+    - Player 1 is thrown `throw_distance` 1.5 m (knockdown) and is up after `fly_time` + `down_time` + `getup_time` = 0.95 s. Measured: 1.50 m, up after ~1.0 s.
+    - It doesn't finish him unless the damage empties his health.
+  - Bug found in testing: D6Attacks clears `_damage_override` once he leaves SWING. The damage now travels with the timer.
+  - `strike_countered` is not emitted on this path, so no D6Combo combo is started from it.
+- **Switch slip** (`D7CounterBack.try_slip`, `[d7_switch_slip]` `chance` 0.2):
+  - When Player 1 switches targets, his first strike on the new driver can be slipped. The driver's head and upper body tip aside through his `rig.reach` (`slip_degrees`, `slip_time`, with `[d6_combo]` shares), with no close-up, the `dodge_wind` cue, and meta `d7_slipping` (strikes hit nothing).
+  - Then `start` (his counter).
+  - Player 1's combo meter is kept. Count: `D4Player.d7_switch_slips`.
+- **Power-up kick finishes the last driver** (`D6LegStrike._finisher_kick`, `[d7_power] finisher_kick`, `finisher_shake`, `finisher_hold`):
+  - The last driver due his finisher (`_last_to_finish`; he may be lying down) can be kicked. The kick puts him out (`take_finisher`) and runs the finisher slow motion for `finisher_hold` real seconds, then `end_finisher` + `[d4_finisher] heal`.
+  - Signal `finisher_kick` → `D7Blur` biggest ring (`wave_finisher_*`, 5 m).
+- **Dash blur** (`D7Blur._dash`, `[d7_blur] dash_*`): the blue afterimages stay (`[d4_blur]`). Added a soft blurred disc (shader `disc` mode, no warp) every `dash_every` s and a very faint ring (`dash_wave_strength` 0.008) as a dash starts.
+- **Harder, with more healing:**
+
+  | Setting | Before | Now | About |
+  |---|---|---|---|
+  | `[d7_difficulty] damage_scale` | 1.5 | 2.0 | 17.4 a hit; 800 health ≈ 46 hits |
+  | `[d7_taunt] heal` | 40 | 100 | 6 hits |
+  | `[d7_heal] execution` | 40 | 100 | 6 hits |
+  | `[d7_heal] combo_dodge` | 20 | 50 | 3 hits |
+
+- **Tested** (`test_cb.gd`, `test_slip.gd`): ALL OK.
+  - Counter: started on the 9th strike and was not interrupted by a strike. A failure cost 90 (Fat), threw Player 1 1.5 m, and he was up in about 1 s. Countered in time: no damage.
+  - Dash: smears and a faint ring.
+  - The finisher kick put the last driver out, counted as a finisher, and made 1 biggest ring.
+  - The slip happened on a switch with the combo kept, then the counter, then the throw.
+
+## Draft 7: counter per knockdown, finisher-reaction throw, taunt rings, x3 damage, counter heal (designer changes, 2026-12-19)
+
+- **Throw** (`D7CounterBack._land`, `[d7_counter_back]`):
+  - Player 1 plays `finisher_react` (at `react_speed` 1.6) instead of the knockdown, lifted up to `fly_height` 0.4 m in an arc (`rig.position.y`).
+  - Thrown `throw_distance` 3.0 m over `fly_time` 0.5 s, then `get_up`.
+  - Traced: 2.9 m flown, up after about 1.1 s.
+- **Counter per knockdown** (`[d7_switch] per_knockdown`; `D4Player._d7_max_in_a_row`): the counter comes on the strike that would knock him down in one unbroken run.
+  - That is needed − 1 allowed in a row (6/5/4/3 → 5/4/3/2; due his finisher: 2).
+  - The run restarts on a switch and after each of his knockdowns (`_d7_streak_kd`). Strikes still add up towards the knockdown across switches.
+  - Designer's choice (asked twice; the worked example settled it).
+  - `max_in_a_row` 8 is used only with `per_knockdown = false`.
+- **Taunt rings** (`D7Blur._on_body_hit`): while the taunt ability runs (`D4Player.unbreakable`), every landed blow gets the power-up kick's big ring × `wave_taunt_scale` 0.85 (2.55 m vs 3 m, strength 0.0425 vs 0.05). Count: `waves_taunt`.
+- **Light blue:** the shader got a `tint` uniform. The taunt, power-up kick and finisher-kick rings use `[d7_blur] taunt_tint` (0.55, 0.85, 1.0, alpha 0.55 = how much of the ring is coloured). Ordinary hit rings are untinted.
+- **Difficulty** (designer's answers):
+  - `[d7_difficulty] damage_scale` 3.0: 26.1 an average hit, about 31 hits. A Fat heavy does 45, the charge 135, a failed counter 90–135.
+  - Heals stay 100/100/50.
+  - New: `[d7_heal] counter` 15 per successful counter (`D7Taunt._counter_heal`, from `counter_started`).
+- **Tested** (`test_fix2.gd`, `probe_throw.gd`):
+  - Counters on the 6th/5th/4th/3rd strike in a row by knockdown. 3 on A, 1 on B, 3 on A: no counter.
+  - A counter heals 15.
+  - The taunt ring appears.
+  - Throw traced as above.
+  - Note: the test's first "throw" reading caught the opening shoulder charge (also 135 at ×3); the trace measured the right one.
+
+## Draft 7: coming back to a driver costs 2 more strikes (designer change, 2026-12-19)
+
+- **What** (`[d7_switch] return_extra` 2, `max_extra` 6; `D4Player._d7_note_return`, `D4Driver.d7_extra` / `needed_now()`):
+  - When Player 1 switches away from a driver he already struck towards this knockdown (count > 0) and comes back, that knockdown needs 2 more strikes. This applies on every return, up to +6.
+  - The extra goes back to 0 at the knockdown (`_knocked_down`, and `D6LegStrike` kick knockdowns).
+  - Not for his last knockdown, the 4th, before the finisher (designer).
+  - A slipped return (`[d7_switch_slip]`) also costs the +2.
+- **The counter rule follows the raised need:** `_d7_max_in_a_row` = `needed_now()` − 1.
+- **Where the extra applies:** `take_strike` and `strikes_to_knockdown` use `needed_now()`, as do the power-up kicks.
+- **Math:** the fewest strikes per driver go from 6+5+4+3 = 18 to 8+7+6+3 = 24. An unbroken run is countered one short, so each knockdown but the last needs a return, costing +2.
+- **If knockdowns feel too slow:** lower `return_extra` or `max_extra`.
+- **Log line:** `[D4Player] back to <name>: his knockdown needs 2 more`.
+- **Tested** (`test_return.gd`): ALL OK.
+  - 4 on A, 1 on B, back to A: A needs 8.
+  - 3 more knock A down with no counter, and the extra resets.
+  - Before the last knockdown: no extra.
+
+## Draft 7: shorter stun after a shoulder charge (designer change, 2026-12-19)
+
+- `[d6_attacks] charge_lock` 1.0 → 0.5 s: the time Player 1 can't attack, dash or counter after a charge hits him (`D6Attacks._knock_back`, `_lock_left`).
+- The 0.3 s knockback slide (`knockback_time`) is unchanged.
+- Not tested (a setting only).
+
+## Draft 7 correction: the counter IS the driver combo (designer, 2026-12-19)
+
+- **The correction:** "the counter" after a run of strikes (and after a switch slip) is the **driver combo** (`D6Combo`), not a separate wind-up.
+- **Start:** `D7CounterBack.start` starts `D6Combo.instance.start(d)` with `d7_punish = true` (`[d7_counter_back] use_combo`).
+- **Countered in its window:** the usual dodge (head slips, blur, wind, +50 heal), but **no camera close-up** (`_on_counter` skips `_focus_on` when `d7_punish`).
+- **Missed:**
+  - The 3 punches land (on the head; `[d6_combo] damage_share`).
+  - At last blow + `finisher_after` 0.15 s, `D6Combo._physics_process` ends the combo and calls `D7CounterBack.punish`.
+  - He does the finisher's last blow with the shoulder charge's "»»" can't-counter sign over his head for `icon_time` 0.6 s (`fight.specials._show_icon(d, "charge")`).
+  - Then the throw.
+  - Fat: 3 × 22.5 + 135 = 202.5.
+- **Thrown clip:** `[d7_counter_back] thrown_clip` "player_thrown". Until that Mixamo file is imported, `finisher_react` is used. The download is listed in MIXAMO_ANIMATIONS.md.
+- **Old wind-up counter:** kept behind `use_combo = false`.
+- **Tested** (`test_combo_cb.gd`): ALL OK.
+  - The 6th-in-a-row strike started the combo.
+  - Missed: 3 punches, then finisher and throw (lost 202.5); the sign showed.
+  - Countered: 1 block, no throw, no damage (+50 heal), no close-up.
+  - Notes: the test had to keep other drivers away (attack() picks its own target) and zero the brutes' charge damage.
+
+## Draft 7: Player 1's thrown animation imported (2026-12-19)
+
+- **Imported:** `player_thrown.fbx` (Mixamo "Flying Back Death", from the designer's `C:\game DeV\for claude\mixamo\`), copied to `assets/animations/mixamo/` and imported with `scripts/tools/import_mixamo.gd` (43 clips, OK). It is 2.70 s.
+- **Timing:** he falls in the clip's first 0.9 s (hips 1.29 m → 0.29 m), so `[d7_counter_back] react_speed` 1.6 → 1.8 fits the fall into `fly_time` 0.5.
+- **Get-up:** new `getup_clip` "player_get_up" (`D7CounterBack._land`). Until that file is imported, the drivers' `get_up` is used. The download is listed in MIXAMO_ANIMATIONS.md.
+- **Tested** (`test_combo_cb.gd`): ALL OK.
+- **Get-up imported (same day):** `player_get_up.fbx` (Mixamo "Getting Up"), imported (44 clips, OK). It is 5.5 s.
+  - Measured: he lies still to 1.75 s, rises to 4.5 s, then stands. So only `getup_from` 1.75 to `getup_to` 4.5 plays, squeezed into `getup_time`.
+  - `getup_time` 0.4 → 0.8, which plays the rise at 3.4×.
+  - On the ground: `down_time` 0.2 + 0.8 = 1.0 s. From the blow: 1.5 s.
+  - `D7CounterBack._land` falls back to the drivers' `get_up` (whole clip) if the file is missing.
+  - Tested (`test_combo_cb.gd`): ALL OK. A miss plays `player_thrown`, then `player_get_up`.
+
+## Draft 7: slower throw and get-up; the opening driver can't be stopped (2026-12-19)
+
+- **Slower throw** (`[d7_counter_back]`, `D7CounterBack._land`): `react_speed` 1.8 → 1.2 and `fly_time` 0.5 → 0.75, so the clip's 0.9 s fall plays in 0.75 s.
+- **Slower get-up:** `getup_time` 0.8 → 1.4, so the 2.75 s rise plays at about 2×.
+- **Throw total:** blow to standing is now 2.35 s (was 1.5).
+- **Opening driver** (designer): after Player 1's first strike, Driver A sometimes got knocked out, or never charged or called. Two causes:
+  1. Strikes still flinched, counted and knocked him down.
+  2. The Draft 7 hit lock (`hit_locked`: no new attack while Player 1 is striking him) cancelled his hit-back, so he went straight to the call with no charge.
+- **The fix:** new `D4Driver.d7_opening_guard()`: `_call_pending` (from `lunge_back_and_call` until `_start_call`) and `[d7_opening] unstoppable`. While it's true:
+  - `take_strike` returns at once (counted in `d7_shrugged`): no flinch, push, count, knockdown or blood.
+  - `hit_locked()` is false.
+  - `D4Player._process_strike` skips the block, counter, slip and too-long rolls for him.
+- **Tested** (`test_opening.gd`): ALL OK. 3 later strikes were shrugged off, with no flinch or knockdown, and the charge and call both happened. `test_combo_cb.gd` is still ALL OK.
+- **If X looks wrong, check Y:**
+  - He's still hittable after his call: that's by design; the guard ends at `_start_call`.
+  - He ignores hits at other times: check `_call_pending` stays false outside the opening.
+
+## Draft 7: health shown on a smaller scale (2026-12-19)
+
+- **The change (designer):** the 800 health felt too big. Player 1's health bar text now shows the same health out of `[d7_hud] health_shown_max` (100): 800 / 800 reads 100 / 100, and a 135 hit drops it to 84 / 100.
+- **Where:** `D4HUD.set_health` in `scripts/draft4/d4_hud.gd`. It rounds up, so it reads 0 only at 0 health.
+- **Unchanged:** the real health (800), damage, heals and the bar fill. The test arena's debug readout still shows the real "Health 665 / 800".
+- **Settings:** 0 shows the real numbers again.
+- **Checked:** screenshot, HUD "PLAYER 1   84 / 100".
+- **If the numbers look wrong, check Y:** `share` in `set_health` (health / max_health).

@@ -145,3 +145,15 @@ Download from mixamo.com on the Y Bot, **FBX Binary, Without Skin, 30 fps, no ke
 Reused, no download: double jab (`strike_jab`), shock (`step_back`, `npc_scared`), helper stumble (`hit_body`), leg strike (`strike_front_kick`), Player 1 knocked back (`hit_heavy`).
 
 **Draft 6 clips are in (2026-12-19):** execute, shoulder_charge and grab_shove are imported. They are trimmed, sped up and re-timed in memory by `D5Rig.fix_clips()` from `[d6_clips]` in `data/draft4.cfg`; the .fbx files are unchanged. Replacing a file: rerun `scripts/tools/import_mixamo.gd`, then re-measure and update `[d6_clips]`, because the times there are for these exact downloads.
+
+## Draft 7 addition: Player 1 thrown
+
+| File name | Search for | In Place | Notes |
+| --- | --- | --- | --- |
+| `player_thrown.fbx` | **Flying Back Death** (or "Falling Back Death") | tick if shown | Without Skin, 30 fps, like the rest. Player 1 plays it when a driver's counter-combo throws him; he gets up with the existing `get_up` right after. |
+
+Put it in `assets/animations/mixamo/`, then tell Claude: it runs the importer and the game uses it in place of `finisher_react` (`[d7_counter_back] thrown_clip`).
+
+| File name | Search for | In Place | Notes |
+| --- | --- | --- | --- |
+| `player_get_up.fbx` | **Getting Up** (from lying on the back) | tick if shown | Without Skin, 30 fps. Player 1 gets up with it after being thrown (`[d7_counter_back] getup_clip`); until then the drivers' `get_up` is used. |

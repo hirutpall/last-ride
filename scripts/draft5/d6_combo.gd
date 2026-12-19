@@ -31,6 +31,11 @@ var fight: D4Fight
 ## The running combo's driver (null: none), and whether it is blocked.
 var driver: D4Driver = null
 var blocked := false
+## Draft 7 (D7CounterBack): the running combo is a counter: not blocked in
+## its window, it becomes the finisher blow and throw instead of punches.
+var d7_punish := false
+## Draft 7: the combo node, for D7CounterBack.
+static var instance: D6Combo = null
 ## For tests.
 var combos := 0
 var blocks := 0
@@ -64,6 +69,7 @@ var _seen_head := Vector3.ZERO
 
 
 func watch(f: D4Fight) -> void:
+	instance = self  # Draft 7: D7CounterBack starts combos
 	fight = f
 	f.strike_countered.connect(func(d: Node3D) -> void: _maybe(d))
 	f.strike_blocked.connect(func(d: Node3D) -> void: _maybe(d))
@@ -119,7 +125,8 @@ func _on_counter() -> void:
 	blocked = true
 	blocks += 1
 	_spark.visible = false
-	_focus_on()
+	if not d7_punish:
+		_focus_on()  # (Draft 7: a counter-combo, countered, has no close-up)
 	combo_blocked.emit(driver)
 
 
@@ -153,6 +160,13 @@ func _physics_process(delta: float) -> void:
 			_blow(d, p)
 	_aim_fist(d)
 	_slip_head(p, delta)
+	# Draft 7: a counter-combo not countered: all its punches landed, then at
+	# once the finisher blow and throw (D7CounterBack.punish)
+	if d7_punish and not blocked and _next >= n and _t >= _f("window") + (n - 1) * _f("gap") + float(Config.value("d7_counter_back", "finisher_after")):
+		d7_punish = false
+		_end()
+		D7CounterBack.punish(d, p)
+		return
 	if _next >= n and _t >= _f("window") + (n - 1) * _f("gap") + _f("recover"):
 		_end()
 
@@ -185,6 +199,7 @@ func _blow(d: D4Driver, p: D4Player) -> void:
 func _end() -> void:
 	var d := driver
 	driver = null
+	d7_punish = false
 	_focus_off()
 	_spark.visible = false
 	if fight and fight.player:

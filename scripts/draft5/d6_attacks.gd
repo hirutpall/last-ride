@@ -92,6 +92,10 @@ func _reckless() -> bool:
 
 
 ## The special kind for the attack `d` is beginning ("" an ordinary punch).
+## For tests: light attacks turned into charges ([d7_difficulty] extra_charge).
+var extra_charges := 0
+
+
 func pick(d: D4Driver) -> String:
 	d._no_counter = false
 	d._damage_override = -1.0
@@ -106,6 +110,11 @@ func pick(d: D4Driver) -> String:
 		return force if ok else ""
 	if d.heavy:
 		return "charge" if d.build == D4Builds.Build.FAT and not taunt_on() else ""
+	# Draft 7 ([d7_difficulty] extra_charge): some light attacks of a brute become charges too
+	if d.build == D4Builds.Build.FAT and not taunt_on() and randf() < float(Config.value("d7_difficulty", "extra_charge")):
+		d.heavy = true
+		extra_charges += 1
+		return "charge"
 	if randf() < _f("grab_share"):
 		return "grab"
 	return ""
@@ -156,7 +165,11 @@ func _begin(d: D4Driver, kind: String, warning: float) -> void:
 	var hit := D4Animations.hit_time(clip)
 	if kind == "charge":
 		# the wind-up crouch: the clip's start, slowed over the warning
-		d._play(clip, 0.25 / warning, 0.0)
+		# Draft 7 designer change: the brute rages over the warning (D7RageAnim)
+		if bool(Config.value("d7_rage", "enabled")) and d.rig.anim.has_animation(D7RageAnim.NAME):
+			d._play(D7RageAnim.NAME, d.rig.length_of(D7RageAnim.NAME) / warning, 0.0)
+		else:
+			d._play(clip, 0.25 / warning, 0.0)
 	else:
 		d._play(clip, hit / warning, 0.0)
 	running[d] = {"kind": kind, "t": 0.0, "dir": Vector3.ZERO, "ran": 0.0, "hit": false, "warning": warning, "homing": false}
@@ -271,7 +284,7 @@ func _grab_step(d: D4Driver, e: Dictionary) -> void:
 			e.hit = true
 			_hide_icon(d)
 			var gap := D4Player.flat_distance(p.global_position, d.global_position)
-			if gap <= _f("grab_reach") and not p.is_invulnerable():
+			if gap <= _f("grab_reach") and not p.is_invulnerable() and not (d.no_hit_back() and d.player_on_me()):
 				var damage := D4Builds.damage(d.build)
 				if p.take_hit(d, damage):
 					d.punches_landed += 1

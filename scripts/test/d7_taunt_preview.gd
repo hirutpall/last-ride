@@ -27,6 +27,7 @@ func _ready() -> void:
 	add_child(rig)
 	D7TauntAnim.install(rig, true)
 	D7StepBackAnim.install(rig, true)
+	D7RageAnim.install(rig, true)
 	props = D7TauntProps.attach(rig)
 	rig.play("fight_idle")
 	_build_cameras()
@@ -91,7 +92,7 @@ func _process(_delta: float) -> void:
 		return
 	var playing := rig.anim.assigned_animation == clip
 	var t := rig.anim.current_animation_position if playing else 0.0
-	var sec: String = {D7TauntAnim.NAME: "d7_taunt_anim", D7StepBackAnim.NAME: "d7_step_back", D7StepBackAnim.IN_NAME: "d7_step_in"}[clip]
+	var sec: String = {D7TauntAnim.NAME: "d7_taunt_anim", D7StepBackAnim.NAME: "d7_step_back", D7StepBackAnim.IN_NAME: "d7_step_in", D7RageAnim.NAME: "d7_rage"}[clip]
 	var names: Array = Config.value(sec, "pose_names")
 	var times: Array = Config.value(sec, "pose_times")
 	var pose := ""
@@ -128,7 +129,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_restart()
 		KEY_C:
 			if not event.echo:
-				var all := [D7TauntAnim.NAME, D7StepBackAnim.NAME, D7StepBackAnim.IN_NAME]
+				var all := [D7TauntAnim.NAME, D7StepBackAnim.NAME, D7StepBackAnim.IN_NAME, D7RageAnim.NAME]
 				clip = all[(all.find(clip) + 1) % all.size()]
 				_restart()
 		KEY_TAB:

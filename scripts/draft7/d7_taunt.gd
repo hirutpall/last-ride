@@ -66,12 +66,18 @@ func setup(f: D4Fight, g: D5Glow, r: D5Reckless) -> void:
 	D7TauntProps.attach(f.player.rig)  # first: the clip's method track calls it
 	D7TauntAnim.install(f.player.rig)
 	D7StepBackAnim.install(f.player.rig)  # the attackers' guarded step back (shared library)
+	D7RageAnim.install(f.player.rig)  # the brute's rage before his shoulder charge
 	f.player.counter_pressed.connect(_on_counter_pressed)
 	f.counter_started.connect(_on_counter_started)  # Draft 7 M4: counters refill the taunt a little
 
 
 func _t(key: String) -> float:
 	return float(Config.value("d7_taunt", key))
+
+
+## Draft 7 fix: the red-glow target when a power-up taunt was pressed (the
+## first kick goes to him if he can still be kicked: D6LegStrike.start).
+var power_target: Node3D = null
 
 
 func press() -> bool:
@@ -83,6 +89,9 @@ func press() -> bool:
 	power = charged
 	charged = false
 	phase = Phase.ANIMATION
+	# Draft 7 fix: the power-up kick goes to the red-glow target of this moment,
+	# even if the camera turns him off screen during the animation
+	power_target = glow.target if power and glow else null
 	cooldown_left = cooldown()
 	taunts += 1
 	since = 0.0
@@ -510,8 +519,15 @@ func recharge_rate() -> float:
 
 ## An execution succeeded: the refund or charge as before, and [d7_heal]
 ## execution health (the combo is not affected).
+## (Designer change: when the taunt is ready, the execution charges a power-up
+## taunt only [d7_power] charge_chance of the time.)
+var power_rolls_failed := 0
 func on_execution() -> void:
-	super()
+	if ready_now() and not charged and randf() >= float(Config.value("d7_power", "charge_chance")):
+		power_rolls_failed += 1
+		print("[D7Taunt] execution: no power-up this time ([d7_power] charge_chance)")
+	else:
+		super()
 	var p := fight.player
 	var before := p.health
 	p.set_health(minf(p.health + float(Config.value("d7_heal", "execution")), p.max_health))
@@ -524,6 +540,7 @@ func on_execution() -> void:
 ## counter_refund seconds off the taunt's cooldown.
 var counter_refunds := 0
 func _on_counter_started(_d: Node3D) -> void:
+	_counter_heal()  # Draft 7: every successful counter heals ([d7_heal] counter)
 	if since >= 0.0 or ready_now():
 		return  # in the taunt (its own chain), or nothing to refill
 	cooldown_left = maxf(cooldown_left - float(Config.value("d7_combo", "counter_refund")), 0.0)
@@ -541,3 +558,26 @@ func _scare(d: D4Driver) -> void:
 	d._loop("npc_scared", 1.0)
 	scared.append(d)
 	print("[D7Taunt] every driver down: %s is scared (d7_taunt.gd _scare)" % d.name)
+
+
+## Draft 7 designer change: a driver combo fully dodged (D6Combo
+## combo_blocked: Counter inside its window) heals [d7_heal] combo_dodge.
+func on_combo_dodged(_d: Node3D) -> void:
+	var p := fight.player
+	var before := p.health
+	p.set_health(minf(p.health + float(Config.value("d7_heal", "combo_dodge")), p.max_health))
+	healed.emit(p.health - before)
+	print("[D7Taunt] combo dodged: heal +%.0f (now %.0f) (d7_taunt.gd on_combo_dodged; [d7_heal] combo_dodge)" % [p.health - before, p.health])
+
+
+## Draft 7 designer change: a successful counter (counter_started) heals
+## [d7_heal] counter (taunt or not).
+func _counter_heal() -> void:
+	var p := fight.player
+	var add := float(Config.value("d7_heal", "counter"))
+	if add <= 0.0 or p.state == D4Player.State.DEFEATED:
+		return
+	var before := p.health
+	p.set_health(minf(p.health + add, p.max_health))
+	if p.health > before:
+		healed.emit(p.health - before)

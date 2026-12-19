@@ -130,6 +130,8 @@ func _goal_point(e: Dictionary) -> Vector3:
 ## level with the body, then slid along the road until it is body_gap from
 ## every other body left there. Reserved at once.
 func _drop_point(d: Node3D) -> Vector3:
+	if bool(Config.value("d7_layout", "enabled")):
+		return _d7_drop_point(d)
 	var road := crowd.road_point
 	var along := crowd.road_direction
 	var away := along.cross(Vector3.UP)
@@ -347,3 +349,31 @@ func _wait(n: D5Npc, d: Node3D, delta: float) -> void:
 	if n.rig.current() != "idle":
 		n.rig.anim.speed_scale = 1.0
 		n.rig.play("idle")
+
+
+## Draft 7 designer change ([d7_layout]): a place for `d`'s body on the ring
+## body_radius metres round the fight's centre: the point nearest the body,
+## then stepping round the ring (body_gap at a time, either way) until it is
+## body_gap from every other body and off the road (road_clear). Reserved.
+func _d7_drop_point(d: Node3D) -> Vector3:
+	var centre: Vector3 = crowd.fight_centre
+	var radius := float(Config.value("d7_layout", "body_radius"))
+	var gap := _f("body_gap")
+	var away := crowd.road_direction.cross(Vector3.UP)
+	if away.dot(centre - crowd.road_point) < 0.0:
+		away = -away
+	var from := d.global_position - centre
+	var start := atan2(from.z, from.x)
+	var step := gap / radius
+	var best := centre + Vector3(cos(start), 0.0, sin(start)) * radius
+	for i in 120:
+		var turn := float((i + 1) / 2) * step * (1.0 if i % 2 == 1 else -1.0)
+		var at := centre + Vector3(cos(start + turn), 0.0, sin(start + turn)) * radius
+		if (at - crowd.road_point).dot(away) < float(Config.value("d7_layout", "road_clear")):
+			continue
+		if drops.all(func(o: Vector3) -> bool: return o.distance_to(at) >= gap):
+			best = at
+			break
+	best.y = 0.0
+	drops.append(best)
+	return best

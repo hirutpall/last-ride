@@ -291,8 +291,22 @@ func _is_blocked(from: Vector3, to: Vector3) -> bool:
 	return false
 
 
+## Draft 7: the driver the camera aims at when Player 1 has no target.
+var _held_target: Node3D = null
+
+
 func _target() -> Node3D:
 	var p := fight.player
 	if p.target and is_instance_valid(p.target) and p.target.global_position.distance_to(p.global_position) < 10.0:
 		return p.target
-	return fight.nearest_driver(p.global_position)
+	var near := fight.nearest_driver(p.global_position)
+	# Draft 7 fix ([d7_camera] switch_margin): keep the driver it aims at until
+	# another is clearly nearer. Drivers ringed at one distance round Player 1
+	# (the taunt) swapped "nearest" every frame and the screen jittered.
+	if bool(Config.value("d7_camera", "enabled")) and is_instance_valid(_held_target) and _held_target != near \
+			and near != null and fight.drivers.has(_held_target) and not _held_target.is_out():
+		var held_dist := _held_target.global_position.distance_to(p.global_position)
+		if held_dist < 10.0 and held_dist <= near.global_position.distance_to(p.global_position) + float(Config.value("d7_camera", "switch_margin")):
+			return _held_target
+	_held_target = near
+	return near

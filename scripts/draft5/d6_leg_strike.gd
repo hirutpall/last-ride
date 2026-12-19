@@ -26,6 +26,8 @@ extends Node
 ## Numbers: [d6_taunt]. Signal `struck` for the audio and tests.
 
 signal struck(enemy: Node3D)
+## Draft 7: a power-up kick finished the last driver (D7Blur: the biggest ring).
+signal finisher_kick(enemy: Node3D)
 ## Designer change: he has landed after the flight (see _launch).
 signal landed(enemy: Node3D)
 
@@ -71,7 +73,7 @@ func _f(key: String) -> float:
 func pick(exclude: Node3D = null) -> D4Driver:
 	var ok := func(d) -> bool:
 		return d is D4Driver and is_instance_valid(d) and not d.out \
-				and d.state != D4Driver.State.DOWN and not d.get("fleeing") and d != exclude and not kicked.has(d)
+				and (d.state != D4Driver.State.DOWN or _last_to_finish(d)) and not d.get("fleeing") and d != exclude and not kicked.has(d)
 	if glow and ok.call(glow.target):
 		return glow.target
 	var best: D4Driver = null
@@ -89,6 +91,15 @@ func pick(exclude: Node3D = null) -> D4Driver:
 ## tests and debugging; else the red-glow target).
 func start(forced: D4Driver = null) -> void:
 	var d := forced if forced and is_instance_valid(forced) and not forced.out else pick()
+	# Draft 7 fix: the target he had when he pressed the power-up taunt, even
+	# if he went off screen since (the red glow follows the camera)
+	var locked: Variant = taunt.get("power_target") if taunt else null
+	if forced == null and locked is D4Driver and is_instance_valid(locked) and not locked.out \
+			and (locked.state != D4Driver.State.DOWN or _last_to_finish(locked)) and not locked.get("fleeing"):
+		d = locked
+		print("[D6LegStrike] first kick: the target at the power-up press, %s (d6_leg_strike.gd start; D7Taunt.power_target)" % d.name)
+	if taunt and taunt.get("power_target") != null:
+		taunt.set("power_target", null)
 	if d == null or fight.over or fight.player.state != D4Player.State.FREE:
 		return
 	kicked.clear()
@@ -182,6 +193,9 @@ func _physics_process(delta: float) -> void:
 func _kick(d: D4Driver) -> void:
 	if not is_instance_valid(d) or d.out:
 		return
+	if _last_to_finish(d) and bool(Config.value("d7_power", "finisher_kick")):
+		_finisher_kick(d)  # Draft 7: the last driver, finisher due: this kick finishes him
+		return
 	strikes += 1
 	kicked.append(d)
 	d.stun(false)
@@ -201,8 +215,9 @@ func _kick(d: D4Driver) -> void:
 			return
 	elif d.knockdowns < d._needed.size():
 		d.count += 1
-		if d.count >= int(d._needed[d.knockdowns]):
+		if d.count >= d.needed_now():
 			d.count = 0
+			d.d7_extra = 0
 			d.knockdowns += 1
 			d.rig.injury = d.knockdowns
 	if d.calling_backup if "calling_backup" in d else false:
@@ -326,8 +341,8 @@ func _stagger(o: Node3D, dir: Vector3) -> void:
 	to.y = 0.0
 	if o is D4Driver:
 		var dr := o as D4Driver
-		if dr.out or dr.state == D4Driver.State.DOWN:
-			return
+		if dr.out or dr.state == D4Driver.State.DOWN or dr == victim:
+			return  # Draft 7 fix: not the one being kicked now (the kick would miss)
 		dr._stop_tween()
 		if dr.state == D4Driver.State.IDLE or dr.state == D4Driver.State.REACT or dr.state == D4Driver.State.SWING:
 			dr._play("hit_heavy", 1.0, 0.0)
@@ -354,3 +369,42 @@ func _landed(d: D4Driver) -> void:
 		return
 	if not pulling.pull(d) and not pulling.waiting.has(d):
 		pulling.waiting.append(d)
+
+
+# --- Draft 7 designer change: the power-up kick as the finisher -------------
+
+## The last driver, due his finisher (D4Driver.finisher_open: up after his
+## last knockdown, or lying down after it).
+func _last_to_finish(d: Node3D) -> bool:
+	return d is D4Driver and not d.is_npc and is_instance_valid(d) and not d.out \
+			and fight.is_last(d) and d.finisher_open()
+
+
+## [d7_power] finisher_kick: the kick counts as the finisher: he is out for
+## good (take_finisher), flies, the finisher's slow motion holds for
+## finisher_hold real seconds, then it ends as a finisher does (others
+## recover, Player 1 gets [d4_finisher] heal, the fight's end follows).
+func _finisher_kick(d: D4Driver) -> void:
+	var p := fight.player
+	strikes += 1
+	kicked.append(d)
+	d.stun(false)
+	if bool(Config.value("d6_execute", "gore")) and execution:
+		var knee: Node3D = d.rig.joints.get("l_knee")
+		execution._blood(knee.global_position if knee else d.global_position + Vector3.UP * 0.5,
+				_f("blood_pool"), int(_f("blood_drops")))
+	if p.view is D4Camera:
+		(p.view as D4Camera).shake(float(Config.value("d7_power", "finisher_shake")))
+	fight.start_finisher(d)
+	d.take_finisher(p)
+	fight.finisher_landed.emit(d)
+	finisher_kick.emit(d)
+	_launch(d)
+	print("[D6LegStrike] power-up kick finished %s, the last driver (d6_leg_strike.gd _finisher_kick; [d7_power] finisher_kick)" % d.name)
+	get_tree().create_timer(float(Config.value("d7_power", "finisher_hold")), true, false, true).timeout.connect(func() -> void:
+		if fight.finisher_running and fight.finisher_target == d:
+			fight.end_finisher()
+			p.stats.finishers += 1
+			var heal := float(Config.value("d4_finisher", "heal"))
+			p.stats.healed += minf(heal, p.max_health - p.health)
+			p.set_health(minf(p.health + heal, p.max_health)))

@@ -39,6 +39,7 @@ func begin(f: D4Fight, on_road: Vector3, along: Vector3) -> void:
 	fight = f
 	road_point = Vector3(on_road.x, 0.0, on_road.z)
 	road_direction = Vector3(along.x, 0.0, along.z).normalized()
+	fight_centre = Vector3(f.player.global_position.x, 0.0, f.player.global_position.z)  # Draft 7 layout
 
 
 ## The autos have parked: one NPC gets out of each, beside its driver.
@@ -142,6 +143,9 @@ func respot(n: D5Npc) -> void:
 func _make_spots() -> void:
 	spots.clear()
 	taken.clear()
+	if bool(Config.value("d7_layout", "enabled")):
+		_d7_make_spots()
+		return
 	var p := fight.player.global_position
 	var away := road_direction.cross(Vector3.UP)
 	if away.dot(p - road_point) < 0.0:
@@ -200,3 +204,37 @@ func _free_spot(n: D5Npc) -> void:
 	for i in taken.keys():
 		if taken[i] == n:
 			taken.erase(i)
+
+
+## Draft 7 designer change ([d7_layout]): where the fight began (the centre
+## of the bystander and body rings).
+var fight_centre := Vector3.ZERO
+
+
+## Draft 7 designer change ([d7_layout]): auto_spots spots beside the autos
+## nearest the fight (on their far side, away from it), then a ring of spots
+## crowd_radius metres round the fight's centre, crowd_spacing metres apart,
+## none nearer the road's centre line than road_clear, none at an auto.
+func _d7_make_spots() -> void:
+	var lay := func(k: String) -> float: return float(Config.value("d7_layout", k))
+	var away := road_direction.cross(Vector3.UP)
+	if away.dot(fight_centre - road_point) < 0.0:
+		away = -away
+	var near_autos: Array = obstacles.filter(func(a: Node3D) -> bool: return is_instance_valid(a))
+	near_autos.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(fight_centre) < b.global_position.distance_to(fight_centre))
+	for i in mini(int(lay.call("auto_spots")), near_autos.size()):
+		var at: Vector3 = (near_autos[i] as Node3D).global_position - away * float(Config.value("d5_crowd", "beside_auto"))
+		spots.append(Vector3(at.x, 0.0, at.z))
+	var radius: float = lay.call("crowd_radius")
+	var step := 2.0 * asin(clampf(lay.call("crowd_spacing") / (2.0 * radius), 0.0, 1.0))
+	var clear := float(Config.value("d5_crowd", "auto_clearance"))
+	var a := 0.0
+	while a < TAU - step * 0.5:
+		var at := fight_centre + Vector3(cos(a), 0.0, sin(a)) * radius
+		a += step
+		if (at - road_point).dot(away) < lay.call("road_clear"):
+			continue
+		if obstacles.any(func(o: Node3D) -> bool: return is_instance_valid(o) and Vector2(o.global_position.x - at.x, o.global_position.z - at.z).length() < clear):
+			continue
+		spots.append(at)
+	print("[D5Crowd] layout: %d spots (%d by the autos, ring %.0f m, %.1f m apart) (d5_crowd.gd _d7_make_spots; [d7_layout])" % [spots.size(), mini(int(lay.call("auto_spots")), near_autos.size()), radius, lay.call("crowd_spacing")])

@@ -215,6 +215,7 @@ func dash() -> void:
 func take_hit(from: Node3D, damage := 0.0, force := false) -> bool:
 	if state == State.DEFEATED:
 		return false
+	damage *= float(Config.value("d7_difficulty", "damage_scale"))  # Draft 7: all enemy damage (drivers, NPCs, charges, grabs, combos)
 	# Draft 7 (D7Taunt): until the taunt ability ends, hits still hurt but
 	# interrupt nothing. A taunt attacker with no registered counter hits
 	# even during the chain (when he would otherwise be dodged through).
@@ -471,8 +472,21 @@ func _process_strike() -> void:
 			_land_counter()
 			return
 		if _target_in_reach():
+			if target is D4Driver and target.d7_opening_guard():
+				target.take_strike(self, move, _heavy)  # (shrugged off: no flinch, no count)
+				return  # Draft 7 ([d7_opening]): Driver A goes on to his charge and call
 			# Milestone 6: he may block or counter it (no warning).
-			match target.defend_roll():
+			if (target.has_meta("d7_counter_back") and target.state == D4Driver.State.SWING) or target.has_meta("d7_slipping"):
+				stats.blocked += 1
+				return  # Draft 7 (D7CounterBack): strikes can't interrupt his slip or counter; only Counter can
+			if D7CounterBack.try_slip(target, self, _d7_streak_on):
+				d7_switch_slips += 1
+				_d7_note_return(target)  # (a slipped return still costs the +2)
+				_d7_streak_on = target  # (the slip starts his count)
+				_d7_streak = 0
+				return  # Draft 7: he slipped the first strike after a switch; the combo meter stays
+			# Draft 7: too many strikes in a row on him and he counters (D7 [d7_switch])
+			match ("counter" if _d7_too_long_on(target) else target.defend_roll()):
 				"block":
 					target.block_strike(self)
 					stats.blocked += 1
@@ -480,6 +494,10 @@ func _process_strike() -> void:
 					return
 				"counter":
 					var hitter := target
+					if D7CounterBack.on() and hitter is D4Driver and not hitter.is_npc:
+						stats.countered += 1
+						D7CounterBack.start(hitter, self)  # Draft 7: a counterable counter, not an instant hit
+						return
 					var damage: float = hitter.counter_back(self)
 					stats.countered += 1
 					fight.strike_countered.emit(hitter)
@@ -696,12 +714,15 @@ func _next_counter() -> void:
 ## strike doesn't count); the fourth may block it and hit back.
 func _land_counter() -> void:
 	var d := target
+	if d != _d7_streak_on:
+		_d7_streak_on = null  # Draft 7: a counter-strike on someone else is a switch
+		_d7_streak = 0
 	if _counter_place == 2 and randf() < _c.third_block_chance and not _taunt_sure():
 		d.block_strike(self)
 		stats.counters_blocked += 1
 		fight.counter_blocked.emit(d)
 		return
-	if _counter_place >= 3 and randf() < _c.fourth_counter_chance and not _taunt_sure():
+	if _counter_place >= 3 and randf() < _c.fourth_counter_chance and not _taunt_sure() and not d.no_hit_back():
 		var damage: float = d.counter_back(self)
 		stats.counters_countered += 1
 		fight.counter_countered.emit(d)
@@ -1156,3 +1177,75 @@ func _d7_wait_for_joiner() -> bool:
 		_joiner_wait = 0.0
 		return false
 	return true
+
+
+## Draft 7 designer change ([d7_switch]): Player 1 must keep switching. Each
+## strike that reaches a driver counts (landed or blocked); striking anyone
+## else (a strike or counter-strike) starts the count again. The strike after
+## max_in_a_row on the same driver is countered by him, whatever the
+## no-hit-back rule ([d7_hit_lock] no_hit_back), unless he is down or
+## stunned; then the count starts again. Hostile NPCs never counter.
+var _d7_streak_on: Node3D = null
+var _d7_streak := 0
+var _d7_streak_kd := 0
+## For tests: strikes countered by this rule.
+var d7_switch_counters := 0
+## For tests: first strikes after a switch slipped ([d7_switch_slip]).
+var d7_switch_slips := 0
+
+
+func _d7_too_long_on(t: Node3D) -> bool:
+	var kd: int = t.get("knockdowns") if t.get("knockdowns") != null else 0
+	if t != _d7_streak_on:
+		_d7_note_return(t)
+		kd = t.get("knockdowns") if t.get("knockdowns") != null else 0
+	if t != _d7_streak_on or kd != _d7_streak_kd:
+		_d7_streak_on = t  # a switch, or he was knocked down since: a new run
+		_d7_streak_kd = kd
+		_d7_streak = 0
+	_d7_streak += 1
+	if not bool(Config.value("d7_switch", "enabled")) or _d7_streak <= _d7_max_in_a_row(t):
+		return false
+	if not (t is D4Driver) or t.is_npc or not t.can_defend():
+		return false
+	_d7_streak = 0
+	d7_switch_counters += 1
+	print("[D4Player] %s countered: more than %d strikes in a row on him (_d7_too_long_on, [d7_switch] per_knockdown)" % [t.name, _d7_max_in_a_row(t)])
+	return true
+
+
+## Draft 7 designer change ([d7_switch] per_knockdown): the most strikes in a
+## row on him before his counter: one less than his next knockdown needs
+## ([d4_knockdown] strikes_needed 6/5/4/3 -> 5/4/3/2), so an unbroken run
+## never knocks him down: the strike that would is countered. Due his
+## finisher: the last knockdown's (2). Off: max_in_a_row.
+func _d7_max_in_a_row(t: Node3D) -> int:
+	if not bool(Config.value("d7_switch", "per_knockdown")) or not (t is D4Driver):
+		return int(Config.value("d7_switch", "max_in_a_row"))
+	var d := t as D4Driver
+	var needed: Array = d._needed
+	if d.knockdowns >= needed.size():
+		return maxi(int(needed[needed.size() - 1]) - 1, 1)  # due his finisher
+	return maxi(d.needed_now() - 1, 1)  # (with the return penalty)
+
+
+## Draft 7 designer change ([d7_switch] return_extra): Player 1 comes back to
+## a driver he already struck towards this knockdown (count > 0) after
+## switching away: that knockdown needs return_extra more strikes (each
+## return, up to max_extra).
+func _d7_note_return(t: Node3D) -> void:
+	if not (t is D4Driver) or t.is_npc or not bool(Config.value("d7_switch", "enabled")):
+		return
+	var d := t as D4Driver
+	if d.count <= 0 or d.knockdowns >= d._needed.size() - 1:
+		return  # (not his last knockdown, the one before the finisher: designer)
+	var add := mini(int(Config.value("d7_switch", "return_extra")), int(Config.value("d7_switch", "max_extra")) - d.d7_extra)
+	if add <= 0:
+		return
+	d.d7_extra += add
+	d7_returns += 1
+	print("[D4Player] back to %s: his knockdown needs %d more, %d now (%d struck) (_d7_note_return; [d7_switch] return_extra)" % [d.name, add, d.needed_now(), d.count])
+
+
+## For tests: returns that added strikes.
+var d7_returns := 0

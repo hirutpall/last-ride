@@ -205,7 +205,13 @@ func set_health(health: float, max_health: float) -> void:
 	var share := clampf(health / max_health, 0.0, 1.0) if max_health > 0.0 else 0.0
 	_health_fill.size.x = HEALTH_BAR_SIZE.x * share
 	_health_fill.color = Color(0.9, 0.2, 0.15) if share < _low_fraction else Color(0.2, 0.8, 0.3)
-	_health_text.text = "PLAYER 1   %d / %d" % [roundi(health), roundi(max_health)]
+	# Draft 7 ([d7_hud] health_shown_max): the same health, shown on a smaller
+	# scale (800 shows as 100); rounded up, so it reads 0 only when he is down
+	var shown_max := float(Config.value("d7_hud", "health_shown_max"))
+	if shown_max > 0.0 and max_health > 0.0:
+		_health_text.text = "PLAYER 1   %d / %d" % [ceili(share * shown_max - 0.001), roundi(shown_max)]
+	else:
+		_health_text.text = "PLAYER 1   %d / %d" % [roundi(health), roundi(max_health)]
 	# Draft 7 Milestone 4: a short flash when health goes up ([d7_heal]).
 	if health > _last_health + 0.5 and _last_health >= 0.0:
 		var t := float(Config.value("d7_heal", "flash_time"))
