@@ -4031,3 +4031,66 @@ Side-by-side pictures of each reference photo with a game view (`docs/draft11_f3
   2. `[env_main_traffic] count`;
   3. fewer `[env_frontage]` `sign_colors` / `awning_*_colors` / `goods_colors` (each colour is a separate mesh per 350 m);
   4. then the Draft 9 list (`[env_traffic] per_lane` first).
+
+## 2026-12-20: Draft 12 R1, rain (approved by the designer)
+Brief `CLAUDE_CODE_Draft12_Rain.md` and the Draft 12 GDD (rain). R0 proposal approved.
+
+**What was built** (all numbers in `[env_rain]`; `enabled = false` gives the Draft 11 look and sound):
+- `scripts/world/env_rain.gd` (new), added as "EnvRain" in `main.gd` `_ready`.
+  - **Start:** listens to the existing `ride.confrontation_triggered` (unless the snap is pending) and `confrontation.pending_seated`. This is the same moment as the scream. Starts once per ride; never stops before a restart.
+  - **Ramp:** one smoothstep 0→1 over `fade_in` (4 s) drives everything (`_set_ramp`).
+  - **Streaks** (`_make_streaks`): one GPUParticles3D "RainStreaks".
+    - 700 particles; 300 on phones (`OS.has_feature("mobile")`, the same test as `hide_debug_on_phone`).
+    - 30 fps update, unshaded, no shadows, no collision.
+    - Distance fade from 0.5 to 1.5 m from the lens.
+    - `top_level` and `local_coords`: it sits on `get_viewport().get_camera_3d()` every frame (`process_priority` 100, after the cameras) and moves with it. It does not turn with the camera.
+    - The ramp sets `amount_ratio`, so streaks never pop out.
+  - **Wet look** (`_collect_wet`): the road builders share one material per colour. For the main road and FightYard, the materials of the colour keys in `wet_asphalt_keys` / `wet_shoulder_keys` / `wet_footpath_keys` / `wet_paint_keys` get darker (× multiplier) and shinier (roughness). 33 materials; no new nodes.
+  - **Puddles** (`_make_puddles`): 6 flat glossy ovals in one mesh "RainPuddles", child of FightYard.
+    - Within 40 m of yard d 75.5, at sides 8.5–14 (off the kerb), at least 6 m from the fight spot along the road.
+    - 0.022 m up (above the footpath at 0.012), fading in. No collision.
+  - **Sound:** cue `rain_loop`, faded from silent to `volume_db` (−6).
+- `scripts/world/env_atmosphere.gd` `set_rain(t)`: from the Draft 11 values toward:
+  - `[env_rain] sky_top` / `sky_horizon` / `cloud_modulate`;
+  - fog × `fog_mult`;
+  - sun × `sun_mult`;
+  - shadow − `shadow_softer`;
+  - saturation × `saturation_mult`.
+
+  `_exit_tree` puts the dry values back (the Environment is part of `main.tscn` and may be reused after a reload).
+- `scripts/audio/audio_cues.gd`: `rain_loop` added to `CUE_NAMES` and `LOOPING_CUES`; new `set_volume_db()`.
+- `audio/rain_loop.ogg.import`: imported by Godot, `loop=true`.
+- **Audio cue list:** add `rain_loop` (plays when the snap run begins, Ambience, Loop, Draft 12, 24 s, placeholder). `rain_thunder` is not used. The designer's audio cue Sheet was not edited.
+
+**Checks run:**
+1. **Errors:** none new through rides, three fights and restarts (only the known `taunt_cigarette ... D7Taunt` warning). Not run: F5 pressed by hand in the editor.
+2. **Ride to shop 1 and back:** dry (not started, ramp 0, no streaks) until the snap at 1,451 m.
+3. **Lane 1 snap** (X path, `force_snap`, from 251 m):
+   - the ramp reaches 1.0 before the swap and is at 1.0 right after it;
+   - the emitter is on the chase camera, then the fight camera;
+   - sound playing;
+   - yard fight; Player 1 at 0.000 m ×6;
+   - countdown forced to 00:00: police arrive, rain continues.
+4. **Loop snap at 1,691 m:** the same; ramp 1.0 at 4.2 s.
+5. **Fight on the road with `[yard] enabled = false`** (snap 331 m, top speed 60 m/s): rain on the fight camera, footing 0.000, police at 00:00.
+6. **`[env_rain] enabled = false`:** no EnvRain node; scene node count 1,581 against 1,583 with rain; ride draw calls 1,031 either way. Ride, fight and atmosphere code untouched.
+7. **Restart after each rain fight** (`main._restart`, what R does): the new scene is dry.
+   - Rain not started; `rain_loop` not playing.
+   - Asphalt material back to its config colour, roughness 1.0.
+   - Fog, sky top and sun at the Draft 11 values.
+8. **Desktop cost** (GTX 1650): ride 60 fps, 1,031 draw calls (unchanged). Yard fight 60.2 fps both ways, about 197 → 204 draw calls (frame-to-frame noise about ±2; any one part removed takes off about 2). 700 streaks alive.
+9. **Fight screenshots** (`docs/draft12_r1/`): fighters, HUD, countdown and buttons stay readable; streaks are thin and pale. The "!" icons and hit sparks weren't caught in a picture (not judged).
+
+**Not run:**
+- a pending snap (player on foot at a shop);
+- the phone and the emulator.
+
+**Seen but not changed:** the main-road fight (yard off) shows a bright yellow road on the right. It is the same with rain off (`road_dry_d_fight.png`), so it existed before Draft 12.
+
+**If it looks wrong, check:**
+- too dense or hides the fight → `[env_rain] particles` or `alpha`;
+- too sparse → `particles` (keep `alpha` ≤ 0.4);
+- rain missing somewhere → `env_rain.gd` `_process` (it follows `get_viewport().get_camera_3d()`);
+- a surface not wet → add its colour key to a `wet_*_keys` list;
+- wet after restart → `env_rain.gd` `_exit_tree` / `env_atmosphere.gd` `_exit_tree`;
+- too loud → `volume_db`.

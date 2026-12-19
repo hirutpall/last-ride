@@ -105,6 +105,12 @@ func _ready() -> void:
 	driver.look_target = player
 	hud.touch_controls.look_dragged.connect(follow_camera.add_look)
 
+	if Config.has_value("env_rain", "enabled") and bool(Config.value("env_rain", "enabled")):
+		var rain := Node3D.new()  # Draft 12: rain from the snap on ([env_rain])
+		rain.name = "EnvRain"
+		rain.set_script(load("res://scripts/world/env_rain.gd"))
+		add_child(rain)
+
 	ride.start_ride()
 
 

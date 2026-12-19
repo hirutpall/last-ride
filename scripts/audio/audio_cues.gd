@@ -48,9 +48,11 @@ const CUE_NAMES := [
 	"dodge_wind",
 	# Draft 7 Milestone 6: the cloth rustle on landed strikes (D7HitWeight).
 	"hit_cloth",
+	# Draft 12: the rain loop (env_rain.gd), faded in with the rain.
+	"rain_loop",
 ]
 ## Cues that repeat until stopped.
-const LOOPING_CUES := ["engine_rev", "player_low_health", "police_siren"]
+const LOOPING_CUES := ["engine_rev", "player_low_health", "police_siren", "rain_loop"]
 ## Cues that belong to a conversation (cut off when the snap starts).
 const CONVERSATION_CUES := [
 	"convo_start", "driver_mumble", "choice_tick", "reply_calm", "reply_snappy", "reply_timeout",
@@ -97,6 +99,13 @@ func set_pitch(cue_name: String, pitch: float) -> void:
 	if player:
 		player.pitch_scale = maxf(pitch, 0.05)
 
+
+
+## Draft 12: sets a cue's volume (the rain loop fades in with the rain).
+func set_volume_db(cue_name: String, db: float) -> void:
+	var player: AudioStreamPlayer = _players.get(cue_name)
+	if player:
+		player.volume_db = db
 
 ## True if the cue's file was found.
 func has_cue(cue_name: String) -> bool:

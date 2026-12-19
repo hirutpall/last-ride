@@ -132,3 +132,54 @@ func _kite_mesh() -> ArrayMesh:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mesh.surface_set_material(0, mat)
 	return mesh
+
+
+# --- Draft 12: the rain blend ([env_rain]) ------------------------------------
+# env_rain.gd calls set_rain(0..1) on its ramp. The dry values are what this
+# script set in _ready (the Draft 11 look); the wet end comes from [env_rain].
+# The Environment and sky material live in main.tscn and may be the same
+# objects after a restart, so the dry values are put back when this node
+# leaves the tree (as well as being set again in _ready).
+
+var _dry := {}
+var _env: Environment
+var _sky: ProceduralSkyMaterial
+var _sun: DirectionalLight3D
+
+
+func set_rain(t: float) -> void:
+	if _dry.is_empty():
+		var scene := get_parent().get_parent()
+		var world := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+		_env = world.environment if world else null
+		_sky = _env.sky.sky_material as ProceduralSkyMaterial if _env and _env.sky else null
+		_sun = scene.get_node_or_null("Sun") as DirectionalLight3D
+		if _env:
+			_dry["fog"] = _env.fog_density
+			_dry["sat"] = _env.adjustment_saturation
+		if _sky:
+			_dry["top"] = _sky.sky_top_color
+			_dry["hor"] = _sky.sky_horizon_color
+			_dry["cloud"] = _sky.sky_cover_modulate
+		if _sun:
+			_dry["sun"] = _sun.light_energy
+			_dry["shadow"] = _sun.shadow_opacity
+		_dry["set"] = true
+	t = clampf(t, 0.0, 1.0)
+	var r := func(key: String) -> Variant: return Config.value("env_rain", key)
+	if _env:
+		_env.fog_density = _dry.fog * lerpf(1.0, float(r.call("fog_mult")), t)
+		_env.adjustment_saturation = _dry.sat * lerpf(1.0, float(r.call("saturation_mult")), t)
+	if _sky:
+		_sky.sky_top_color = (_dry.top as Color).lerp(r.call("sky_top"), t)
+		_sky.sky_horizon_color = (_dry.hor as Color).lerp(r.call("sky_horizon"), t)
+		_sky.ground_horizon_color = _sky.sky_horizon_color
+		_sky.sky_cover_modulate = (_dry.cloud as Color).lerp(r.call("cloud_modulate"), t)
+	if _sun:
+		_sun.light_energy = _dry.sun * lerpf(1.0, float(r.call("sun_mult")), t)
+		_sun.shadow_opacity = maxf(0.0, _dry.shadow - float(r.call("shadow_softer")) * t)
+
+
+func _exit_tree() -> void:
+	if not _dry.is_empty():
+		set_rain(0.0)  # back to dry (a restart must never keep a wet sky)

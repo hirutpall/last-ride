@@ -319,3 +319,13 @@ Draft 9 now counts as the first part of Draft 10 (brief: `CLAUDE_CODE_Draft10_Fi
 - With them on: road 1,128 and yard 118 nodes, about 1,030 draw calls against 657, 60 fps on desktop, load about 10.6 s against 7.3 s.
 - Phone APK `build/last_ride_road_phone.apk` rebuilt as "Draft 11". Not run on a phone.
 - Nothing from Draft 11 is committed yet.
+
+## 19. Draft 12 R1: rain (approved; Draft 12 done)
+- **What it does:** rain starts at the snap scream and ramps up over 4 s: streaks on the active camera, wet road materials, 6 yard puddles, a darker sky and the `rain_loop` sound. A restart makes everything dry.
+- **Where:**
+  - `scripts/world/env_rain.gd` (new);
+  - `env_atmosphere.gd` `set_rain`;
+  - `audio_cues.gd` `set_volume_db` and the `rain_loop` cue;
+  - `[env_rain]` in `data/draft4.cfg`.
+- **Checks:** lane, loop and road fights; Player 1 at 0.000 m; police at 00:00 in the rain; 60 fps.
+- **Not run:** a pending snap, F5 by hand, the phone.
