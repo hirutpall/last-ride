@@ -321,6 +321,8 @@ func take_strike(from: Node3D, move: String, heavy: bool, knock_out_count := fal
 	if fight:
 		fight.body_hit.emit(self, from, move, heavy, 0.0)  # Draft 6: the blood (D6Blood)
 	strikes_taken += 1
+	if fight and from == fight.player:
+		note_player_hit()  # Draft 7: hit lock
 	if is_winding_up():
 		punches_interrupted += 1
 	if mind == Mind.HELPING:
@@ -355,6 +357,10 @@ func take_strike(from: Node3D, move: String, heavy: bool, knock_out_count := fal
 ## and the brain's attacks when he reaches Player 1.
 func swing() -> void:
 	if state != State.IDLE:
+		return
+	if hit_locked():
+		if mind == Mind.ATTACKING:
+			_set_mind(Mind.RETREATING)  # Draft 7: hit lock, the attack is called off
 		return
 	if special != "" and fight and fight.get("specials") and fight.specials.swing(self):
 		return  # Draft 6: D6Attacks runs this attack
@@ -431,6 +437,7 @@ func needs_finisher() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	_hit_lock = maxf(_hit_lock - delta, 0.0)  # Draft 7 (real time, not slowed)
 	delta = _update_slow(delta)
 	state_time += delta
 	mind_time += delta
@@ -562,6 +569,8 @@ func _think(delta: float) -> void:
 				v = -toward * _n.retreat_speed
 	v = _navigate(v, p, delta)
 	v += _separation()
+	if caught():
+		v = Vector3.ZERO  # Draft 7: Player 1's strike is coming at him: he holds still
 	# Slower with each knockdown (Milestone 7 limp).
 	velocity = v * slow * _limp_speed()
 	move_and_slide()
@@ -583,6 +592,8 @@ func _ring(toward: Vector3, dist: float, radius: float, speed: float, side: Vect
 
 ## A push away from drivers who are too close.
 func _separation() -> Vector3:
+	if bool(Config.value("d7_spacing", "enabled")):
+		return _gap_push()  # Draft 7 Milestone 3
 	var push := Vector3.ZERO
 	for other: Node3D in fight.drivers:
 		if other == self or not is_instance_valid(other):
@@ -618,6 +629,8 @@ func _attack() -> void:
 
 ## Starts an attack (walks up, then punches): heavy or light.
 func _begin_attack(is_heavy: bool) -> void:
+	if hit_locked():
+		return  # Draft 7: hit lock, no new attack
 	heavy = is_heavy
 	special = fight.specials.pick(self) if fight and fight.get("specials") else ""  # Draft 6
 	if heavy:
@@ -650,6 +663,17 @@ func _animate() -> void:
 		clip = "strafe_right" if right > 0.0 else "strafe_left"
 	else:
 		clip = "walk" if forward > 0.0 else "step_back"
+		# Draft 7 designer change: a guarded backpedal (D7StepBackAnim).
+		if clip == "step_back" and bool(Config.value("d7_step_back", "enabled")) and rig.anim.has_animation(D7StepBackAnim.NAME):
+			var loops := speed / float(Config.value("d7_step_back", "metres_per_loop"))
+			var rate := loops * rig.length_of(D7StepBackAnim.NAME)
+			_loop(D7StepBackAnim.NAME, clampf(rate, float(Config.value("d7_step_back", "speed_min")), float(Config.value("d7_step_back", "speed_max"))))
+			return
+		# ... and the other way: a guarded step in towards Player 1 (D7StepBackAnim.IN_NAME).
+		if clip == "walk" and _steps_in() and rig.anim.has_animation(D7StepBackAnim.IN_NAME):
+			var loops_in := speed / float(Config.value("d7_step_in", "metres_per_loop"))
+			_loop(D7StepBackAnim.IN_NAME, clampf(loops_in * rig.length_of(D7StepBackAnim.IN_NAME), float(Config.value("d7_step_in", "speed_min")), float(Config.value("d7_step_in", "speed_max"))))
+			return
 	_loop(clip, clampf(speed / _n.clip_speed, 0.5, 2.5))
 
 
@@ -753,6 +777,20 @@ func _build_icon() -> void:
 
 
 func _update_icon() -> void:
+	if has_meta("d7_marked"):
+		icon.visible = false  # Draft 7: D7Taunt draws his marker during the taunt
+		return
+	# Draft 7 designer change: countered (a heavy counter chain has him and his
+	# counter-strike has not landed yet): the "!" stays, green ([d7_counter]).
+	var countered := heavy and fight != null and fight.player != null and fight.player.chain_heavy and fight.player.is_queued(self) and can_fight()
+	if countered:
+		var h: Node3D = rig.joints.get("head")
+		icon.visible = true
+		icon.modulate = Config.value("d7_counter", "icon_ok_color")
+		icon.scale = Vector3.ONE
+		icon.global_position = (h.global_position if h else global_position + Vector3.UP * 1.7) + Vector3.UP * float(Config.value("d4_counter", "icon_height"))
+		return
+	icon.modulate = Config.value("d4_counter", "icon_color")
 	var show := counter_open()
 	icon.visible = show
 	if show:
@@ -868,8 +906,15 @@ func _update_slow(delta: float) -> float:
 	var want := 1.0
 	if fight and fight.is_slowed(self):
 		want = Config.value("d4_slow", "slow_speed")
+		if bool(Config.value("d7_chain_slow", "enabled")):
+			want = Config.value("d7_chain_slow", "speed")  # Draft 7 designer change
+			var join_speed: float = fight.d7_join_speed(self)
+			if join_speed > 0.0:
+				want = join_speed  # joining the chain: timed to swing before he is struck
 	elif fight and not fight.focus_pair.is_empty() and not fight.focus_pair.has(self):
 		want = fight.focus_others_speed  # Draft 6: a blocked combo's slow motion
+	elif fight and (fight.taunt_slow < 1.0 or fight.taunt_held.has(self)):
+		want = fight.taunt_slow if fight.taunt_slow < 1.0 else fight.taunt_held_speed  # Draft 7: the cigarette taunt's slow motion (D7Taunt)
 	var blend: float = Config.value("d4_slow", "slow_blend")
 	slow = move_toward(slow, want, delta * (1.0 - float(Config.value("d4_slow", "slow_speed"))) / maxf(blend, 0.01))
 	rig.anim.speed_scale = _anim_speed * slow
@@ -893,6 +938,9 @@ func _help(delta: float) -> void:
 		return
 	var to := t.global_position - global_position
 	to.y = 0.0
+	if not _pulling and to.length() > _n.help_reach and caught():
+		velocity = Vector3.ZERO  # Draft 7: Player 1's strike is coming at him: he holds still
+		return
 	if not _pulling and to.length() > _n.help_reach:
 		velocity = to.normalized() * _n.help_run_speed * slow * _limp_speed()
 		move_and_slide()
@@ -954,6 +1002,8 @@ func finisher_open() -> bool:
 ## for good; no one helps him.
 func take_finisher(from: Node3D) -> void:
 	strikes_taken += 1
+	if fight and from == fight.player:
+		note_player_hit()  # Draft 7: hit lock
 	_stop_tween()
 	_face(from.global_position - global_position)
 	last_reaction = "finisher_react"
@@ -966,6 +1016,8 @@ func take_finisher(from: Node3D) -> void:
 ## last blow fells him. A driver lying down (the last driver) just takes it.
 func take_finisher_blow(from: Node3D, clip: String) -> void:
 	strikes_taken += 1
+	if fight and from == fight.player:
+		note_player_hit()  # Draft 7: hit lock
 	if out or state == State.DOWN:
 		return
 	_stop_tween()
@@ -1124,3 +1176,68 @@ func _blow_damage() -> float:
 	if _damage_override >= 0.0:
 		return _damage_override
 	return D4Builds.damage(build) * (_swing_scale if heavy else _light_damage)
+
+
+# --- Draft 7 Milestone 3: the hit lock and the minimum gap ---------------------
+
+## Seconds left of the hit lock ([d7_hit_lock] lift_after after Player 1's
+## last strike, counter or counter-strike on him).
+var _hit_lock := 0.0
+
+
+## Player 1 landed a strike, counter or counter-strike on him.
+func note_player_hit() -> void:
+	_hit_lock = float(Config.value("d7_hit_lock", "lift_after"))
+
+
+## He may not start a new attack (Player 1 is hitting him).
+func hit_locked() -> bool:
+	return _hit_lock > 0.0 and bool(Config.value("d7_hit_lock", "enabled"))
+
+
+## Draft 7: another enemy closer than [d7_spacing] min_gap: the one farther
+## from Player 1 moves away (the nearer one holds his place).
+func _gap_push() -> Vector3:
+	var gap := maxf(float(Config.value("d7_spacing", "min_gap")), 0.01)
+	var p := fight.player if fight else null
+	var mine := D4Player.flat_distance(global_position, p.global_position) if p else 0.0
+	var push := Vector3.ZERO
+	for other: Node3D in fight.drivers:
+		if other == self or not is_instance_valid(other) or other.get("out"):
+			continue
+		var away := global_position - other.global_position
+		away.y = 0.0
+		var d := away.length()
+		if d >= gap or d <= 0.001:
+			continue
+		if p and mine + 0.05 < D4Player.flat_distance(other.global_position, p.global_position):
+			continue  # I am the nearer one: he moves
+		push += away / d * (1.0 - d / gap)
+	return push * _n.separation_speed
+
+
+## Draft 7 designer change: Player 1 has started a strike (or the dash to
+## one) at him and its blow hasn't landed yet: he holds still instead of
+## walking or retreating out of reach ([d7_catch]). Walking back to his ring
+## he moves up to [d5_circle] speed 4 m/s (retreating [d4_brain]
+## retreat_speed 2.2 m/s): over Player 1's ~0.4 s wind-up that is 0.9 to
+## 1.6 m, past the strike's ~1.6 m reach from where the glide stops.
+func caught() -> bool:
+	if fight == null or fight.player == null or not bool(Config.value("d7_catch", "enabled")):
+		return false
+	var p := fight.player
+	if p.target != self:
+		return false
+	return p.state == D4Player.State.DASH_IN or (p.state == D4Player.State.STRIKE and not p._impact_done)
+
+
+## Draft 7 designer change: walking towards Player 1 (near and in front of
+## him), so the guarded step in plays instead of the walk ([d7_step_in]).
+func _steps_in() -> bool:
+	if not bool(Config.value("d7_step_in", "enabled")) or fight == null or fight.player == null:
+		return false
+	var to := fight.player.global_position - global_position
+	to.y = 0.0
+	if to.length() > float(Config.value("d7_step_in", "face_range")) or to.length() < 0.01:
+		return false
+	return to.normalized().dot(-global_transform.basis.z) > 0.7

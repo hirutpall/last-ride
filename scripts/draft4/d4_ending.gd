@@ -116,6 +116,8 @@ func _process(delta: float) -> void:
 		return
 	if fight.finisher_running:
 		return  # paused for the finisher (GDD)
+	if fight.countdown_hold:
+		return  # Draft 7: paused for the cigarette taunt's animation (D7Taunt)
 	time_left = maxf(time_left - delta, 0.0)
 	hud.set_countdown(time_left)
 	if time_left <= 0.0:

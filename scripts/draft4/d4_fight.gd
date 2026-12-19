@@ -73,6 +73,18 @@ var specials: Node = null
 ## every other driver runs at focus_others_speed.
 var focus_pair: Array = []
 var focus_others_speed := 1.0
+## Draft 7 (D7Taunt): every enemy driver and hostile NPC moves and animates
+## at this speed during the cigarette taunt's animation (1 = normal), and the
+## countdown holds while countdown_hold is on.
+var taunt_slow := 1.0
+var countdown_hold := false
+## Draft 7 (D7Taunt): the taunt ability is on: a heavy counter chain slows
+## nobody (GDD "the counter slow-mo is not used inside the taunt chain").
+var taunt_chain := false
+## Draft 7 designer change (D7Taunt): countered taunt attackers stay at
+## taunt_held_speed after the animation until Player 1's hit lands on them.
+var taunt_held: Array = []
+var taunt_held_speed := 1.0
 ## Milestone 9: true once Player 1 is defeated or the police are called.
 var over := false
 ## Milestone 10: the parked autos as obstacles (null: open ground).
@@ -211,8 +223,10 @@ func drivers_near(radius: float) -> int:
 ## Designer change: while a heavy counter chain runs (until its last
 ## counter-strike lands), drivers who aren't part of it play slowly.
 func is_slowed(d: Node3D) -> bool:
-	if player == null or not player.slow_others():
+	if player == null or not player.slow_others() or taunt_chain:  # Draft 7: no counter slow-mo in the taunt chain (GDD)
 		return false
+	if bool(Config.value("d7_chain_slow", "enabled")):
+		return _d7_chain_slowed(d)
 	return not player.chain.has(d) and not player.is_queued(d) and not brain.in_wave_plan(d)
 
 
@@ -291,3 +305,57 @@ func end_fight() -> void:
 	if player:
 		player.stand_down()
 	fight_over.emit()
+
+
+## Draft 7 designer change ([d7_chain_slow]): from the first successful
+## heavy counter until the chain's last hit lands, every driver is slowed,
+## the countered attackers too until Player 1's counter-strike lands on each.
+## Not slowed: attackers still winding up to join the chain (they must reach
+## their blow to be dodged) and, unless slow_wave_followers, the heavy wave's
+## planned followers (so they can still join it).
+func _d7_chain_slowed(d: Node3D) -> bool:
+	if player._pending.has(d):
+		return bool(Config.value("d7_chain_slow", "late_join"))  # at his own speed (d7_join_speed)
+	if player.chain.has(d) or player.is_queued(d):
+		return player.is_queued(d)  # until his counter-strike lands
+	if brain.in_wave_plan(d) and not bool(Config.value("d7_chain_slow", "slow_wave_followers")):
+		return false
+	return true
+
+
+## Draft 7 designer change ([d7_chain_slow] late_join): the speed of an
+## attacker winding up to join the heavy chain, or -1 if he isn't one: his
+## wind-up left (at full speed) over the game time until the hit on the
+## attacker ahead of him lands (Player 1 starts on him one recovery later)
+## less join_margin, between the chain speed and 1.
+## Recomputed every frame, so it corrects itself as the chain goes.
+func d7_join_speed(d: Node3D) -> float:
+	if player == null or not bool(Config.value("d7_chain_slow", "late_join")) or not d.is_winding_up():
+		return -1.0
+	if not (player._pending.has(d) or player.late_joiners.has(d)) or not player.chain.has(d):
+		return -1.0
+	var budget := _d7_time_to_strike_on(d) - float(Config.value("d7_chain_slow", "join_margin"))
+	var low := float(Config.value("d7_chain_slow", "speed"))
+	return clampf(d.time_to_blow() / maxf(budget, 0.05), low, 1.0)
+
+
+## Game seconds until Player 1 begins his counter-strike on `d` (estimate:
+## [d7_chain_slow] strike_estimate per counter-strike before his).
+func _d7_time_to_strike_on(d: Node3D) -> float:
+	var est := float(Config.value("d7_chain_slow", "strike_estimate"))
+	var p := player
+	if p.state == D4Player.State.COUNTER:
+		var before := maxi(p.chain.find(d), 0)
+		return maxf(maxf(p._window_left, p._c.dodge_time - p.state_time), 0.0) + before * est
+	var ahead := 0
+	for e: Array in p._counter_queue:
+		if e[0] == d:
+			break
+		ahead += 1
+	var current := 0.0
+	if p._counter_move:
+		if p.state == D4Player.State.STRIKE:
+			current = maxf(p._hit_at + p._n.cooldown - p.state_time, 0.0)
+		else:
+			current = est
+	return current + ahead * est

@@ -110,6 +110,9 @@ var _window_left := 0.0
 var _counter_queue: Array = []
 ## The current strike is a counter-strike (on chain place `_counter_place`).
 var _counter_move := false
+## Draft 7 Milestone 5: the fist of the next counter-strike ("Left" or
+## "Right"; "" = the clip's own right fist). Set by D7FistSparks.
+var counter_fist := ""
 var _counter_place := 0
 var _counter_heavy := true
 ## Counter-strikes left over from a chain that a new counter cut into: they
@@ -212,6 +215,11 @@ func dash() -> void:
 func take_hit(from: Node3D, damage := 0.0, force := false) -> bool:
 	if state == State.DEFEATED:
 		return false
+	# Draft 7 (D7Taunt): until the taunt ability ends, hits still hurt but
+	# interrupt nothing. A taunt attacker with no registered counter hits
+	# even during the chain (when he would otherwise be dodged through).
+	if unbreakable and (not is_invulnerable() or force or (from != null and from.get_meta("d7_hits_through", false))):
+		return _hit_unbroken(from, damage)
 	if is_invulnerable() and not force:
 		return false
 	_stop_tween()
@@ -257,6 +265,7 @@ func _physics_process(delta: float) -> void:
 	state_time += delta
 	_since_last_strike += delta
 	_dash_ready_in = maxf(_dash_ready_in - delta, 0.0)
+	_d7_join_running_chain()  # Draft 7: attackers join while the counter-strikes run
 	match state:
 		State.FREE:
 			_process_free(delta)
@@ -362,7 +371,9 @@ func _begin_dash_in(to: Vector3) -> void:
 	var travel := flat_distance(global_position, stop)
 	# Draft 6: a far target gets a shoulder-charge lunge that is itself the
 	# hit; a near one the old dash (then a strike).
-	_lunging = move != "finisher" and travel >= float(Config.value("d6_lunge", "min_distance"))
+	# (Draft 7 fix: never in a counter chain; a lunge ended the chain, dropping
+	# the counter-strikes still owed: the plain dash, then the counter-strike.)
+	_lunging = move != "finisher" and not _counter_move and travel >= float(Config.value("d6_lunge", "min_distance"))
 	_lunge_landed = false
 	if _lunging:
 		# the blow is the strike the attack combo would throw next, its clip
@@ -421,7 +432,12 @@ func _begin_strike(dir: Vector3, to: Vector3, glide: float) -> void:
 	# Cut the clip in so its hit moment lands `windup` seconds from now.
 	var hit_time := D4Animations.hit_time(move)
 	var windup: float = minf(_n.windup, hit_time / _n.strike_speed)
-	rig.play(move, _n.strike_speed, hit_time - windup * _n.strike_speed)
+	# Draft 7 Milestone 5: a counter-strike may be thrown with the left fist
+	# (D7FistSparks sets counter_fist; the clip is D7MirrorAnim's mirror).
+	var clip_name := move
+	if move == "counter_strike" and counter_fist == "Left" and rig.anim.has_animation(D7MirrorAnim.NAME):
+		clip_name = D7MirrorAnim.NAME
+	rig.play(clip_name, _n.strike_speed, hit_time - windup * _n.strike_speed)
 	state = State.STRIKE
 	state_time = 0.0
 	_hit_at = windup
@@ -478,6 +494,8 @@ func _process_strike() -> void:
 			fight.strike_missed.emit()
 	if _counter_move:
 		if _impact_done and state_time >= _hit_at + _n.cooldown:
+			if _d7_wait_for_joiner():
+				return  # Draft 7: a late joiner is still swinging
 			_next_counter()  # the next chained driver, or done
 		return
 	if _impact_done and _buffered_attack and state_time >= _hit_at + _n.cooldown:
@@ -522,6 +540,9 @@ func counter() -> void:
 	_buffered_attack = false
 	velocity = Vector3.ZERO
 	chain = [d]
+	d.note_player_hit()  # Draft 7: a counter counts for the hit lock
+	if bool(Config.value("d7_combo", "enabled")):
+		combo += 1  # Draft 7 M4: a successful counter adds to the combo
 	chain_heavy = d.heavy
 	_dodges = 0
 	d.dodged = true
@@ -597,7 +618,7 @@ func _process_counter(delta: float) -> void:
 		for d: Node3D in fight.drivers:
 			if chain.size() >= int(_c.chain_max):
 				break
-			if not chain.has(d) and d.heavy_attacking() and not d.dodged:
+			if not chain.has(d) and d.heavy_attacking() and not d.dodged and not (fight and fight.taunt_chain):  # (Draft 7: in the taunt ability only counter presses add to the chain, D7Taunt)
 				chain.append(d)
 				_pending.append(d)
 	for d: Node3D in _pending.duplicate():
@@ -605,6 +626,11 @@ func _process_counter(delta: float) -> void:
 			# He gave up or was stopped before his blow: out of the chain.
 			_pending.erase(d)
 			chain.erase(d)
+		elif fight != null and fight.taunt_chain:
+			# Draft 7 designer change: the taunt chain has no dodges; his punch
+			# misses and Player 1 glides in to strike (the counter-strikes).
+			_pending.erase(d)
+			d.dodged = true
 		elif d.is_winding_up() and d.time_to_blow() <= _c.dodge_lead:
 			_pending.erase(d)
 			d.dodged = true
@@ -628,6 +654,8 @@ func _process_counter(delta: float) -> void:
 			stats.chain_dodges += 1
 			fight.chain_dodged.emit(d)
 	_window_left -= delta
+	if _window_left <= 0.0 and state_time >= _c.dodge_time and _light_pending.is_empty():
+		_d7_release_pending()  # Draft 7: joiners still winding up join late
 	if _pending.is_empty() and _light_pending.is_empty() and _window_left <= 0.0 and state_time >= _c.dodge_time:
 		_counter_queue.clear()
 		for i in chain.size():
@@ -668,12 +696,12 @@ func _next_counter() -> void:
 ## strike doesn't count); the fourth may block it and hit back.
 func _land_counter() -> void:
 	var d := target
-	if _counter_place == 2 and randf() < _c.third_block_chance:
+	if _counter_place == 2 and randf() < _c.third_block_chance and not _taunt_sure():
 		d.block_strike(self)
 		stats.counters_blocked += 1
 		fight.counter_blocked.emit(d)
 		return
-	if _counter_place >= 3 and randf() < _c.fourth_counter_chance:
+	if _counter_place >= 3 and randf() < _c.fourth_counter_chance and not _taunt_sure():
 		var damage: float = d.counter_back(self)
 		stats.counters_countered += 1
 		fight.counter_countered.emit(d)
@@ -933,7 +961,7 @@ func stand_down() -> void:
 ## dash and counter do nothing until it ends. Only from FREE. Returns the
 ## clip's length (0: he couldn't taunt now).
 var _taunt_length := 0.0
-func start_taunt() -> float:
+func start_taunt(clip := "taunt") -> float:  # Draft 7: D7Taunt plays taunt_cigarette
 	if state != State.FREE or (fight and fight.over):
 		return 0.0
 	_stop_tween()
@@ -941,8 +969,8 @@ func start_taunt() -> float:
 	state = State.TAUNT
 	state_time = 0.0
 	_buffered_attack = false
-	_taunt_length = rig.length_of("taunt")
-	rig.play("taunt", 1.0, 0.0)
+	_taunt_length = rig.length_of(clip)
+	rig.play(clip, 1.0, 0.0)
 	return _taunt_length
 
 
@@ -990,3 +1018,141 @@ func _arrive_lunge() -> void:
 	stats.landed += 1
 	combo += 1
 	fight.strike_landed.emit(target, _heavy)
+
+
+# --- Draft 7 (D7Taunt): the cigarette taunt -----------------------------------
+
+## True from the taunt's press until its ability ends ([d7_taunt]
+## ability_time): hits hurt but don't interrupt him.
+var unbreakable := false
+## For tests: hits taken while unbreakable.
+var unbroken_hits := 0
+
+
+## A hit during the taunt ability: damage, blood and the combo reset as usual,
+## but he keeps doing what he was doing.
+func _hit_unbroken(from: Node3D, damage: float) -> bool:
+	if state == State.DEFEATED:
+		return false
+	combo = 0
+	stats.hits_taken += 1
+	stats.damage_taken += damage
+	unbroken_hits += 1
+	fight.body_hit.emit(self, from, "", false, damage)
+	set_health(health - damage)
+	fight.player_hit.emit(from)
+	if health <= 0.0:
+		_end_counter()
+		_defeat()
+	return true
+
+
+## Starts a heavy counter chain on `list` (the counters registered during the
+## cigarette taunt): each is dodged just before his blow, then the
+## counter-strikes follow, as in any heavy chain. Only from FREE.
+func start_chain(list: Array) -> bool:
+	if state != State.FREE or list.is_empty() or (fight and fight.over):
+		return false
+	_stop_tween()
+	_end_counter()
+	state = State.COUNTER
+	state_time = 0.0
+	_buffered_attack = false
+	velocity = Vector3.ZERO
+	chain = list.duplicate()
+	chain_heavy = true
+	_dodges = 0
+	_window_left = 0.0
+	_pending = list.duplicate()
+	stats.counters += 1
+	fight.counter_started.emit(list[0])
+	return true
+
+
+## Adds `d` to the heavy chain running now (a counter registered late).
+func join_chain(d: Node3D) -> bool:
+	# Draft 7: in the taunt chain he can join while the counter-strikes are
+	# under way: his strike is queued after the others (no dodge).
+	if fight and fight.taunt_chain and _counter_move and chain_heavy and not chain.has(d) and chain.size() < int(_c.chain_max):
+		chain.append(d)
+		d.dodged = true
+		_counter_queue.append([d, chain.size() - 1, true])
+		return true
+	if state != State.COUNTER or not chain_heavy or chain.has(d) or chain.size() >= int(_c.chain_max):
+		return false
+	chain.append(d)
+	_pending.append(d)
+	return true
+
+
+
+## Draft 7 designer change: in the taunt chain every counter-strike lands
+## (no third-driver block, no fourth-driver hit back): [d7_taunt] chain_sure.
+func _taunt_sure() -> bool:
+	return fight != null and fight.taunt_chain and bool(Config.value("d7_taunt", "chain_sure"))
+
+
+## Draft 7 designer change ([d7_chain_slow] late_join): attackers still
+## winding up to join a heavy chain when its window closes don't hold the
+## chain up: their punch is dodged (it hits nothing), they stay in the chain
+## (struck last) and the counter-strikes start. D4Fight.d7_join_speed slows
+## each one so his swing finishes just before Player 1 turns to strike him.
+var late_joiners: Array = []
+func _d7_release_pending() -> void:
+	if _pending.is_empty() or not chain_heavy or (fight and fight.taunt_chain):
+		return
+	if not bool(Config.value("d7_chain_slow", "enabled")) or not bool(Config.value("d7_chain_slow", "late_join")):
+		return
+	late_joiners.clear()
+	for d: Node3D in _pending:
+		if is_instance_valid(d) and d.heavy_attacking():
+			d.dodged = true
+			late_joiners.append(d)
+			print("[D4Player] %s joins the chain late (still winding up, %.2f s to his blow) (d4_player.gd _d7_release_pending; [d7_chain_slow] late_join)" % [d.name, d.time_to_blow()])
+		else:
+			chain.erase(d)
+	_pending.clear()
+
+
+## Draft 7 designer change ([d7_chain_slow] late_join): while a heavy
+## chain's counter-strikes run, an attacker who starts a heavy swing before
+## the hit on the last attacker queued has landed joins the chain: his punch
+## is dodged (hits nothing), he is struck last, and D4Fight.d7_join_speed
+## slows him so his swing finishes just before Player 1 turns to him.
+func _d7_join_running_chain() -> void:
+	if not _counter_move or not chain_heavy or (fight and fight.taunt_chain):
+		return
+	if not bool(Config.value("d7_chain_slow", "enabled")) or not bool(Config.value("d7_chain_slow", "late_join")):
+		return
+	if _impact_done and _counter_queue.is_empty() and _leftover.is_empty():
+		return  # the last hit has landed: too late
+	for d: Node3D in fight.drivers:
+		if chain.size() >= int(_c.chain_max):
+			return
+		if chain.has(d) or d.dodged or not d.heavy_attacking():
+			continue
+		chain.append(d)
+		d.dodged = true
+		late_joiners.append(d)
+		_counter_queue.append([d, chain.size() - 1, true])
+		print("[D4Player] %s joins the running chain (%.2f s to his blow) (d4_player.gd _d7_join_running_chain; [d7_chain_slow] late_join)" % [d.name, d.time_to_blow()])
+
+
+## Draft 7 designer change: the next to be struck is a late joiner still
+## winding up (he joined too late to finish his swing in time): Player 1
+## holds after his last hit, in the chain's slow motion, until the joiner's
+## punch has gone by, then turns to him. At most [d7_chain_slow] max_wait
+## game seconds (a safety).
+var _joiner_wait := 0.0
+func _d7_wait_for_joiner() -> bool:
+	if _counter_queue.is_empty():
+		return false
+	var next: Node3D = _counter_queue[0][0]
+	if not late_joiners.has(next) or not is_instance_valid(next) or not next.is_winding_up():
+		_joiner_wait = 0.0
+		return false
+	_joiner_wait += get_physics_process_delta_time()
+	if _joiner_wait > float(Config.value("d7_chain_slow", "max_wait")):
+		_joiner_wait = 0.0
+		return false
+	return true

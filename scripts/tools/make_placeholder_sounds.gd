@@ -108,6 +108,15 @@ func _initialize() -> void:
 		"grab_grunt": _thud(95.0, 9.0, 0.6, 0.3),
 		# Draft 6 Milestone 7: the personality banner (a low rising sting).
 		"level_sting": _level_sting(),
+		# Draft 7 Milestone 1: the cigarette taunt (D7TauntProps).
+		"taunt_lighter": _lighter(),
+		"taunt_inhale": _whoosh(250.0, 1400.0, 0.45, 0.3),
+		"taunt_exhale": _whoosh(1600.0, 250.0, 0.75, 0.4),
+		"taunt_stomp": _stomp_grind(),
+		# Draft 7 designer change: wind past Player 1's head as he slips a blow (D6Combo._slip_head).
+		"dodge_wind": _whoosh(450.0, 2600.0, 0.32, 0.45),
+		# Draft 7 Milestone 6: a cloth rustle layered on each landed strike (D7HitWeight).
+		"hit_cloth": _whoosh(2600.0, 900.0, 0.12, 0.35),
 	}
 	for cue_name: String in sounds:
 		var path := ProjectSettings.globalize_path(FOLDER + cue_name + ".wav")
@@ -753,4 +762,29 @@ func _level_sting() -> AudioStreamWAV:
 	var s := _bell(196.0, 0.12, 0.45, 10.0)
 	_append(s, _bell(233.0, 0.12, 0.45, 10.0))
 	_append(s, _bell(294.0, 0.7, 0.5, 4.0))
+	return _wav(s)
+
+
+## Draft 7: a lighter: a sharp click, then the soft rush of the flame.
+func _lighter() -> AudioStreamWAV:
+	var s := _clack_samples(2600.0, 0.05)
+	_append(s, _whoosh_samples(350.0, 1100.0, 0.3, 0.25))
+	return _wav(s)
+
+
+## Draft 7: the stomp on the cigarette: a heavy shoe thud, then a gritty
+## scrape back and forth as the foot grinds it out.
+func _stomp_grind() -> AudioStreamWAV:
+	var n := int(RATE * 0.55)
+	var s := PackedFloat32Array()
+	var low := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var thud := sin(TAU * 70.0 * t) * exp(-t * 14.0) * 0.9 + randf_range(-1.0, 1.0) * exp(-t * 60.0) * 0.6
+		var scrape := 0.0
+		if t > 0.1:
+			low += (randf_range(-1.0, 1.0) - low) * 0.35
+			# Three grinds (out, in, out): the scrape swells and fades each time.
+			scrape = low * absf(sin(PI * (t - 0.1) / 0.15)) * 0.5 * exp(-(t - 0.1) * 2.0)
+		s.append(thud + scrape)
 	return _wav(s)

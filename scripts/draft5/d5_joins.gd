@@ -43,6 +43,10 @@ var stood_down := false
 
 var _random_left := 0.0
 var _count := 0
+## Draft 7: seconds every enemy has been down (D5Joins._check_all_down); for
+## tests, how many joined that way.
+var _all_down := 0.0
+var all_down_joins := 0
 
 
 func watch(f: D4Fight, c: D5Crowd, pulling: D5Pulling, g: D5Glow) -> void:
@@ -89,6 +93,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if fight == null or fight.over:
 		return
+	_check_all_down(delta)  # Draft 7
 	if finishers >= int(_f("random_join_after_finishers")):
 		_random_left -= delta
 		if _random_left <= 0.0:
@@ -205,3 +210,39 @@ func stand_down() -> void:
 		e.flee()
 	for a in allies_fighting():
 		a.flee()
+
+
+## Draft 7 designer change: every enemy is down (knocked down, being dragged)
+## while the fight goes on (a driver not yet out) and no finisher plays:
+## Player 1 would have nothing to do, so after [d7_joins] all_down_wait
+## seconds a bystander NPC joins against him at once (a standing one first,
+## else one dragging a body), whatever the finisher count.
+func _check_all_down(delta: float) -> void:
+	if not bool(Config.value("d7_joins", "enabled")) or fight.finisher_running or fight.drivers_left() == 0:
+		_all_down = 0.0
+		return
+	var present := fight.drivers.filter(func(d: Node3D) -> bool:
+		return is_instance_valid(d) and not d.out and not d.get("fleeing"))
+	if present.is_empty() or not present.all(func(d: Node3D) -> bool: return d.is_down()):
+		_all_down = 0.0
+		return
+	_all_down += delta
+	if _all_down < float(Config.value("d7_joins", "all_down_wait")):
+		return
+	var pool := candidates()
+	if pool.is_empty():
+		pool = candidates(true)
+	if pool.is_empty():
+		return  # nobody left to join
+	_all_down = 0.0
+	var n: D5Npc = pool[0]
+	var best := INF
+	for c: D5Npc in pool:
+		var dist := D4Player.flat_distance(c.global_position, fight.player.global_position)
+		if dist < best:
+			best = dist
+			n = c
+	var who := String(n.name)
+	if join_hostile(n):
+		all_down_joins += 1
+		print("[D5Joins] every enemy down: %s joins against Player 1 (d5_joins.gd _check_all_down; [d7_joins])" % who)

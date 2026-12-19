@@ -27,6 +27,8 @@ var value := 0
 var pre_snap_points := 0
 var executions := 0
 var snapped := false
+## Draft 7 Milestone 7: the rage link has fired this game.
+var rage_linked := false
 ## For tests: every reason the meter moved, in order ("snappy +4", ...).
 var history: Array[String] = []
 
@@ -50,6 +52,9 @@ func reset() -> void:
 	executions = 0
 	snapped = false
 	history.clear()
+	rage_linked = false
+	if not Meters.rage.changed.is_connected(_on_rage):
+		Meters.rage.changed.connect(_on_rage)  # Draft 7 Milestone 7
 	_banner.visible = false
 	if _icon:
 		_icon.show_change(0, 0)
@@ -320,3 +325,18 @@ class LevelIcon extends Control:
 			var pts := PackedVector2Array([Vector2(x, tip), Vector2(x - r * 0.35, base), Vector2(x + r * 0.35, base)])
 			draw_colored_polygon(pts, col)
 			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), Color(0, 0, 0, a), 2.0, true)
+
+
+## Draft 7 Milestone 7: the rage link ([d7_personality]). The first time the
+## driver's rage reaches rage_link before the snap, the meter rises to at
+## least `floor` (Bad Civilian; the banner shows through _move_to).
+func _on_rage(new_value: float, _old_value: float) -> void:
+	if snapped or rage_linked or not bool(Config.value("d7_personality", "enabled")):
+		return
+	if new_value < float(Config.value("d7_personality", "rage_link")):
+		return
+	rage_linked = true
+	var floor_value := int(Config.value("d7_personality", "floor"))
+	print("[Personality] rage reached %d: meter %d -> at least %d (personality.gd _on_rage; [d7_personality])" % [int(new_value), value, floor_value])
+	if value < floor_value:
+		_move_to(floor_value, "rage %d" % int(Config.value("d7_personality", "rage_link")))

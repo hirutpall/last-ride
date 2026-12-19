@@ -71,7 +71,7 @@ func _f(key: String) -> float:
 func pick(exclude: Node3D = null) -> D4Driver:
 	var ok := func(d) -> bool:
 		return d is D4Driver and is_instance_valid(d) and not d.out \
-				and d.state != D4Driver.State.DOWN and not d.get("fleeing") and d != exclude
+				and d.state != D4Driver.State.DOWN and not d.get("fleeing") and d != exclude and not kicked.has(d)
 	if glow and ok.call(glow.target):
 		return glow.target
 	var best: D4Driver = null
@@ -141,7 +141,18 @@ func _second_target() -> D4Driver:
 	var d := pick(_first)
 	if d and D4Player.flat_distance(d.global_position, fight.player.global_position) <= _f("second_range"):
 		return d
-	return null
+	# Draft 7 fix: the red-glow one is out of range: the nearest other
+	# standing enemy within second_range (pick() alone stopped the kicks).
+	var best: D4Driver = null
+	var best_d := _f("second_range")
+	for x in fight.drivers:
+		if x is D4Driver and is_instance_valid(x) and not x.out and x.state != D4Driver.State.DOWN \
+				and not x.get("fleeing") and x != _first and not kicked.has(x):
+			var dist := D4Player.flat_distance(x.global_position, fight.player.global_position)
+			if dist <= best_d:
+				best_d = dist
+				best = x
+	return best
 
 
 func _physics_process(delta: float) -> void:
@@ -155,13 +166,14 @@ func _physics_process(delta: float) -> void:
 	if not _hit_done and _t >= _hit_at:
 		_hit_done = true
 		_kick(victim)
-		if _kick_no == 1:
+		if _kick_no < (Config.value("d6_taunt", "kicks") as Array).size():  # Draft 7: one kick per entry in [d6_taunt] kicks
 			_second_at = _t + _f("second_after")
-	if _kick_no == 1 and _second_at >= 0.0 and _t >= _second_at:
+	if _kick_no >= 1 and _second_at >= 0.0 and _t >= _second_at:
 		_second_at = -1.0
 		var d2 := _second_target()
+		print("[D6LegStrike] kick %d done; next: %s (d6_leg_strike.gd _physics_process; [d6_taunt] kicks, second_range)" % [_kick_no, d2.name if d2 else "nobody in range"])
 		if d2:
-			_begin(d2, 2)
+			_begin(d2, _kick_no + 1)
 			return
 	if fight.player.state != D4Player.State.EXECUTE:
 		victim = null

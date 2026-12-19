@@ -67,6 +67,10 @@ var execution: D5Execution
 var execute_button: D6ExecuteButton
 var leg_strike: D6LegStrike
 var combo: D6Combo
+var counter_slow: D7CounterSlow
+var fist_sparks: D7FistSparks
+var hit_weight: D7HitWeight
+var body_react: D7BodyReact
 var attacks: D6Attacks
 var blood: D6Blood
 var _target_switches := 0
@@ -96,7 +100,7 @@ func _ready() -> void:
 	glow.name = "Glow"
 	add_child(glow)
 	glow.watch(fight, camera)
-	taunt = D5Taunt.new()
+	taunt = D7Taunt.new() if bool(Config.value("d7_taunt", "enabled")) else D5Taunt.new()  # Draft 7: the cigarette taunt
 	taunt.name = "Taunt"
 	add_child(taunt)
 	taunt.setup(fight, glow, reckless)
@@ -145,6 +149,24 @@ func _ready() -> void:
 	add_child(combo)
 	combo.watch(fight)
 	combo.camera = camera
+	# Draft 7 Milestone 5: the counter slow-mo and the fist sparks.
+	counter_slow = D7CounterSlow.new()
+	counter_slow.name = "CounterSlow"
+	add_child(counter_slow)
+	counter_slow.watch(fight, impact, combo)
+	fist_sparks = D7FistSparks.new()
+	fist_sparks.name = "FistSparks"
+	add_child(fist_sparks)
+	fist_sparks.watch(fight)
+	# Draft 7 Milestone 6: hit weight and body reactions.
+	hit_weight = D7HitWeight.new()
+	hit_weight.name = "HitWeight"
+	add_child(hit_weight)
+	hit_weight.watch(fight, impact, camera)
+	body_react = D7BodyReact.new()
+	body_react.name = "BodyReact"
+	add_child(body_react)
+	body_react.watch(fight)
 	# Draft 6 Milestone 6: the shoulder charge, and the grab and shove.
 	attacks = D6Attacks.new()
 	attacks.name = "Attacks"

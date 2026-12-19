@@ -52,6 +52,8 @@ var _slip: D5Reach
 var _sides: Array = []
 var _aim := Vector3.ZERO
 var _blur_t := 0.0
+## Draft 7: the blow whose head-slip wind has played (-1: none yet).
+var _wind_blow := -1
 ## For tests: at each blow, [the fist's distance to the aimed point, to the
 ## head where it is then].
 var aim_misses: Array = []
@@ -306,11 +308,16 @@ func _slip_head(p: D4Player, delta: float) -> void:
 	if w <= 0.0:
 		_slip.side_lean = {}
 		_slip.lean = {}
+		_wind_blow = -1
 		return
 	# + tips towards his right: a slip to the right is +, to the left -
 	var deg := _f("slip_degrees") * w * (1.0 if _sides[int(a[1])] == "Right" else -1.0)
 	_slip.side_lean = {"Spine": deg * _f("waist_share"), "Spine2": deg * _f("spine_share"), "Neck": deg * _f("neck_share"), "Head": deg * _f("head_share")}
 	_slip.lean = {"Spine1": _f("slip_duck") * w}
+	# Draft 7 designer change: a rush of wind past his head, once per slip.
+	if w > 0.15 and int(a[1]) != _wind_blow:
+		_wind_blow = int(a[1])
+		AudioCues.play("dodge_wind")
 	_blur_t -= delta
 	if w > 0.15 and _blur_t <= 0.0:
 		_blur_t = _f("blur_every")

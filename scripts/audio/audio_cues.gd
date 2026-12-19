@@ -41,6 +41,13 @@ const CUE_NAMES := [
 	"charge_rush", "grab_grunt",
 	# Draft 6 Milestone 7 (Personality): the level banner.
 	"level_sting",
+	# Draft 7 Milestone 1 (D7TauntProps): the cigarette taunt (silent until
+	# a file is added; taunt_laugh above plays at the drop).
+	"taunt_lighter", "taunt_inhale", "taunt_exhale", "taunt_stomp",
+	# Draft 7 designer change: the head-slip wind (D6Combo._slip_head).
+	"dodge_wind",
+	# Draft 7 Milestone 6: the cloth rustle on landed strikes (D7HitWeight).
+	"hit_cloth",
 ]
 ## Cues that repeat until stopped.
 const LOOPING_CUES := ["engine_rev", "player_low_health", "police_siren"]

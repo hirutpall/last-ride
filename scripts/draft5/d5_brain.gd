@@ -170,7 +170,7 @@ func _run(delta: float) -> void:
 		if _wave_t < float(e[1]):
 			still.append(e)
 			continue
-		if d.state == D4Driver.State.IDLE and d.mind != D4Driver.Mind.ATTACKING \
+		if d.state == D4Driver.State.IDLE and d.mind != D4Driver.Mind.ATTACKING and not d.hit_locked() \
 				and d.mind != D4Driver.Mind.HELPING and not fight.player.is_queued(d):
 			d._begin_attack(bool(e[2]))
 			d.attack_target = _ally_for(d)
@@ -270,6 +270,9 @@ func _formation(delta: float) -> void:
 		if n == 0:
 			continue
 		var radius := float(Config.value("d5_circle", ring + "_radius"))
+		var d7 := bool(Config.value("d7_spacing", "enabled"))  # Draft 7 Milestone 3
+		if d7:
+			radius = float(Config.value("d7_spacing", "inner_radius" if ring == "attack" else "outer_radius"))
 		var step := TAU / n
 		var angles := members.map(func(d: D4Driver) -> float:
 			var v := d.global_position - p.global_position
@@ -279,6 +282,9 @@ func _formation(delta: float) -> void:
 			_ring_members[ring] = members
 			ring_turn[ring] = _best_turn(angles, step)
 		ring_turn[ring] = wrapf(ring_turn[ring] + drift, -PI, PI)
+		# Draft 7: the outer ring's places sit between the inner ring's.
+		if d7 and ring == "wait" and not (rings.attack as Array).is_empty():
+			ring_turn[ring] = wrapf(float(ring_turn.attack) + PI / (rings.attack as Array).size(), -PI, PI)
 		# Places in order round the ring, matched to the drivers' order with
 		# the rotation that moves them least.
 		var order := range(n)

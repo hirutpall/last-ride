@@ -40,6 +40,9 @@ var _edge_margin := 60.0
 var _root: Control
 var _health_back: ColorRect
 var _health_fill: ColorRect
+## Draft 7: the last health shown (a rise flashes the bar); flashes so far.
+var _last_health := -1.0
+var heal_flashes := 0
 var _health_text: Label
 var _low_fraction := 0.25
 var _end_screen: Control
@@ -203,6 +206,13 @@ func set_health(health: float, max_health: float) -> void:
 	_health_fill.size.x = HEALTH_BAR_SIZE.x * share
 	_health_fill.color = Color(0.9, 0.2, 0.15) if share < _low_fraction else Color(0.2, 0.8, 0.3)
 	_health_text.text = "PLAYER 1   %d / %d" % [roundi(health), roundi(max_health)]
+	# Draft 7 Milestone 4: a short flash when health goes up ([d7_heal]).
+	if health > _last_health + 0.5 and _last_health >= 0.0:
+		var t := float(Config.value("d7_heal", "flash_time"))
+		_health_fill.modulate = Config.value("d7_heal", "flash_color") * 2.0
+		create_tween().tween_property(_health_fill, "modulate", Color.WHITE, t)
+		heal_flashes += 1
+	_last_health = health
 
 
 ## The health bar's fill share (for tests).

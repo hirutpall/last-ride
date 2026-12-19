@@ -2676,3 +2676,501 @@ All other shoulder charges keep the taunt rules: they are cancelled, and the dri
 - **Cause:** not a broken system. NPCs start joining only after **2 drivers have taken a finisher**: `[d5_npc] random_join_after_finishers` 2, then a `random_join_chance` 0.25 roll every `random_join_every` 10 s. Hitting a dragging NPC also makes him join. The backup call and the allies both come only after NPCs join. In the designer's test, R (execute) restarted the game at the first execution window, so the fight never reached a second finisher.
 - **Checked in the real game** after two finishers (2 minutes of fight): 3 NPCs joined against Player 1, one made the backup call (it succeeded) and 2 joined as allies.
 - **If NPCs still feel too late or too rare,** these are the knobs (all `[d5_npc]`): `random_join_after_finishers` (2), `random_join_every` (10 s), `random_join_chance` (0.25). The logic is in `D5Joins._physics_process` (`scripts/draft5/d5_joins.gd`); the readout shows the joins.
+
+# Draft 7 (loaded 2026-12-19)
+
+The design document `THE LAST RIDE Draft 7 Game Design Document.md` is copied into the project. Draft 6 stays frozen. Draft 7 code goes in `scripts/draft7/`, and its numbers go in `data/draft4.cfg` under `[d7_*]` sections.
+
+**Designer decisions on where Draft 7 clashes with earlier drafts** (answered in a side chat, 2026-12-19):
+1. **Taunt reactions:**
+   - Attackers who will **not** attack after the taunt starts play `npc_taunt` (the jeer) in slow motion (×0.4).
+   - The ones who **will** attack (the current wave, up to 3) are stunned, then attack in slow motion at 1.1 s.
+   - This replaces the GDD line "all enemies are stunned". A shoulder charge cancelled by the taunt still makes the charger scared or jeer (Draft 6).
+2. **3× heavy damage during the taunt is kept** (`[d5_reckless] heavy_damage` 3.0, Draft 5). A missed counter press during the taunt costs that much.
+3. **Spacing as Draft 7 says:**
+   - up to 3 attackers 120° apart (front, back-left, back-right) on the 3.5 m inner ring;
+   - every other driver and active NPC on the 6 m outer ring, between them;
+   - at least 2 m between any two enemies.
+   - This replaces the Draft 6 angles (`[d6_spacing] spots`: front, left, right).
+4. **Combo number shown** beside the TAUNT button.
+
+**Tests:** only the must-run tests (the milestone's own check plus the main game). The designer tests the rest and asks questions based on their tests.
+
+## Draft 7 Milestone 1: the cigarette taunt animation (2026-12-19)
+
+**What was built.** The animation is made in code from a pose sheet. There is no animator and no Mixamo file.
+- **`scripts/draft7/d7_taunt_anim.gd` (D7TauntAnim):**
+  - `install(rig)` builds `taunt_cigarette` on Player 1's own skeleton and adds it to the shared animation library: 3.0 s, 30 frames a second, not looping. It has rotation keys on the spine, neck, head, arms and legs, and the hips' height for the small drop at the stomp.
+  - It starts and ends in the combat stance (the first frame of `fight_idle`), so the usual 0.15 s blend joins it.
+  - How a pose is made (`_solve`):
+    1. Every bone is set to the stance.
+    2. The spine and head turn by the pose's angles, from Player 1's point of view (`_turn`, `_euler`). The legs work the same way.
+    3. Each hand reaches its target with a two-bone reach (`_reach`, `_aim`). The target is the mouth (it turns with the head), a shoulder or the hips, plus an offset, with the elbow pointing the pose's way.
+  - Between poses: smooth ease in and out. The stomp is reached fast (`"snap": true`).
+  - The events go on a method track calling `at(name)` on the props node.
+  - Bone names were read from the installed skeleton: `mixamorig_Hips`, `mixamorig_Spine`, `mixamorig_Spine1`, `mixamorig_Spine2`, `mixamorig_Neck`, `mixamorig_Head`, `mixamorig_RightArm`, `mixamorig_RightForeArm`, `mixamorig_RightHand`, the Left ones, and `mixamorig_RightUpLeg`, `mixamorig_RightLeg`, `mixamorig_RightFoot`. In skeleton space +X is his LEFT, +Y up, +Z forward.
+- **`scripts/draft7/d7_taunt_props.gd` (D7TauntProps, node "D7Taunt" under the rig's Posture node).** What shows is worked out from the clip time every frame, so the preview can pause, step and rewind.
+  - **Cigarette:** a white stick with an orange tip, in the right hand. Its tip glows from 1.1 s. When the hand is within `mouth_near` + `mouth_blend` of the mouth, the cigarette moves into the lips.
+  - **At 2.5 s** it is let go and falls, tipping flat by the right foot.
+  - **At 2.8 s** it is replaced by an ember that fades over `ember_fade` (2 s).
+  - **Lighter:** red, in the left hand. Its flame shows from 0.9 to 1.3 s.
+  - **Smoke:** a small CPU particle puff from the mouth, 1.8 to 2.5 s.
+  - **`at(event)`** plays the sound and emits `marker(event)`. The fight (Milestone 2) listens for `lit` (1.1 s, the stun ends), `drop` (2.5 s) and `stomp` (2.8 s).
+- **Sounds:** `taunt_lighter` 0.9 s, `taunt_inhale` 1.2 s, `taunt_exhale` 1.8 s, `taunt_laugh` 2.5 s, `taunt_stomp` 2.8 s.
+  - The new cues are added to `scripts/audio/audio_cues.gd`.
+  - The four new ones have no file yet, so they are silent and a warning prints once at start. To add sound, put a `.wav` with that name in `audio/`.
+- **Preview: `scenes/test/taunt_preview.tscn` (script `scripts/test/d7_taunt_preview.gd`, F6).**
+  - Player 1 on a plain floor.
+  - Keys: Space play/pause (at the end it plays again), Left/Right one frame, R restart, Tab behind/side camera.
+  - The top shows the time, the next pose and the events reached.
+- **Pose sheet: `[d7_taunt_anim]` in `data/draft4.cfg`.**
+  - The poses: stance, in_mouth, lit, drag, smoke_up, foot_lift, stomp, settle. The timings: `pose_times`.
+  - Mouth point, events, flame and smoke times, sounds, prop sizes, colours and positions.
+  - Change a number, then run again: the animation is rebuilt at the start.
+
+**Changes from the GDD's angle guides, made by eye in the preview:**
+- The fight stance already bends his head well forward. So the head is −5° at 0.5 s and 0° at 1.1 s (the GDD guide says 10° and 15° down); otherwise he looked at his chest.
+- The right hand sits beside the mouth, to his right: wrist at mouth + (−0.10, −0.05, 0.07). With it in front, the block fist covered the whole face.
+- His right leg is the back leg in the fight stance. At the foot lift the knee bends only 10°, so the shin hangs down under the lifted knee; 70° tucked the foot behind him.
+- Arms "out for balance" go out and down: wrist at shoulder + (∓0.22, −0.45, 0.10).
+- The cigarette is drawn 10 cm by 2 cm (the GDD says 8 cm). It is chunkier so it shows next to the 10 cm block fists.
+
+**If something looks wrong:**
+- A pose: its entry in `[d7_taunt_anim]`. Angles are Player 1's own (x bend forward, y turn to his left, z lean right). Hand offsets are x his left, y up, z forward.
+- The cigarette not at the lips: `mouth`, `mouth_near`, `mouth_blend`, or the `["mouth", ...]` hand offsets.
+- A prop in the wrong spot: `cigarette_at` and `lighter_at` (along the hand bone).
+- No animation: check that the "[D7TauntAnim] built taunt_cigarette" line prints at start.
+- Events late or missing: `events`. Note that an event at exactly 0.0 s is skipped by Godot, so "start" was removed.
+
+**Tested** (`test_d7_m1.gd`, ALL OK):
+- The clip exists, is 3.0 s long and doesn't loop.
+- `lit`, `drop` and `stomp` fired at 1.11, 2.51 and 2.81 s, and all six events fired.
+- The ember showed after the stomp and was gone 2 s later.
+- Screenshots from behind, from the side and close up at each pose time: the head turns over the right shoulder at 1.8 s, the lighter's flame is at the face at 1.1 s, smoke rises at 1.8–2.5 s, the knee lifts at 2.65 s, and the cigarette falls.
+
+**Not yet:**
+- The taunt in the fight still plays the old Mixamo `taunt`. Milestone 2 switches it.
+- Whether the camera nudges round to show his face (assumption 1) is for the designer to judge in the preview.
+
+**Designer changes to the taunt animation (same day), all in `[d7_taunt_anim]`:**
+- **Retimed: quicker lighting and smoking, more time for the stomp.** The whole taunt is still 3.0 s.
+  - Poses: in_mouth 0.35 s, lit 0.8 s, drag 1.2 s, **smoke_up 1.55 s and smoke_hold 1.95 s** (new; the head tilts up, 45° then 50° back, and blows the smoke), foot_lift 2.35 s, stomp 2.55 s, and **the grind: grind_out 2.65 s, grind_in 2.75 s, grind_out2 2.85 s** (new), settle 3.0 s.
+  - Events: light 0.5, inhale 0.9, **lit 1.1 (unchanged: this is the fight's "stun ends" marker, even though the tip now glows from `glow_from` 0.8 s)**, exhale 1.35, drop 1.95, stomp 2.55.
+  - Lighter flame 0.5–0.85 s; the lighter is put away at `lighter_to` 1.35 s. Smoke 1.35–1.95 s.
+  - The drop and stomp markers move from the GDD's 2.5 / 2.8 s to 1.95 / 2.55 s; nothing in the fight depends on them.
+- **The grind:** after the stomp the foot twists out, in and out again (±30°). The whole leg turns with it at the hip, through the new third number in `"r_leg"` (`D7TauntAnim._solve`). Measured: the toe swings about 30 cm side to side.
+- **More smoke, aimed higher:**
+  - `smoke_amount` goes from 24 to 40, and the puffs are bigger (`smoke_puff_size` 0.12 m, growing to about 2.2×).
+  - The smoke leaves along `smoke_direction` (out of the face and up), at `smoke_speed`, rising with `smoke_rise`.
+- **Sounds:**
+  - No laugh at the drop any more.
+  - Generated sounds (`scripts/tools/make_placeholder_sounds.gd`: `_lighter`, `_whoosh`, `_stomp_grind`) in `audio/`:
+    - `taunt_lighter`: a click and the flame's rush;
+    - `taunt_inhale`, `taunt_exhale`;
+    - `taunt_stomp`: a shoe thud, then a scrape out-in-out.
+  - Replace any of them with a real recording under the same name.
+- **The ember shows properly now:**
+  - a flattened white butt with `ember_bits` 5 glowing bits up to `ember_spread` 6 cm round it, plus a thin wisp of smoke;
+  - placed `ember_ahead` 6 cm in front of the right toe, so the shoe doesn't hide it;
+  - it fades over `ember_fade` 3 s (the butt last);
+  - the cigarette now drops in `fall_time` 0.4 s and lies there until the stomp.
+- **Preview:** the behind camera is pulled back so the feet are in view.
+- **If the ember is hidden again:** raise `ember_ahead` or `ember_spread`. **If the grind is too wide or too small:** the third number of `"r_leg"` and `"r_foot"` in grind_out, grind_in and grind_out2.
+- **Tested:** `test_d7_m1.gd`, ALL OK. The markers fired at 1.10, 1.95 and 2.55 s. The ember showed after the stomp and was gone 3 s later. Screenshots: the head tilts up with the smoke rising at 1.8 s, and the butt and glowing bits are visible by the foot from behind and from the side.
+- **Designer change: hands on the waist during the stomp.** In foot_lift, stomp, grind_out, grind_in and grind_out2, both wrists go to hips + (±0.2, 0.08, 0.03), elbows bent out (`"r_elbow"` / `"l_elbow"` (∓1, 0, −0.6)). These replace the "arms out for balance". Tested: `test_d7_m1.gd` ALL OK. The screenshots show the hands on the waist with elbows out at 2.35, 2.55 and 2.75 s.
+
+## Draft 7 Milestone 2: the cigarette taunt in the fight (2026-12-19)
+
+- **What:** the taunt (TAUNT button / E) now plays `taunt_cigarette` and runs the GDD timeline. Code: `scripts/draft7/d7_taunt.gd` (class D7Taunt, extends D5Taunt, so the cooldown, glow, aura, flames, execution refund and charge are unchanged). Numbers: `[d7_taunt]` in `data/draft4.cfg`. Switch back to the Draft 6 taunt with `[d7_taunt] enabled = false`.
+- **Where it is wired:** `d5_session.gd` (real game) and `test/d5_arena.gd` (arena) create D7Taunt instead of D5Taunt. `D7Taunt.setup` attaches the props (D7TauntProps), installs the clip (D7TauntAnim) and listens to `D4Player.counter_pressed`.
+- **Timeline (seconds from the press):**
+  - **0.0 (`press`):** +`heal` 10 health (never above max). The countdown holds (`D4Fight.countdown_hold`, checked in `D4Ending._process`). Every enemy slows to `slow` (`D4Fight.taunt_slow`, applied in `D4Driver._update_slow`). Everyone stunned within `push_radius` steps back `push_distance`. Up to `max_attackers` 3 drivers become the attackers (slot holders first, then the nearest; NPCs never) and are stunned; everyone else jeers (npc_taunt, slowed). Hits stop interrupting Player 1 (`D4Player.unbreakable`), and D5Reckless (3× heavies) runs for `ability_time`.
+  - **1.1 (`stun_end`, `_release_attackers`):** each attacker walks in (slowed) to punching distance. The taunt script moves him (`_start_due`) and starts his heavy punch (`swing`) at the moment worked out by `_swing_start`, so the blow lands at his `blow_times` entry (3.34 / 3.69 / 4.04). An amber "!" (`marker_*`) shows over each and turns green once a counter is registered for him.
+  - **Counter presses (`_on_counter_pressed`):** before 1.1 s they're ignored (`early_presses`). After that, each press registers the attacker whose blow comes soonest among those without a counter (`_next_uncountered`). After 3.0 s a press still registers until his blow (he joins the chain: `D4Player.join_chain`). With every attacker registered, a press before 6.1 s chains any other attack on its way (`_chain_other`).
+  - **3.0 (`_animation_over`):** normal speed, the countdown runs again, and the registered attackers become one heavy counter chain (`D4Player.start_chain`: dodge each, then the counter-strikes). A power-up taunt kicks first (D6LegStrike) and the chain follows when he is free (`_chain_due`). During the ability, nobody joins the chain on their own, and the chain slows nobody (`D4Fight.taunt_chain`, checked in `D4Fight.is_slowed` and `D4Player._process_counter`).
+  - **An attacker with no counter** hits Player 1 normally, even during the chain's dodges (meta `d7_hits_through`). `_follow` keeps Player 1 in his reach while he winds up. The hit deals damage and resets the combo but interrupts nothing (`D4Player._hit_unbroken`).
+  - **Waves** resume once the attackers are done (or at `release_after` 5.0 s).
+  - **6.1 (`ability_time`, `_end_ability`):** hits interrupt again; everything is reset.
+- **Designer change: the slow-mo is 0.2 (80% slower), only during the taunt animation (0–3.0 s)** (`[d7_taunt] slow`). Because walking that slowly makes far attackers arrive late, attackers come in on the blow schedule instead of at their own pace.
+- **Draft 4 additions (additive):**
+  - `D4Fight` taunt_slow, countdown_hold and taunt_chain;
+  - the `D4Driver._update_slow` branch;
+  - the `D4Ending._process` hold;
+  - D4Player: `start_taunt(clip)`, unbreakable, `_hit_unbroken`, `start_chain`, `join_chain`, the take_hit guard and the no-join check in `_process_counter`.
+- **Known, harmless:** "AnimationMixer: 'taunt_cigarette', couldn't resolve track: 'D7Taunt'" warnings in the console. The clip sits in the animation library every rig shares; the enemies never play it and have no prop node. Console noise only.
+- **If something looks wrong:**
+  - Read the console's `[D7Taunt]` lines, which give each step with its time.
+  - Attacks too early or late: change `blow_times`.
+  - Attackers sliding too fast as they walk in: raise `slow` a little or lower `max_attackers`.
+  - Counter presses not registering: check `_on_counter_pressed` and `stun_end`.
+  - Player 1 knocked out of the taunt: check `D4Player.take_hit` and `unbreakable`.
+  - Countdown still running: check `D4Ending._process` and `countdown_hold`.
+- **Tested:**
+  - `test_d7_m2.gd` (arena, 6 drivers), ALL OK:
+    - +10 health; slowed to 0.2; attackers stunned until 1.1; a press at 0.5 ignored; the countdown held;
+    - 2 of 3 registered → a chain of 2 from 3.02 s (counter-strikes at 4.0 and 4.4);
+    - the attacker with no counter hit through (−45) with no HIT state;
+    - normal speed after 3.0; the ability over at 6.1; cooldown 13.9 left.
+  - Real-game power-up taunt: no script errors. The kick lands after 3.0 s and the ability ends at 6.1. That test's "two kicks" check failed only because one driver was present (setup, not the taunt).
+
+## Draft 7 — designer changes after the Milestone 2 test (2026-12-19)
+
+- **Power-up taunt: three kicks (right, left, right).** `[d6_taunt] kicks` now has three entries. `d6_leg_strike.gd` kicks once per entry: the `_kick_no < kicks.size()` check in `_physics_process`, then `_begin(d2, _kick_no + 1)`. `pick()` skips anyone already kicked. Each later kick follows the `second_*` rules (`second_after`, `second_range` 6 m, `second_windup`, `second_down_time`). With fewer enemies within `second_range`, there are fewer kicks.
+- **Green "!" on every successful heavy counter, with or without the taunt.**
+  - `D4Driver._update_icon`: while Player 1's heavy chain holds a driver (`is_queued`) and the counter-strike hasn't landed, his "!" stays, in `[d7_counter] icon_ok_color`. It goes once the hit lands.
+  - During the taunt, D7Taunt draws its own marker (meta `d7_marked` hides his own "!"), and a countered attacker's marker stays green until he is hit (`_awaiting_hit`).
+  - Light counters use the spark, not the "!", so they're unchanged.
+- **Taunt step back 4 m** (`[d7_taunt] push_distance` 4.0, `push_time` 0.5). The step back is now D7Taunt's own tween, so it isn't slowed and finishes before the stun ends. The old `[d5_taunt]` push settings are unchanged.
+- **Countered attackers stay in slow motion until Player 1's hit lands on them.**
+  - `D4Fight.taunt_held` / `taunt_held_speed` (= `[d7_taunt] slow`) are read in `D4Driver._update_slow`. D7Taunt refills the list each frame from `_awaiting_hit`.
+  - So the chain doesn't wait for their slowed punches: in the taunt chain, Player 1 dodges them one after another, `dodge_time` apart (`D4Player._taunt_dodge_now`, `_taunt_wait`), then lands the counter-strikes. The chain is over at about 4.45 s (GDD: about 4.2).
+  - A countered attacker still walking in at 3.0 s joins the chain when he punches (`_start_due`).
+- **If something looks wrong:**
+  - Green "!" not showing: check `D4Driver._update_icon` and `D4Player.is_queued`.
+  - Attacker sped up before being hit: check `D7Taunt._awaiting_hit` and `D4Fight.taunt_held`.
+  - Only 2 kicks: a third enemy wasn't within `[d6_taunt] second_range`.
+  - Step back too far or too short: `[d7_taunt] push_distance`.
+- **Tested:** `test_d7_m2.gd`, ALL OK:
+  - step back 3.98 m;
+  - countered attackers slowed after 3.0 until hit; chain over at 4.45 s; nobody held after it;
+  - a normal (non-taunt) counter's "!" turns green and goes once the hit lands;
+  - the power-up kicked three (A, D, C).
+
+## Draft 7 — every taunt counter lands; up to 4 attackers; counter chains no longer lunge (2026-12-19)
+
+- **Designer report:** "after the taunt, with successful counters, the third attack usually doesn't land."
+- **Cause 1 (by design until now):** since Draft 4, the third driver in any counter chain blocks the counter-strike half the time (`[d4_counter] third_block_chance` 0.5), and the fourth may block and hit back (`fourth_counter_chance` 0.35).
+- **Fix 1:** in the taunt chain every counter-strike lands (`[d7_taunt] chain_sure = true`; `D4Player._taunt_sure()`, checked in `_land_counter`). Outside the taunt the Draft 4 chances still apply.
+- **Designer change: up to 4 taunt attackers.** `[d7_taunt] max_attackers` 4, `blow_times` [3.34, 3.69, 4.04, 4.39]. `[d4_counter] chain_max` was already 4.
+- **Cause 2 (a bug found while testing, in every fight, not just the taunt):**
+  - After several chain dodges Player 1 has backed away from his targets, so the next counter-strike needs a long dash-in.
+  - Over `[d6_lunge] min_distance` that became the Draft 6 lunge, which lands as a plain strike and ends the move.
+  - So the counter-strikes still owed were dropped (0 of 4 landed in the test).
+- **Fix 2:** `D4Player._begin_dash_in` never lunges in a counter chain (`not _counter_move`): the plain dash, then the counter-strike, then the next.
+- **If something looks wrong:**
+  - Counters dropped mid-chain: check `_begin_dash_in` (`_lunging`) and `_next_counter`.
+  - A taunt counter blocked: check `[d7_taunt] chain_sure`.
+- **Tested:**
+  - `test_d7_m2_four.gd`: 4 rounds of 4 registered counters, 4 landed each time, 0 blocked.
+  - `test_d7_m2.gd` ALL OK: 4 attackers; with 3 countered, the chain was over at 5.34 s (before the 6.1 s ability end); the power-up kicked three.
+
+## Draft 7 — taunt spacing, slow-mo hold and the glide-in chain (designer changes, 2026-12-19)
+
+- **Designer report:** "the attackers move too far back when the taunt starts and get too close by the end of the animation."
+- **Spacing:**
+  - At the press, the attackers move to `[d7_taunt] start_distance` 3.5 m from Player 1 (`_step_back`).
+  - From stun_end they creep in to `end_distance` 2.2 m by the end of the animation, 3.0 s (`D7Taunt._creep`).
+  - Everyone else steps back `push_distance` 1.0 m (was 4).
+  - The attackers no longer walk in to punching distance on the old `blow_times` schedule (removed). Each starts his heavy punch `attack_stagger` 0.35 s after the one before, from stun_end; the wind-ups are long because they're slowed.
+- **Slow-mo:** after the animation every taunt attacker stays at `[d7_taunt] slow` 0.2 (80% slower) until Player 1 lands the last strike of the taunt chain (`D7Taunt._held`: power-up kicks still due, or any countered attacker still owed his strike). Then they all go back to normal speed. With no counters registered there is no chain, so normal speed at 3.0 s.
+- **Glide-in chain:**
+  - In the taunt chain Player 1 doesn't dodge back. The countered attackers' punches miss (`dodged`), and Player 1 glides (dash-in, never the lunge) to each in turn and lands the counter-strike. Code: `D4Player._process_counter`, the `fight.taunt_chain` branch; the old `_taunt_dodge_now` / `_taunt_wait` are removed.
+  - A counter registered after 3.0 s joins even while the strikes are under way: `D4Player.join_chain` queues his strike after the others.
+- **An attacker with no counter:**
+  - He is still slowed during the chain.
+  - In the last `follow_before` 0.3 s (his slowed time) of his wind-up he closes in to punching distance (`_follow`).
+  - Once the chain's last strike lands he is at normal speed, so his blow lands soon after (damage, no interruption).
+- **If something looks wrong:**
+  - Distances: `start_distance` / `end_distance` / `push_distance`.
+  - Punches too late or early: `attack_stagger`.
+  - Someone sped up too soon: `D7Taunt._held` and `_awaiting_hit`.
+  - The chain not gliding in: `D4Player._process_counter` and `_begin_dash_in`.
+- **Tested:**
+  - `test_d7_m2.gd` ALL OK:
+    - attackers at 3.50–3.52 m after the press and 2.22 m at 2.95 s;
+    - 3 of 4 countered; no chain dodges; chain over at 4.37 s;
+    - the attacker with no counter stayed slowed during the chain, then hit (−30); nobody held after;
+    - the green "!" on a normal counter; the power-up kicked three.
+  - `test_d7_m2_four.gd`: 4 rounds, 4 of 4 counters landed each time, 0 blocked.
+
+## Draft 7 — closing distance 2.7 m; an NPC joins when every enemy is down (designer changes, 2026-12-19)
+
+- **Closing distance:** the taunt attackers creep in to `[d7_taunt] end_distance` 2.7 m (was 2.2) by the end of the animation.
+- **Every enemy down → an NPC joins at once.**
+  - Designer report: when every enemy is knocked down or being dragged before the last driver's finisher, Player 1 has nothing to do.
+  - Rule (`D5Joins._check_all_down`, called from `_physics_process`; numbers in `[d7_joins]`): while the fight goes on (`fight.drivers_left()` > 0) and no finisher plays, if every enemy present (not out, not fleeing) has been down (`is_down()`) for `all_down_wait` 1.0 s, the nearest bystander NPC joins against Player 1 (`join_hostile`), whatever the finisher count (`random_join_after_finishers` doesn't apply).
+  - A standing or walking bystander is picked first; failing that, one dragging a body. D5Pulling already handles a dragger who leaves: the body waits for the next helper.
+  - The usual join rules then follow: the first hostile's backup call, the ally rolls.
+  - Switch off with `[d7_joins] enabled = false`.
+- **If something looks wrong:**
+  - Read the console's `[D5Joins] every enemy down: ...` line.
+  - Nobody joins: no original bystander was left (`D5Joins.candidates`), or a finisher was playing.
+  - Joins too soon: raise `all_down_wait`.
+- **Not tested here (the designer is testing):** both scripts compile; the game wasn't run.
+
+## Draft 7 Milestone 3: spacing and the hit lock (2026-12-19)
+
+- **Rings** (`D5Brain._formation`, numbers in `[d7_spacing]`):
+  - The slot holders (up to `[d4_brain] attackers` 3) stand evenly spaced on the inner ring at `inner_radius` 3.5 m (120° apart for 3).
+  - Everyone else fighting stands on the outer ring at `outer_radius` 6 m. Its turn is set to the inner ring's plus half an inner step, so its places sit between the inner ones.
+  - As before, the rings are recalculated whenever someone joins or leaves them (a wave, a knockdown, a drag), and everyone walks to his place (no snapping).
+  - Off: `[d7_spacing] enabled = false` brings back the Draft 5 radii, 2.8 / 4.8.
+- **Minimum gap** (`D4Driver._gap_push`, which replaces `_separation` while `[d7_spacing]` is on): two enemies closer than `min_gap` 2 m → only the one farther from Player 1 moves away.
+- **Hit lock** (`D4Driver.note_player_hit` / `hit_locked`, numbers in `[d7_hit_lock]`):
+  - **What sets it:** Player 1's strike landing (`take_strike` from the player, finisher blows included), his counter on him (`D4Player.counter`), or a counter-strike (also `take_strike`). This locks the enemy for `lift_after` 1.6 s, counted in real time, not slowed time. A blocked strike doesn't count.
+  - **While locked:**
+    - he can't start a new attack: `_begin_attack` refuses;
+    - `swing()` refuses and calls off an attack that is only walking up;
+    - the wave waits for him (`D5Brain._run`, "he starts when free").
+  - An attack already winding up, with its warning showing, goes on. Only the enemy being hit is locked.
+  - The taunt's scheduled attacks clear the lock first (D7Taunt `_start_due`).
+- **If something looks wrong:**
+  - Enemies too close or far: `inner_radius` / `outer_radius` / `min_gap`.
+  - An enemy attacking while being hit: check `note_player_hit` (was the hit from `fight.player`?) and `hit_locked`.
+  - Nobody attacking: a lock that never lifts would show in `_hit_lock` (it counts down at the top of `D4Driver._physics_process`).
+- **Tested:**
+  - `test_d7_m3.gd` ALL OK:
+    - inner 3.49 m ×3, outer 5.98 m ×3, the outer ring offset 60° (between the inner places); closest pair 5.2 m;
+    - locked after a hit and no attack starts; still locked 1.0 s after a second hit; lifted at 1.7 s; can attack again; a landed strike locks.
+  - `test_d7_m2.gd` (taunt) still ALL OK; attackers at 2.71 m at the end of the animation.
+
+## Draft 7 — the taunt glow starts after the animation (designer change, 2026-12-19)
+
+- **The change:**
+  - The yellow glow and its aura no longer start at the press; they start when the cigarette animation is over, 3.0 s (`D7Taunt._animation_over`, just before the chain starts).
+  - The power-up taunt's orange glow and flames moved there too, so both kinds behave alike.
+- **If the glow shows at the wrong time:** check `_animation_over`. Note that the Draft 6 test `test_d6_m4.gd`, which expects the flames at the press, no longer matches.
+- **Not run:** a compile check only.
+- **Designer correction (same day):** the power-up taunt keeps its Draft 6 behaviour: the orange glow and flames start at the press (`D7Taunt.press`, after `_step_back`). Only the normal taunt's yellow glow and aura wait for the end of the animation (`_animation_over`). `test_d6_m4.gd` matches again. Compile check only.
+
+## Draft 7 — strikes at a retreating enemy connect; power-up up to 4 kicks (designer changes, 2026-12-19)
+
+- **Designer report:** "an attacker walking back to his circle: Player 1 keeps attacking but the hits don't connect (NPCs too)."
+- **The calculation:**
+  - Player 1's strike glides to where the enemy stood when it started, and the blow lands about 0.4 s later (`D4Player._begin_strike`, windup) with about 1.6 m reach (`strike_reach`).
+  - An enemy walking back to his ring moves at up to `[d5_circle] speed` 4 m/s, about 1.6 m during the wind-up; a retreating one moves at `[d4_brain] retreat_speed` 2.2 m/s, about 0.9 m.
+  - Either way he's past the reach when the blow lands. The 6 m outer ring (Milestone 3) makes those walks longer.
+- **Fix** (`D4Driver.caught`, `[d7_catch] enabled`): the enemy Player 1 is striking or dashing at (`player.target`, state STRIKE before the impact or DASH_IN) holds still until the blow lands:
+  - in `_think` (walking, circling, retreating, attacking walk-up);
+  - in `_help` (running to help someone up).
+  - Hostile NPCs share this code (D5Enemy extends D4Driver).
+- **Power-up kicks:**
+  - Up to 4 (`[d6_taunt] kicks`: right, left, right, left), one per standing enemy within `second_range` 6 m.
+  - Fix (`D6LegStrike._second_target`): when the red-glow enemy was out of range the kicks stopped; now the nearest other standing enemy in range is kicked.
+  - A console line `[D6LegStrike] kick N done; next: ...` shows who is next.
+- **If something looks wrong:**
+  - An enemy frozen too long: `caught()` (Player 1's state and `_impact_done`).
+  - Strikes missing again: `[d7_catch]` and `[d5_circle] speed`.
+  - Fewer kicks: no one else standing within `second_range`.
+- **Tested** (`test_d7_catch.gd`, blocks off so only reach counts): ALL OK.
+  - Without the hold, the strike at a retreating driver missed and he reached 4 m away.
+  - With the hold, 4 of 4 strikes landed.
+  - The power-up kicked 4 (F, B, C, D).
+
+## Draft 7 Milestone 4: combo meter, taunt recharge and healing (2026-12-19)
+
+- **Combo meter** (`D4Player.combo`, the same counter the HUD's "N HITS" shows):
+  - **Adds 1:** each strike and lunge that lands, each counter-strike, and (new, `D4Player.counter`) each successful counter.
+  - **Adds nothing:** blocked strikes.
+  - **Resets to 0:** when Player 1 takes damage (`take_hit`, and `_hit_unbroken` in the taunt). It doesn't fade with time, and healing doesn't touch it.
+- **Taunt recharge** (`D7Taunt.recharge_rate`, `[d7_combo]`):
+  - The cooldown counts down at 1 + `per_hit` 0.05 × combo, capped at `max_rate` 2× (20 hits). 12 hits = 1.6×, so 20 s takes about 12.5 s.
+  - Executions still take `[d6_taunt] refund` 8 s off.
+- **Designer change: counters refill the taunt a little.** Each successful counter outside the taunt (`D4Fight.counter_started` → `D7Taunt._on_counter_started`) takes `[d7_combo] counter_refund` 0.25 s off the cooldown. Counters during the taunt don't.
+- **Display** (`D5TauntButton._build_combo_label` / `_update_combo_label`): the combo number beside the TAUNT button, with the recharge speed under it ("x1.60"). Shown from `show_from` 1 hit; size, colour and position are in `[d7_combo]` (`label_*`, `rate_size`).
+- **Healing:**
+  - An execution that succeeds gives `[d7_heal] execution` +25 (`D7Taunt.on_execution`, after the refund or charge). The taunt's +10 was done in Milestone 2; a finisher's +15 is unchanged. Never above `[d4_health] max_health` 800.
+  - The health bar flashes white for `flash_time` 0.35 s whenever health goes up (`D4Hud.set_health`).
+- **If something looks wrong:**
+  - Recharge too fast or slow: `per_hit` / `max_rate` / `counter_refund`.
+  - The combo not counting: check where `combo += 1` happens in D4Player (`_process_strike`, `_land_counter`, `counter`, `_arrive_lunge`).
+  - No execution heal: the `[D7Taunt] execution heal` console line (`D6LegStrike.watch` connects `executed` to `on_execution`).
+- **Tested** (`test_d7_m4.gd`): ALL OK.
+  - Rates 1.0 / 1.6 / 2.0 at 0 / 12 / 30 hits; 2 s at 12 hits took 3.23 s off; the label shows "12 / x1.60" and hides at 0.
+  - A counter takes 0.25 s off and adds 1; the counter-strike adds 1 more; a hit resets.
+  - An execution: 600 → 625 with the flash; 790 → 800 (capped).
+
+## Draft 7 — more head blur in the combo dodge; NPCs scared at a taunt with every driver down (designer changes, 2026-12-19)
+
+- **Head blur:** the see-through head copies during the attackers'-combo dodge close-up (`D6Combo._ghost_head`) are stronger.
+  - `[d6_combo] blur_alpha` 0.35 → 0.5, `blur_life` 0.15 → 0.25 s, `blur_every` 0.03 → 0.02 s.
+  - That's about 12 copies at once instead of 5. Phone load: lower these back first if the close-up stutters (also on the phone-load list).
+- **Scared NPCs:**
+  - If every driver is down (or out) when the taunt is pressed, the active hostile NPCs play `npc_scared` (held and slowed like the jeerers) instead of jeering, until the animation ends. This uses `D7Taunt._scared_mode` and `_scare`.
+  - NPCs who join during the animation are scared too.
+  - Afterwards they fight on as usual (the stun ends in `_animation_over`).
+  - Console line: `[D7Taunt] every driver down: ... is scared`.
+- **If something looks wrong:**
+  - The NPCs jeer instead: a driver was still standing at the press (`_scared_mode` is decided then).
+  - The blur is too strong or weak: the three `[d6_combo] blur_*` values.
+- **Tested** (`test_d7_scared.gd`): ALL OK. With every driver knocked down, both hostile NPCs played `npc_scared` and were free after the animation. The blur change is cfg only; it wasn't looked at on screen.
+
+## Draft 7: guarded footwork for the fighters; wind on the head slip (designer changes, 2026-12-19)
+
+- **Guarded footwork** (`scripts/draft7/d7_step_back_anim.gd`, `D7StepBackAnim`).
+  - Two 0.75 s loops, built in code from cfg poses with D7TauntAnim's pose solver.
+  - Both have the guard up (the fight stance) and the chin down.
+  - Installed by `D7Taunt.setup` into the shared library.
+  - **`step_back_guard`** (`[d7_step_back]`):
+    - The rear foot reaches back, then the front foot slides after it.
+    - Replaces the Mixamo "step_back" (walking backwards) whenever a fighter moves backwards facing his way (back to his ring, retreating).
+  - **`step_in_guard`** (`[d7_step_in]`):
+    - The front foot reaches forward, then the rear foot slides up.
+    - Replaces "walk" only when Player 1 is within `face_range` 9 m and in front of him (`D4Driver._steps_in`).
+    - Walking anywhere else (his back to Player 1) stays the normal walk.
+  - **Speed:** follows his speed. `metres_per_loop` 0.9, clamped between `speed_min` and `speed_max`.
+  - **Hook:** `D4Driver._animate` (an additive branch).
+  - `enabled = false` in either section brings back the old clip.
+- **Preview:** `scenes/test/taunt_preview.tscn` now has **C** to cycle clips (taunt, step back, step in).
+  - Fix: Left/Right frame stepping no longer freezes a half-finished blend; `_restart(0.0)` is used when stepping.
+- **Wind on the head slip** (`D6Combo._slip_head`): a `dodge_wind` cue plays once per slip, as the head starts to move, during the attackers'-combo dodge.
+  - Placeholder sound: `audio/dodge_wind.wav`, a rising whoosh made by `scripts/tools/make_placeholder_sounds.gd`. Replace the file to change it.
+  - The cue is listed in `scripts/audio/audio_cues.gd`.
+- **If something looks wrong:**
+  - A pose: the pose dictionaries in `[d7_step_back]` / `[d7_step_in]`. Check them in the preview (C, then Left/Right).
+  - Feet slide too fast or too slow: `metres_per_loop`.
+  - Step-in playing when it shouldn't: `face_range` / `_steps_in`.
+  - No wind: the console warning `AudioCues: no sound file for 'dodge_wind'`.
+- **Tested** (`test_d7_steps.gd`): ALL OK.
+  - Backing off facing Player 1 → `step_back_guard`; walking in → `step_in_guard`; walking away → `walk`.
+  - The clips' leg turns are 20–32° as posed, and the side screenshots look right.
+  - The wind sound was generated but not heard.
+
+## Draft 7 Milestone 5: counter slow-mo and fist sparks (2026-12-19)
+
+- **Counter slow-mo** (`scripts/draft7/d7_counter_slow.gd`, `D7CounterSlow`, `[d7_counter_slow]`).
+  - **When:** Player 1 landed a hit (`D4Fight.strike_landed`) on enemy A within `hit_window` 1.6 s, then counters a different enemy B.
+  - **What:** everything runs at `speed` ×0.4 (the engine time scale, so the countdown slows too).
+  - **From:** the moment he leaves the dodge for B (`_counter_move` with DASH_IN or STRIKE).
+  - **Until:** that counter-strike lands, or is blocked or hit back (`counter_landed`, `counter_blocked`, `counter_countered`).
+  - **Also ends:** when Player 1 is hit, when a finisher starts, after `max_time` 2 s (real) as a safety, or when the chain ends.
+  - **Not used:**
+    - countering the enemy he was hitting;
+    - with no recent hit;
+    - in the taunt chain;
+    - during the attackers'-combo close-up (D6Combo `focused`);
+    - in a finisher.
+  - **How it avoids a stuck slow-mo:**
+    - It multiplies the speed on and divides it back off.
+    - When it ends, it also corrects the speeds saved by the hit freeze and hit stop (`D4Impact._saved_speed` / `_stop_saved`), the combo close-up (`D6Combo._speed_before`) and the finisher (`D4Fight._speed_before_finisher`). Otherwise a freeze that starts at the impact would bring ×0.4 back.
+  - Log lines: `[D7CounterSlow] on/off: why`.
+- **Fist sparks** (`scripts/draft7/d7_fist_sparks.gd`, `D7FistSparks`, `[d7_sparks]`).
+  - A small CPU spark burst (no light) at the striking fist when each counter-strike lands or is blocked.
+  - **Fist order:** the fists alternate left and right. Each new chain starts on the other fist from the last chain.
+  - **A chain restarts** after `chain_restart` 1.2 s without a counter-strike, or when Player 1 is hit.
+  - Look: `count`, `speed`, `life`, `size`, `color`.
+  - Log line: `[D7FistSparks] Left fist (chain N, strike M)`.
+- **The left fist really punches.** "counter_strike" is a right-hand clip.
+  - `scripts/draft7/d7_mirror_anim.gd` (`D7MirrorAnim`) builds `counter_strike_left` by mirroring it: the Left and Right tracks swap, rotations become (x, -y, -z, w), positions flip x.
+  - `D7FistSparks` sets `D4Player.counter_fist`, and `D4Player._begin_strike` plays the mirror for "Left". This is an additive hook.
+  - `[d7_sparks] mirror = false` keeps right-hand only.
+- **Wiring:** `scripts/test/d5_arena.gd` and `scripts/draft5/d5_session.gd` (vars `counter_slow`, `fist_sparks`, after the combo).
+- **If something looks wrong:**
+  - The game stays slow: look for an `on` without an `off`. If time feels wrong after a counter, check the saved-speed corrections in `D7CounterSlow._end`.
+  - No slow-mo: the hit must be within 1.6 s and on a different enemy.
+  - The left punch looks twisted: the mirror. Set `mirror = false` and tell me.
+  - Sparks on the wrong fist: `counter_fist` and the `[D7FistSparks]` lines.
+- **Tested** (`test_d7_m5.gd`): ALL OK.
+  - The mirror leads with the left (0.51 m forward against 0.13).
+  - No slow-mo without a hit, or on the same enemy.
+  - Hit A then counter B: ×0.40, back to 1.00 after it (through a hit freeze).
+  - A spark on each of 3 counter-strikes. The fists alternate in a chain; the next chain starts on the other fist; Player 1 throws with that fist.
+
+## Draft 7 Milestone 6: hit weight and body reactions (2026-12-19)
+
+- **Hit weight** (`scripts/draft7/d7_hit_weight.gd`, `D7HitWeight`, `[d7_hit_weight]`). No damage changes.
+  - **Hit freeze on every landed strike** (`D4Impact.freeze`): `freeze_light` 0.03 s / `freeze_heavy` 0.06 s; `freeze_knockdown` 0.1 s on the strike that knocks a driver down.
+    - Never in a finisher.
+    - The longest freeze asked for wins, so Draft 4's `[d4_impact] freeze_time` 0.08 (heavy and knockdown) still applies on top. I left it alone because the designer is tuning the slow-mo values. Lower it to 0.06 for the GDD numbers.
+  - **Camera shake:** `shake_knockdown` 0.12 on knockdown strikes; light and heavy hits keep `[d4_impact] shake_*`.
+  - **Push:** Player 1 steps `push_distance` 0.12 m forward through each landed strike (`push_time` 0.08 s; only in STRIKE).
+  - **Sound:** a `hit_cloth` rustle is layered on each landed strike (placeholder `audio/hit_cloth.wav`, made by `make_placeholder_sounds.gd`).
+- **Body reactions** (`scripts/draft7/d7_body_react.gd` `D7BodyReact`, plus `d7_spring.gd` `D7Spring`, `[d7_body_react]`).
+  - **Springy offsets:**
+    - A hit snaps the enemy's upper body the way the blow travels. Spine, Spine1, Spine2, Neck, Head and both arms each get a share (`bones`), on top of his reaction clip.
+    - A damped spring brings it back in about `settle` 0.25 s, with a little overshoot (`damping` 0.45).
+    - Kick sizes: `kick_light` 14°, `kick_heavy` 22°, `kick_stagger` 26°, `kick_knockdown` 32°. The head moves about 0.33 m per radian of kick: about 0.08 m on a light hit, 0.13 m on a heavy one.
+    - `D7Spring` is a SkeletonModifier3D added last to a character's skeleton the first time he is hit.
+  - **Only the last `max_active` 2 enemies hit react;** the older one lets go.
+  - **Stagger:** every `stagger_every` 3rd hit in a row on the same enemy pushes him `stagger_distance` 0.7 m back over `stagger_time` 0.3 s. A hit on someone else, or Player 1 being hit, restarts the count.
+  - **Knockdown strikes** get the biggest kick.
+- **Wiring:** `scripts/test/d5_arena.gd` and `scripts/draft5/d5_session.gd` (vars `hit_weight`, `body_react`).
+- **If something looks wrong:**
+  - Hits feel sticky: the `freeze_*` values (and `[d4_impact] freeze_time`).
+  - Bodies bend too much or too little: `kick_*` / `bones`.
+  - Too wobbly: raise `damping` towards 1.
+  - Staggers too often: `stagger_every`.
+  - Player 1 slides into enemies: `push_distance`.
+  - Logs: `[D7BodyReact] stagger`, `[D7HitWeight] knockdown strike`.
+- **Test note:** a bent pose can only be read in the skeleton's `skeleton_updated` signal (as D6Combo does).
+- **Tested** (`test_d7_m6.gd`): ALL OK.
+  - Freezes 0.03 / 0.06 / 0.1; Player 1 pushed 0.12 m.
+  - Same paused pose: the head is 0.05 m off two frames after a 14° kick (it has already eased to about 8°).
+  - The spring overshoots to −3.4° from 20° and is at 0 by 0.5 s.
+  - A stagger on the 3rd hit (0.7 m); the count resets on another enemy; only 2 react; speed back to 1.
+
+## Draft 7 — slow-mo changes (designer, 2026-12-19)
+
+- **Hit freeze speed:** `[d4_impact] freeze_speed` 0.03 → 0.05 (the game runs at ×0.05 during a hit freeze).
+  - The freeze lengths (`[d7_hit_weight] freeze_*`, `[d4_impact] freeze_time`) are unchanged.
+- **Counter slow-mo:** `[d7_counter_slow] speed` 0.4 → 0.2 (80% slower).
+- **Combo dodge close-up:** `[d6_combo] focus_speed` 0.6 → 0.7, read as "up to 70%". If 70% slower was meant, set 0.3.
+- **Heavy counter chain** (`[d7_chain_slow]`, `D4Fight._d7_chain_slowed`, `D4Driver._update_slow`): replaces Draft 4's rule, which froze only the drivers outside the chain at ×0.02.
+  - From the first successful heavy counter press until the chain's last counter-strike lands, every driver plays at `speed` 0.2.
+  - Each countered attacker stays slowed until Player 1's counter-strike lands on him, then returns to normal speed (0.15 s blend).
+  - **Not slowed:**
+    - attackers still winding up to join the chain (`player._pending`), until they are dodged;
+    - the heavy wave's planned followers, so they can still join (`slow_wave_followers` false).
+    Slowing either of them would make the chain wait about 5× longer for their punches.
+  - Not in the taunt chain (the taunt has its own slow-mo).
+  - `enabled = false` restores Draft 4's rule.
+- **If something looks wrong:**
+  - A countered attacker stays slow after being hit: `D4Player.is_queued`.
+  - Chains got shorter or slower: try `slow_wave_followers`, or check `_pending`.
+- **Tested** (`test_d7_chainslow.gd`): ALL OK.
+  - After the press: A and C slowed at ×0.20; B, still winding up, not slowed.
+  - After A's hit: A normal, B and C slowed.
+  - After the last hit: nobody slowed.
+- **Correction (same day; the designer's aim is "slower"):**
+  - Hit freeze: `freeze_speed` back to 0.03, and the light-hit freeze made longer instead (`[d7_hit_weight] freeze_light` 0.03 → 0.05 s).
+  - Combo close-up: `[d6_combo] focus_speed` 0.3 (70% slower, was 0.6).
+
+## Draft 7: chain joiners timed into the slow-mo (designer change, 2026-12-19)
+
+- **Rule** (`[d7_chain_slow] late_join`): any attacker who **starts** a heavy swing before the hit on the last attacker queued has landed joins the chain. His swing plays in slow motion and finishes just before Player 1 turns to strike him. He is struck last, and his punch hits nothing (`dodged`).
+- **How:**
+  - **Window joiners** (`D4Player._d7_release_pending`): when the dodge window closes, attackers still winding up no longer hold the chain. They become `late_joiners` and the counter-strikes start.
+  - **Mid-chain joiners** (`D4Player._d7_join_running_chain`, every frame while counter-strikes run): a new heavy swinger is appended to `chain` and `_counter_queue`, up to `chain_max`.
+  - **Speed** (`D4Fight.d7_join_speed`, used in `D4Driver._update_slow`):
+    - His wind-up left, divided by the time until Player 1 turns to him (`_d7_time_to_strike_on`: `strike_estimate` 0.55 s per counter-strike ahead, less `join_margin` 0.15).
+    - Between the chain speed (0.2) and 1. Recomputed every frame.
+  - **Too late to finish in time** (`D4Player._d7_wait_for_joiner`): Player 1 holds after the previous hit, in the slow-mo, until the joiner's punch goes by (at most `max_wait` 1.0 game s), then strikes him.
+  - Window joiners are now slowed too (at their own speed), which replaces "not slowed while pending".
+- **If something looks wrong:**
+  - Joiners swing too early or late: `strike_estimate` / `join_margin`.
+  - Player 1 pauses too long: `max_wait`.
+  - Joiners never join: check `chain_max` and the `[D4Player] ... joins` lines.
+  - `late_join = false` restores the old dodge-window-only joining.
+- **Tested** (`test_d7_join.gd`): ALL OK, 3 rounds.
+  - B joins at once: slowest ×0.76, swing done 1.03 s, Player 1 turns to him 1.08 s.
+  - B joins 0.3 s later: ×0.20, 0.87 / 0.95 s.
+  - B starts during A's counter-strike: ×0.53, 0.88 / 0.90 s (Player 1 held for him).
+  - Every round: struck A then B, no damage to Player 1.
+  - (`test_d7_chainslow.gd`'s "B not slowed while pending" check is outdated by this change.)
+
+## Draft 7 Milestone 7: personality meter fix (2026-12-19)
+
+- **Bad Civilian starts at 10** (`[d6_personality] level_starts` [0, 10, 40, 60, 80], was 20). Three snappy replies (12 points) reach it.
+- **Rage link** (`scripts/autoload/personality.gd`, `_on_rage` on `Meters.rage.changed`, connected in `reset()`, `[d7_personality]`):
+  - The first time the driver's rage reaches `rage_link` 70 before the snap, the meter is raised to at least `floor` 10, with the banner and sting (through `_move_to`).
+  - It fires once per game (`rage_linked`), and never after the snap.
+  - Because the link counts as 10 points, the fight starts at 45 or more.
+- **Unchanged:** the points, the 39 cap, snap = 40 + half the points, executions +4 (first ≥ 60, cap 79), finisher 100.
+- **If something looks wrong:**
+  - No Bad Civilian on a calm ride: look for the `[Personality] rage reached` line. If it's missing, check that `Personality.reset()` ran (it connects the link) and that rage really reached 70 before the snap.
+  - The fifth stop can force the snap before rage reaches 70; then there's no link, as the GDD says.
+- **Tested** (`test_d7_m7.gd`, the autoloads directly): ALL OK.
+  - 3 snappy → 12, Bad Civilian.
+  - Calm: rage 69 nothing; 72 → 10 Bad Civilian with the banner; only once; snap 45 Cracked; executions 60/64/68/72/76; finisher 100.
+  - Rude 36 → snap 58. Typical 14 → 47. After the snap, rage does nothing.
+
+## Draft 7 Milestone 8: mobile check, skipped (2026-12-19)
+
+- The designer skipped the Android Emulator check, so Draft 7's milestones 1–7 are built and the mobile check is still open.
+- **What is already on this laptop:** Java 17 (Eclipse Adoptium), an Android SDK at `D:/androidsdk` (with the emulator, platform tools and system images), and Godot's editor settings pointing at both plus a debug keystore.
+- **Still to do when it's picked up:**
+  - an Android export preset (`export_presets.cfg` doesn't exist yet; include `data/*.cfg`);
+  - an emulator image (AVD);
+  - the multi-touch check of the stick and fight buttons;
+  - performance with the full cast.
+- If it stutters, the first things to lower are the Draft 7 additions: `[d6_combo] blur_*` (the head blur was raised), `[d7_sparks] count`, `[d7_body_react] max_active`.
