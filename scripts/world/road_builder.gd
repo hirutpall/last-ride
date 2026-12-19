@@ -52,23 +52,40 @@ func _ready() -> void:
 		return
 	if _yard_on():
 		_lanes = Config.value("env_yard", "lane_at")
+	if _end_bend_on():
+		_rs_past_end = 0.0  # Draft 11: the straight road's roadside ends at the bend
 
 	_build_ground_and_road()
 	_build_start()
 	_build_stop_zones()
 	_build_shops()
 	_build_conversation_points()
-	_build_end_barrier()
+	if not _end_bend_on():  # Draft 11: the road bends left there instead
+		_build_end_barrier()
 	_build_distance_posts()
 	_build_scenery()
 	if _roadside_on():
 		_build_env_roadside()  # Draft 9 M2
 	if _yard_on():
 		_build_env_lanes()  # Draft 10 Y1
+	if _end_bend_on():
+		_build_end_bend()  # Draft 11
 	if bool(Config.value("env_props", "enabled")):
 		_build_env_props()  # Draft 9 M4
+	if _frontage_on():
+		_build_env_frontage()  # Draft 11 F1
+	if _big_on():
+		_build_big_sites()  # Draft 11 F2
+	if _skyline_on():
+		_build_skyline()  # Draft 11 F2
 	if bool(Config.value("env_traffic", "enabled")):
 		_build_env_traffic()  # Draft 9 M4
+	if not yard_mode and Config.has_value("env_main_traffic", "enabled") and bool(Config.value("env_main_traffic", "enabled")):
+		var main_traffic := Node3D.new()  # Draft 11: oncoming traffic on the main road
+		main_traffic.name = "MainRoadTraffic"
+		main_traffic.set_script(load("res://scripts/world/background_traffic.gd"))
+		main_traffic.set("main_road", true)
+		add_child(main_traffic)
 	if bool(Config.value("env_atmosphere", "enabled")):  # Draft 9 M5
 		var air := Node3D.new()
 		air.name = "EnvAtmosphere"
@@ -91,11 +108,12 @@ func _build_ground_and_road() -> void:
 	_add_box("Ground", Vector3(160.0, 0.2, road_length + margin * 2.0),
 			Track.point(road_length / 2.0, 0.0, -0.12), GROUND_COLOR, true)
 	var env := _env_on()  # Draft 9 M1 ([env_road]): same boxes, new colours, new surface on top
-	_add_box("Road", Vector3(road_width, 0.1, road_length + 20.0),
-			Track.point(road_length / 2.0, 0.0, -0.05), _env_color("asphalt") if env else ROAD_COLOR, true)
+	var past := 0.0 if _end_bend_on() else 10.0  # Draft 11: ends at the bend
+	_add_box("Road", Vector3(road_width, 0.1, road_length + 10.0 + past),
+			Track.point((road_length + past - 10.0) / 2.0, 0.0, -0.05), _env_color("asphalt") if env else ROAD_COLOR, true)
 	# Paved shoulder along the whole left side (the auto can stop anywhere).
-	_add_box("Shoulder", Vector3(shoulder_width, 0.1, road_length + 20.0),
-			Track.point(road_length / 2.0, parking_side(), -0.04), _env_color("shoulder") if env else SHOULDER_COLOR, true)
+	_add_box("Shoulder", Vector3(shoulder_width, 0.1, road_length + 10.0 + past),
+			Track.point((road_length + past - 10.0) / 2.0, parking_side(), -0.04), _env_color("shoulder") if env else SHOULDER_COLOR, true)
 	if env:
 		_build_env_road()
 		return  # (the new paint replaces the old centre dashes)
@@ -412,13 +430,13 @@ func _build_env_road() -> void:
 
 	# The drain strip along the shoulder's outer edge (shoulder top is 0.01 m).
 	var outer := half + shoulder_width
-	_env_rect("drain", -10.0, road_length + 10.0, outer - _ef("drain_width"), outer, 0.013)
+	_env_rect("drain", -10.0, road_length + _rs_past_end, outer - _ef("drain_width"), outer, 0.013)
 
 	# Dust on the shoulder's inner edge and on the ground by the right edge,
 	# grass tufts on the ground just beyond the drain (reference photos 2, 3).
-	_env_rect("edge_dust", -10.0, road_length + 10.0, half, half + _ef("edge_dust_width"), 0.013)
+	_env_rect("edge_dust", -10.0, road_length + _rs_past_end, half, half + _ef("edge_dust_width"), 0.013)
 	if not _roadside_on():  # (Draft 9 M2 puts a kerb and footpath there)
-		_env_rect("edge_dust", -10.0, road_length + 10.0, -half - _ef("edge_dust_width"), -half, -0.016)
+		_env_rect("edge_dust", -10.0, road_length + _rs_past_end, -half - _ef("edge_dust_width"), -half, -0.016)
 	var grass_from := outer + _roadside_extra()  # beyond the M2 footpath when it is on
 	var dg := 0.0
 	while dg < road_length:
@@ -819,11 +837,11 @@ func _build_shop_front(i: int, d: float, cs: float) -> void:
 
 
 ## One upper-floor window at distance `wd` on the front face `f0`, floor level `fy`.
-func _shop_window(wd: float, f0: float, fy: float) -> void:
-	_rs_box("m3_frame", wd - 0.65, wd + 0.65, f0 - 0.05, f0, fy + 0.85, fy + 2.15)
+func _shop_window(wd: float, f0: float, fy: float, frame := "m3_frame", slab := "m3_slab") -> void:
+	_rs_box(frame, wd - 0.65, wd + 0.65, f0 - 0.05, f0, fy + 0.85, fy + 2.15)
 	_rs_box("m3_window", wd - 0.57, wd + 0.57, f0 - 0.06, f0, fy + 0.93, fy + 2.07)
-	_rs_box("m3_frame", wd - 0.02, wd + 0.02, f0 - 0.07, f0, fy + 0.93, fy + 2.07)
-	_rs_box("m3_slab", wd - 0.85, wd + 0.85, f0 - 0.55, f0, fy + 2.25, fy + 2.32)  # chajja
+	_rs_box(frame, wd - 0.02, wd + 0.02, f0 - 0.07, f0, fy + 0.93, fy + 2.07)
+	_rs_box(slab, wd - 0.85, wd + 0.85, f0 - 0.55, f0, fy + 2.25, fy + 2.32)  # chajja
 
 
 ## One stripe of a sloping awning from (side s_top, height y_top) at the wall
@@ -1000,8 +1018,11 @@ func _build_env_props() -> void:
 			if not (side_sign > 0.0 and _near_lane_area(t, 6.0)):  # Draft 10 Y1
 				_big_tree(rng, t, ts)
 			t += rng.randf_range(_pf("tree_gap_min"), _pf("tree_gap_max"))
+	var shop_tree_side := outer + kw + fw + 7.5
+	if _frontage_on():  # Draft 11 F1: it would stand inside the new buildings
+		shop_tree_side = _frf("shop_tree_side")
 	for s: float in shops:
-		_big_tree(rng, s + 7.5, outer + kw + fw + 7.5)
+		_big_tree(rng, s + 7.5, shop_tree_side)
 
 	# Road signs: the road name (Kannada and English), 40 km/h limits.
 	var name_d := _pf("road_sign_at")
@@ -1254,6 +1275,8 @@ func _make_yard() -> void:
 	# d sits at world distance far_wall_at - d, yard side s at yard_side - s.
 	yard.rotation.y = PI
 	yard.position = Track.point(_yf("far_wall_at"), _yf("yard_side"))
+	if _loop_on():  # Draft 11: its near end meets the loop road's second bend
+		yard.position = Track.point(road_length, _yf("yard_side"))
 	yard.visible = false
 	get_parent().add_child.call_deferred(yard)
 	if OS.is_debug_build() and not OS.has_feature("mobile"):
@@ -1283,6 +1306,8 @@ func _build_yard() -> void:
 	if bool(Config.value("env_props", "enabled")):
 		_build_env_props()
 	_build_yard_ends()
+	if _yard_backs_on():
+		_build_yard_backs()  # Draft 11
 
 
 ## Yard mode: a few poles just behind the left wall and trees behind both
@@ -1341,9 +1366,682 @@ func _build_yard_ends() -> void:
 	_tall_wall(e + hw, e + hw + t, w_out, w_out + stub)
 	_tall_wall(e - hw - t, e + hw + t, w_out + stub, w_out + stub + t)
 	var right := road_width / 2.0 + clear_strip_width + _rf("wall_offset") + _rf("wall_thickness")
-	_tall_wall(-t, 0.0, -right, w_out)
+	if _loop_on():  # Draft 11: a gap for the loop road and its footpaths
+		var edge := road_width / 2.0 + _rf("kerb_width") + _rf("footpath_width") + 0.2
+		_tall_wall(-t, 0.0, -right, -edge)
+		_tall_wall(-t, 0.0, edge + shoulder_width, w_out)
+	else:
+		_tall_wall(-t, 0.0, -right, w_out)
 	var far := _yf("far_wall_at")
 	var g := _yf("far_gap") / 2.0
 	_tall_wall(far, far + t, -right, -g)
 	_tall_wall(far, far + t, g, w_out)
 	_flush_roadside("EnvYardEnds")
+
+
+# --- Draft 11 F1: street frontage ([env_frontage]) -----------------------------
+# A continuous row of 2-4 storey shops and houses on the left side, facade at
+# [env_frontage] facade_side, modelled on the designer's street photos: pastel
+# walls, floor bands, a ground-floor shop (dark opening, rolled-up or closed
+# shutter, plain signboard, striped awning, hanging goods) or a house (door,
+# windows, low front wall and gate), upper windows with chajjas, balconies,
+# AC units, a roof parapet and a black water tank. Clear of the shops, lanes
+# and the road past end_at. Merged per colour per chunk (_rs_* helpers); one
+# StaticBody per continuous run (front wall + two end walls) is the only
+# collision.
+
+func _frontage_on() -> bool:
+	return not yard_mode and Config.has_value("env_frontage", "enabled") \
+			and bool(Config.value("env_frontage", "enabled"))
+
+
+func _frf(key: String) -> float:
+	return float(Config.value("env_frontage", key))
+
+
+## True if distance `d` is within a shop's or lane's clear zone (+ extra m).
+func _fr_clear(d: float, extra: float) -> bool:
+	for s in _shops:
+		if absf(d - float(s)) < _frf("shop_clear") + extra:
+			return true
+	for l in _lanes:
+		if absf(d - float(l)) < _frf("lane_clear") + extra:
+			return true
+	return false
+
+
+## The continuous stretches [a, b] where buildings stand.
+func _frontage_runs() -> Array:
+	var cuts: Array = []
+	for s in _shops:
+		cuts.append(Vector2(float(s) - _frf("shop_clear"), float(s) + _frf("shop_clear")))
+	for l in _lanes:
+		cuts.append(Vector2(float(l) - _frf("lane_clear"), float(l) + _frf("lane_clear")))
+	cuts.append_array(_big_sites())  # Draft 11 F2: showrooms and the mall
+	cuts.sort_custom(func(x: Vector2, y: Vector2) -> bool: return x.x < y.x)
+	var runs: Array = []
+	var a := _frf("start_at")
+	var end := _frf("end_at")
+	for c: Vector2 in cuts:
+		if c.x > a:
+			runs.append(Vector2(a, minf(c.x, end)))
+		a = maxf(a, c.y)
+		if a >= end:
+			break
+	if a < end:
+		runs.append(Vector2(a, end))
+	return runs.filter(func(r: Vector2) -> bool: return r.y - r.x >= 3.0)
+
+
+func _build_env_frontage() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(Config.value("env_frontage", "seed"))
+	_fr_register_colors()
+	var f0 := _frf("facade_side")
+	var depth := _frf("depth")
+	var widths: Array = Config.value("env_frontage", "widths")
+	var n_walls: int = (Config.value("env_frontage", "wall_colors") as Array).size()
+	var outer := road_width / 2.0 + shoulder_width
+	var fp_out := outer + _rf("kerb_width") + _rf("footpath_width")  # footpath's outer edge
+
+	# Paved apron from the footpath to the facade (lanes keep their dust track).
+	var hw := _yf("lane_width") / 2.0 if _yard_on() else 0.0
+	var cuts: Array = []
+	for l in _lanes:
+		cuts.append(float(l))
+	var a0 := _frf("start_at") - 10.0
+	for l: float in cuts:
+		_rs_rect("footpath", a0, l - hw, fp_out, f0, 0.012)
+		a0 = l + hw
+	_rs_rect("footpath", a0, _frf("end_at") + 10.0, fp_out, f0, 0.012)
+
+	# Buildings, run by run, no two neighbours alike.
+	var prev_c := -1
+	var prev_n := -1
+	var count := 0
+	for r: Vector2 in _frontage_runs():
+		var x := r.x
+		while r.y - x > 0.01:
+			var rem := r.y - x
+			var w: float = float(widths[rng.randi() % widths.size()])
+			if rem <= 13.0:
+				w = rem
+			elif rem - w < 6.0:
+				w = rem - 6.0
+			var c := rng.randi() % n_walls
+			if c == prev_c:
+				c = (c + 1 + rng.randi() % (n_walls - 1)) % n_walls
+			var n := rng.randi_range(int(_frf("storeys_min")), int(_frf("storeys_max")))
+			if n == prev_n:
+				n = rng.randi_range(int(_frf("storeys_min")), int(_frf("storeys_max")))
+			_fr_building(rng, x, x + w, n, c, f0, f0 + depth)
+			prev_c = c
+			prev_n = n
+			x += w
+			count += 1
+		_fr_collision(r.x, r.y, f0, depth)
+
+	# Shade trees on the pavement; scooters at the kerb.
+	var t := _frf("start_at") + rng.randf_range(20.0, 60.0)
+	while t < _frf("end_at"):
+		if not _fr_clear(t, 4.0):
+			_big_tree(rng, t, _frf("tree_side"))
+		t += rng.randf_range(_frf("tree_gap_min"), _frf("tree_gap_max"))
+	var bike_colors: Array = Config.value("env_props", "bike_colors")
+	var left_fp := outer + _rf("kerb_width") + _rf("footpath_width") / 2.0
+	var g := _frf("start_at") + rng.randf_range(10.0, 30.0)
+	while g < _frf("end_at") - 5.0:
+		var k_n := rng.randi_range(2, 4)
+		if not _fr_clear(g, 2.0) and not _fr_clear(g + k_n * 0.9, 2.0):
+			for k in k_n:
+				_parked_bike(rng, bike_colors, g + k * 0.9, left_fp, -PI / 2.0 + rng.randf_range(-0.2, 0.2))
+		g += rng.randf_range(_frf("bike_gap_min"), _frf("bike_gap_max"))
+	_flush_roadside("EnvFrontage")
+
+
+## One building from distance d0 to d1, `storeys` high, wall colour index `c`,
+## front face f0, back f1.
+func _fr_building(rng: RandomNumberGenerator, d0: float, d1: float, storeys: int, c: int, f0: float, f1: float) -> void:
+	var wk := "fr_wall_%d" % c
+	var gf := float(Config.value("env_shops", "ground_floor_height"))
+	var fh := float(Config.value("env_shops", "floor_height"))
+	var top := gf + (storeys - 1) * fh
+	var w := d1 - d0
+	var mid := (d0 + d1) / 2.0
+
+	# Body, floor bands, roof parapet.
+	_rs_box(wk, d0, d1, f0, f1, -0.02, top)
+	for n in range(1, storeys):
+		var y := gf + (n - 1) * fh
+		_rs_box("fr_band", d0, d1, f0 - 0.1, f0, y - 0.14, y)
+	_rs_box("fr_trim", d0, d1, f0 - 0.08, f0 + 0.2, top, top + 0.9)
+	_rs_box("fr_trim", d0, d0 + 0.2, f0, f1, top, top + 0.9)
+	_rs_box("fr_trim", d1 - 0.2, d1, f0, f1, top, top + 0.9)
+	_rs_box("fr_trim", d0, d1, f1 - 0.2, f1, top, top + 0.9)
+
+	# Ground floor: a shop or a house.
+	if rng.randf() < _frf("shop_chance"):
+		var closed := rng.randf() < _frf("closed_chance")
+		_rs_box("m3_plinth", d0, d1, f0 - 0.6, f0, -0.02, 0.18)  # step
+		var bays := 1 if w < 9.0 else 2
+		var bw := w / bays
+		for b in bays:
+			var o0 := d0 + b * bw + 0.35
+			var o1 := d0 + (b + 1) * bw - 0.35
+			_rs_box("m3_interior", o0, o1, f0 - 0.02, f0, 0.18, 3.2)
+			var low := 0.18 if closed or rng.randf() < 0.15 else rng.randf_range(2.7, 3.05)
+			_rs_box("m3_shutter", o0 - 0.08, o1 + 0.08, f0 - 0.14, f0 - 0.02, low, 3.3)
+			if low > 1.0 and rng.randf() < _frf("hanging_chance"):  # hanging goods
+				var h := o0 + 0.3
+				var k := 0
+				while h < o1 - 0.3:
+					_rs_box("fr_pk_%d" % (rng.randi() % 4), h - 0.05, h + 0.05, f0 - 0.4, f0 - 0.34, 2.0 + rng.randf_range(0.0, 0.4), 2.9)
+					h += rng.randf_range(0.2, 0.45)
+					k += 1
+		var si := rng.randi() % (Config.value("env_frontage", "sign_colors") as Array).size()
+		_rs_box("fr_sign_%d" % si, d0 + 0.25, d1 - 0.25, f0 - 0.18, f0, 3.45, 4.3)
+		var bar := (w / 2.0 - 0.5) * rng.randf_range(0.45, 0.75)
+		_rs_box("fr_bar_%d" % si, mid - bar, mid + bar, f0 - 0.21, f0 - 0.18, 3.7, 4.05)
+		if not closed and rng.randf() < _frf("awning_chance"):
+			var ai := rng.randi() % (Config.value("env_frontage", "awning_a_colors") as Array).size()
+			var stripe := float(Config.value("env_shops", "stripe_width"))
+			var a := d0 + 0.2
+			var k2 := 0
+			while a < d1 - 0.21:
+				var e := minf(a + stripe, d1 - 0.2)
+				var key := ("fr_awa_%d" if k2 % 2 == 0 else "fr_awb_%d") % ai
+				_awning_strip(key, a, e, f0, f0 - 1.3, 3.35, 2.8)
+				_rs_box(key, a, e, f0 - 1.34, f0 - 1.3, 2.55, 2.8)
+				a = e
+				k2 += 1
+	else:
+		var door := d0 + rng.randf_range(0.8, maxf(0.9, w - 2.0))
+		_rs_box("m3_door", door, door + 1.1, f0 - 0.04, f0, 0.0, 2.3)
+		var wd := d0 + 1.2
+		while wd < d1 - 1.0:
+			if wd + 0.85 < door or wd - 0.85 > door + 1.1:
+				_shop_window(wd, f0, -0.2, "fr_frame", "fr_band")
+			wd += 2.6
+		# Low front wall with a gate opposite the door.
+		_rs_box(wk, d0, door - 0.2, f0 - 1.6, f0 - 1.4, -0.02, 1.1)
+		_rs_box(wk, door + 1.3, d1, f0 - 1.6, f0 - 1.4, -0.02, 1.1)
+		_rs_box("m3_rail", door - 0.2, door + 1.3, f0 - 1.56, f0 - 1.44, 0.1, 1.0)
+
+	# Upper floors: windows with chajjas, a balcony on some, the odd AC unit.
+	var balcony := rng.randf() < _frf("balcony_chance")
+	var bal_half := minf(w / 2.0 - 0.6, 2.4)
+	var count := maxi(1, int(w / 2.8))
+	for n in range(1, storeys):
+		var fy := gf + (n - 1) * fh
+		var this_bal := balcony and (n == 1 or rng.randf() < 0.7)
+		if this_bal:
+			_rs_box("fr_band", mid - bal_half, mid + bal_half, f0 - 1.0, f0, fy, fy + 0.14)
+			_rs_box(wk, mid - bal_half, mid + bal_half, f0 - 1.0, f0 - 0.9, fy + 0.14, fy + 0.95)
+			_rs_box(wk, mid - bal_half, mid - bal_half + 0.1, f0 - 1.0, f0, fy + 0.14, fy + 0.95)
+			_rs_box(wk, mid + bal_half - 0.1, mid + bal_half, f0 - 1.0, f0, fy + 0.14, fy + 0.95)
+			_rs_box("m3_rail", mid - bal_half, mid + bal_half, f0 - 1.0, f0 - 0.92, fy + 0.95, fy + 1.0)
+			_rs_box("m3_door", mid - 0.5, mid + 0.5, f0 - 0.03, f0, fy + 0.14, fy + 2.3)
+		for k in count:
+			var wc := d0 + (k + 0.5) * w / count
+			if this_bal and absf(wc - mid) < bal_half + 0.7:
+				continue
+			_shop_window(wc, f0, fy, "fr_frame", "fr_band")
+		if rng.randf() < _frf("ac_chance") / storeys:
+			var ad := d0 + 0.3 if rng.randf() < 0.5 else d1 - 0.75
+			_rs_box("m3_ac", ad, ad + 0.45, f0 - 0.35, f0, fy + 0.4, fy + 0.95)
+
+	# Water tank on a stand.
+	if rng.randf() < _frf("tank_chance") and w >= 5.0:
+		var td := rng.randf_range(d0 + 1.0, d1 - 1.0)
+		_rs_box("m3_rail", td - 0.7, td + 0.7, f1 - 2.7, f1 - 1.3, top, top + 0.5)
+		var tm := CylinderMesh.new()
+		tm.top_radius = 0.6
+		tm.bottom_radius = 0.65
+		tm.height = 1.2
+		tm.radial_segments = 10
+		tm.rings = 1
+		_rs_mesh("m3_tank", td, tm, Transform3D(Basis(), Track.point(td, f1 - 2.0, top + 1.1)))
+
+
+## One solid wall along the front of a run (sides f0..f0+thickness) and one
+## across each end, the same collision layer as the Ground.
+func _fr_collision(a: float, b: float, f0: float, depth: float) -> void:
+	var t := _frf("wall_thickness")
+	var h := 8.0
+	var body := StaticBody3D.new()
+	body.name = "FrontageWall%d" % int(a)
+	add_child(body)
+	var pieces := [
+		[Vector3(t, h, b - a), Track.point((a + b) / 2.0, f0 + t / 2.0, h / 2.0)],
+		[Vector3(depth, h, t), Track.point(a + t / 2.0, f0 + depth / 2.0, h / 2.0)],
+		[Vector3(depth, h, t), Track.point(b - t / 2.0, f0 + depth / 2.0, h / 2.0)]]
+	for p: Array in pieces:
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = p[0]
+		shape.shape = box
+		shape.position = p[1]
+		body.add_child(shape)
+
+
+## The frontage colour keys (fr_wall_0 ...) for the merged meshes.
+func _fr_register_colors() -> void:
+	var lists := {"wall_colors": "fr_wall_", "sign_colors": "fr_sign_", "sign_bar_colors": "fr_bar_",
+			"awning_a_colors": "fr_awa_", "awning_b_colors": "fr_awb_", "goods_colors": "fr_pk_"}
+	for list_key: String in lists:
+		var cols: Array = Config.value("env_frontage", list_key)
+		for i in cols.size():
+			_rs_colors[lists[list_key] + str(i)] = cols[i]
+	for k: String in ["trim", "band", "frame"]:
+		_rs_colors["fr_" + k] = Config.value("env_frontage", k)
+	if Config.has_value("env_frontage_yard", "grime"):
+		_rs_colors["fr_grime"] = Config.value("env_frontage_yard", "grime")
+		_rs_colors["fr_pipe"] = Config.value("env_frontage_yard", "pipe")
+
+
+# --- Draft 11: backs of the street buildings, seen from the fight yard -------
+
+func _yard_backs_on() -> bool:
+	return yard_mode and Config.has_value("env_frontage", "enabled") \
+			and bool(Config.value("env_frontage", "enabled")) \
+			and Config.has_value("env_frontage_yard", "enabled") \
+			and bool(Config.value("env_frontage_yard", "enabled"))
+
+
+## A continuous row of building backs behind the yard shops, broken only at
+## the entrance lane: plain walls with a damp band, small windows, drain
+## pipes, the odd back door and AC unit, parapets and water tanks.
+func _build_yard_backs() -> void:
+	_fr_register_colors()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(Config.value("env_frontage_yard", "seed"))
+	var f0 := float(Config.value("env_frontage_yard", "yard_back_side"))
+	var f1 := f0 + _frf("depth")
+	var e := _yf("entrance_at")
+	var clear := float(Config.value("env_frontage_yard", "yard_back_clear"))
+	var widths: Array = Config.value("env_frontage", "widths")
+	var n_walls: int = (Config.value("env_frontage", "wall_colors") as Array).size()
+	var gf := float(Config.value("env_shops", "ground_floor_height"))
+	var fh := float(Config.value("env_shops", "floor_height"))
+	var prev_c := -1
+	var b0 := 0.5 if _loop_on() else -10.0  # (clear of the loop road)
+	for r: Vector2 in [Vector2(b0, e - clear), Vector2(e + clear, _yf("far_wall_at") + 10.0)]:
+		var x := r.x
+		while r.y - x > 0.01:
+			var rem := r.y - x
+			var w: float = float(widths[rng.randi() % widths.size()])
+			if rem <= 13.0:
+				w = rem
+			elif rem - w < 6.0:
+				w = rem - 6.0
+			var c := rng.randi() % n_walls
+			if c == prev_c:
+				c = (c + 1) % n_walls
+			prev_c = c
+			var storeys := rng.randi_range(int(_frf("storeys_min")), int(_frf("storeys_max")))
+			var top := gf + (storeys - 1) * fh
+			var d0 := x
+			var d1 := x + w
+			_rs_box("fr_wall_%d" % c, d0, d1, f0, f1, -0.02, top)
+			_rs_box("fr_grime", d0, d1, f0 - 0.03, f0, -0.02, 0.9)
+			_rs_box("fr_trim", d0, d1, f0 - 0.08, f0 + 0.2, top, top + 0.9)
+			for n in range(0, storeys):
+				var fy := -0.4 if n == 0 else gf + (n - 1) * fh
+				var count := maxi(1, int(w / 4.0))
+				for k in count:
+					if rng.randf() < 0.75:
+						_back_window(d0 + (k + 0.5) * w / count + rng.randf_range(-0.6, 0.6), f0, fy)
+				if n > 0 and rng.randf() < 0.25:
+					var ad := d0 + 0.3 if rng.randf() < 0.5 else d1 - 0.75
+					_rs_box("m3_ac", ad, ad + 0.45, f0 - 0.35, f0, fy + 0.4, fy + 0.95)
+			var pd := rng.randf_range(d0 + 0.4, d1 - 0.4)
+			_rs_box("fr_pipe", pd - 0.06, pd + 0.06, f0 - 0.14, f0 - 0.02, 0.0, top + 0.3)
+			if rng.randf() < 0.4:
+				var bd := rng.randf_range(d0 + 0.5, d1 - 1.5)
+				_rs_box("m3_door", bd, bd + 0.9, f0 - 0.04, f0, 0.0, 2.1)
+			if rng.randf() < _frf("tank_chance"):
+				var td := rng.randf_range(d0 + 1.0, d1 - 1.0)
+				_rs_box("m3_rail", td - 0.7, td + 0.7, f0 + 1.0, f0 + 2.4, top, top + 0.5)
+				var tm := CylinderMesh.new()
+				tm.top_radius = 0.6
+				tm.bottom_radius = 0.65
+				tm.height = 1.2
+				tm.radial_segments = 10
+				tm.rings = 1
+				_rs_mesh("m3_tank", td, tm, Transform3D(Basis(), Track.point(td, f0 + 1.7, top + 1.1)))
+			x += w
+		_fr_collision(r.x, r.y, f0, _frf("depth"))
+	_flush_roadside("EnvYardBacks")
+
+
+## A small back window (bathroom/kitchen size) with a thin frame and chajja.
+func _back_window(wd: float, f0: float, fy: float) -> void:
+	_rs_box("fr_frame", wd - 0.45, wd + 0.45, f0 - 0.05, f0, fy + 1.3, fy + 2.15)
+	_rs_box("m3_window", wd - 0.38, wd + 0.38, f0 - 0.06, f0, fy + 1.37, fy + 2.08)
+	_rs_box("fr_band", wd - 0.6, wd + 0.6, f0 - 0.4, f0, fy + 2.25, fy + 2.31)
+
+
+# --- Draft 11: the road loops round into the fight yard ([env_end_turn]) ------
+# At [road] length the road, shoulder, kerbs, footpaths and walls bend 90
+# degrees left (centre-line radius [env_end_turn] radius), run across to the
+# yard, and bend left again into the yard's road (the yard is placed so its
+# near end meets that bend). Decoration on a solid ground box; the auto is
+# driven round it by LaneRun.
+
+func _loop_on() -> bool:
+	return _yard_on() and Config.has_value("env_end_turn", "enabled") \
+			and bool(Config.value("env_end_turn", "enabled"))
+
+
+func _end_bend_on() -> bool:
+	return not yard_mode and _loop_on()
+
+
+func _build_end_bend() -> void:
+	var env := _env_on()
+	_rs_colors["eb_road"] = _env_color("asphalt") if env else ROAD_COLOR
+	_rs_colors["eb_shoulder"] = _env_color("shoulder") if env else SHOULDER_COLOR
+	_rs_colors["eb_paint"] = _env_color("paint") if env else LANE_LINE_COLOR
+	var cd := road_length  # where the first bend starts
+	var rc := float(Config.value("env_end_turn", "radius"))
+	var cs2 := _yf("yard_side") - rc  # where the second bend starts (side)
+	var cross := cd + rc  # the crossing road's centre line (distance)
+	var half := road_width / 2.0
+	var outer := half + shoulder_width
+	var kw := _rf("kerb_width") if _roadside_on() else 0.0
+	var fw := _rf("footpath_width") if _roadside_on() else 0.0
+	var wall := half + clear_strip_width + _rf("wall_offset")
+	var wt := _rf("wall_thickness")
+	# Ground under the crossing road and the yard (a touch below the yard's own).
+	_add_box("LoopGround", Vector3(270.0, 0.2, 350.0), Track.point(cd - 95.0, 205.0, -0.13), GROUND_COLOR, true)
+	# Bands across the road (left offsets o0..o1 -> radius rc - o): round the
+	# first bend, straight across, round the second bend.
+	var bands := [["eb_road", -half, half, 0.0], ["eb_shoulder", half, outer, 0.0]]
+	if _roadside_on():
+		bands.append(["kerb_white", outer, outer + kw, 0.1])
+		bands.append(["footpath", outer + kw, outer + kw + fw, 0.012])
+		bands.append(["kerb_white", -half - kw, -half, 0.1])
+		bands.append(["footpath", -half - kw - fw, -half - kw, 0.012])
+	for b: Array in bands:
+		var o0: float = b[1]
+		var o1: float = b[2]
+		var h: float = b[3] + 0.021
+		_arc_ring(b[0], cd, rc, rc - o1, rc - o0, h, -PI / 2.0, 0.0, 24)
+		_rs_rect(b[0], cross - o1, cross - o0, rc, cs2, h)
+		_arc_ring(b[0], cd, cs2, rc - o1, rc - o0, h, 0.0, PI / 2.0, 24)
+	# Paint: centre dashes and both edge lines.
+	for c: Array in [[rc, -PI / 2.0], [cs2, 0.0]]:
+		for i in 12:
+			if i % 2 == 0:
+				var t0: float = c[1] + i * PI / 24.0
+				_arc_ring("eb_paint", cd, c[0], rc - 0.07, rc + 0.07, 0.033, t0, t0 + PI / 24.0, 1)
+		for o: float in [half - 0.25, -half + 0.25]:
+			_arc_ring("eb_paint", cd, c[0], rc - o - 0.08, rc - o + 0.08, 0.033, c[1], c[1] + PI / 2.0, 24)
+	for o: float in [half - 0.25, -half + 0.25]:
+		_rs_rect("eb_paint", cross - o - 0.08, cross - o + 0.08, rc, cs2, 0.033)
+	var s := rc + 1.0
+	while s < cs2 - 3.0:
+		_rs_rect("eb_paint", cross - 0.07, cross + 0.07, s, s + 2.5, 0.033)
+		s += 6.0
+	# Walls: the right compound wall carries on round the outside all the way
+	# to the yard's right wall; on the inside a wall runs from the main road's
+	# left wall across to the second bend.
+	if _roadside_on():
+		var ro := rc + wall
+		var rwh := _rf("right_wall_height")
+		_arc_wall("wall", cd, rc, ro, ro + wt, rwh, -PI / 2.0, 0.0, 24)
+		_rs_box("wall", cd + ro, cd + ro + wt, rc, cs2, -0.02, rwh)
+		_arc_wall("wall", cd, cs2, ro, ro + wt, rwh, 0.0, PI / 2.0, 24)
+		var inner_d := cross - outer - kw - fw - 0.25
+		_rs_box("wall", cd, inner_d + wt, wall, wall + wt, -0.02, _rf("wall_height"))
+		_rs_box("wall", inner_d, inner_d + wt, wall, cs2, -0.02, _rf("wall_height"))
+	_flush_roadside("EnvEndBend")
+
+
+## Point at angle t (radians, in the distance/side plane) on the circle of
+## radius r round (distance cd, side cs).
+func _bend_point(cd: float, cs: float, r: float, t: float, h: float) -> Vector3:
+	return Track.point(cd + r * cos(t), cs + r * sin(t), h)
+
+
+## A flat ring piece between radii r0 and r1, angles t0..t1.
+func _arc_ring(key: String, cd: float, cs: float, r0: float, r1: float, h: float, t0: float, t1: float, steps: int) -> void:
+	for i in steps:
+		var a := lerpf(t0, t1, float(i) / steps)
+		var b := lerpf(t0, t1, float(i + 1) / steps)
+		_rs_quad(key, cd, _bend_point(cd, cs, r0, a, h), _bend_point(cd, cs, r1, a, h),
+				_bend_point(cd, cs, r1, b, h), _bend_point(cd, cs, r0, b, h), Vector3.UP)
+
+
+## A curved wall between radii r0 and r1, height h, angles t0..t1.
+func _arc_wall(key: String, cd: float, cs: float, r0: float, r1: float, h: float, t0: float, t1: float, steps: int) -> void:
+	var centre := Track.point(cd, cs, 0.0)
+	_arc_ring(key, cd, cs, r0, r1, h, t0, t1, steps)
+	for i in steps:
+		var a := lerpf(t0, t1, float(i) / steps)
+		var b := lerpf(t0, t1, float(i + 1) / steps)
+		for r: float in [r0, r1]:
+			var p0 := _bend_point(cd, cs, r, a, -0.02)
+			var p1 := _bend_point(cd, cs, r, b, -0.02)
+			var out := (p0 + p1) / 2.0 - centre
+			out.y = 0.0
+			var n := out.normalized() if r == r1 else -out.normalized()
+			_rs_quad(key, cd, p0, p1, p1 + Vector3(0, h + 0.02, 0), p0 + Vector3(0, h + 0.02, 0), n)
+
+
+# --- Draft 11 F2: showrooms and a mall ([env_frontage_big]) -------------------
+
+func _big_on() -> bool:
+	return _frontage_on() and Config.has_value("env_frontage_big", "enabled") \
+			and bool(Config.value("env_frontage_big", "enabled"))
+
+
+func _bf(key: String) -> float:
+	return float(Config.value("env_frontage_big", key))
+
+
+func _bc(key: String) -> Color:
+	return Config.value("env_frontage_big", key)
+
+
+## The [from, to] distances of the big buildings (cut out of the F1 runs).
+func _big_sites() -> Array:
+	var sites: Array = []
+	if not _big_on():
+		return sites
+	for d in Config.value("env_frontage_big", "showroom_at"):
+		sites.append(Vector2(float(d) - _bf("showroom_width") / 2.0, float(d) + _bf("showroom_width") / 2.0))
+	sites.append(Vector2(_bf("mall_at") - _bf("mall_width") / 2.0, _bf("mall_at") + _bf("mall_width") / 2.0))
+	return sites
+
+
+func _build_big_sites() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(Config.value("env_frontage_big", "seed"))
+	for k: String in ["board", "glass", "mullion", "forecourt", "mall_cladding", "mall_band", "mall_board", "mall_rail"]:
+		_rs_colors["bg_" + k] = _bc(k)
+	var shows: Array = Config.value("env_frontage_big", "showroom_at")
+	for i in shows.size():
+		_build_showroom(rng, i, float(shows[i]))
+	_build_mall(rng)
+	_flush_roadside("EnvBigSites")
+
+
+## A glass-front showroom: two storeys of glass with mullions, a cladding band
+## on top with a board (Kannada above English), a forecourt with cars or bikes.
+func _build_showroom(rng: RandomNumberGenerator, i: int, d: float) -> void:
+	var clad: Array = Config.value("env_frontage_big", "showroom_cladding")
+	var ck := "bg_clad_%d" % i
+	_rs_colors[ck] = clad[i % clad.size()]
+	var w := _bf("showroom_width")
+	var d0 := d - w / 2.0
+	var d1 := d + w / 2.0
+	var f0 := _bf("showroom_facade")
+	var f1 := _bf("showroom_back")
+	var h := _bf("showroom_height")
+	var fp := _frf("facade_side")
+	var fp_out := road_width / 2.0 + shoulder_width + _rf("kerb_width") + _rf("footpath_width")
+	# Forecourt from the footpath to the glass, and a step.
+	_rs_rect("bg_forecourt", d0, d1, fp_out, f0, 0.014)
+	_rs_box("m3_plinth", d0, d1, f0 - 0.8, f0, -0.02, 0.25)
+	# Body: glass front for two floors, cladding above and on the sides.
+	_rs_box(ck, d0, d1, f0, f1, -0.02, h)
+	_rs_box("bg_glass", d0 + 0.3, d1 - 0.3, f0 - 0.05, f0, 0.25, 6.4)
+	var m := d0 + 0.3
+	while m <= d1 - 0.29:
+		_rs_box("bg_mullion", m - 0.06, m + 0.06, f0 - 0.1, f0, 0.25, 6.4)
+		m += 2.6
+	_rs_box("bg_mullion", d0 + 0.3, d1 - 0.3, f0 - 0.12, f0, 3.3, 3.45)  # floor line
+	_rs_box(ck, d0, d1, f0 - 0.4, f0, 6.4, h)  # the cladding band sticks out
+	_rs_box("fr_trim", d0 - 0.1, d1 + 0.1, f0 - 0.5, f0 + 0.2, h, h + 0.3)
+	# Board on the band.
+	_rs_box("bg_board", d - w * 0.32, d + w * 0.32, f0 - 0.48, f0 - 0.4, 6.9, 8.6)
+	var tc := _bc("board_text")
+	var names_kn: Array = Config.value("env_frontage_big", "showroom_names_kn")
+	var names_en: Array = Config.value("env_frontage_big", "showroom_names_en")
+	_sign_label(str(names_kn[i % names_kn.size()]), Track.point(d, f0 - 0.5, 8.05), 0.0075, tc, true)
+	_sign_label(str(names_en[i % names_en.size()]), Track.point(d, f0 - 0.5, 7.3), 0.0062, tc, false)
+	# The forecourt: cars nose-in, or rows of bikes.
+	var what: Array = Config.value("env_frontage_big", "showroom_forecourt")
+	if str(what[i % what.size()]) == "cars":
+		var cols: Array = Config.value("env_traffic", "car_colors")
+		var cd := d0 + 3.5
+		while cd < d1 - 2.5:
+			if absf(cd - d) > 2.5:  # the doorway stays clear
+				_rs_parts(VehicleShapes.car(cols[rng.randi() % cols.size()]),
+						_place(cd, f0 - 3.2, PI / 2.0 + rng.randf_range(-0.08, 0.08)), cd)
+			cd += 3.4
+	else:
+		var bikes: Array = Config.value("env_props", "bike_colors")
+		var bd := d0 + 1.5
+		while bd < d1 - 1.0:
+			if absf(bd - d) > 2.0:
+				_parked_bike(rng, bikes, bd, f0 - 2.0, PI / 2.0 + rng.randf_range(-0.2, 0.2))
+			bd += 0.95
+	_fr_collision(d0, d1, f0, f1 - f0)
+
+
+## The mall: four floors, a glass ground floor with plain shop panels, banded
+## cladding above, a big board with the name, an entrance canopy, a forecourt
+## behind a yellow railing with bikes.
+func _build_mall(rng: RandomNumberGenerator) -> void:
+	var d := _bf("mall_at")
+	var w := _bf("mall_width")
+	var d0 := d - w / 2.0
+	var d1 := d + w / 2.0
+	var f0 := _bf("mall_facade")
+	var f1 := _bf("mall_back")
+	var h := _bf("mall_height")
+	var fp_out := road_width / 2.0 + shoulder_width + _rf("kerb_width") + _rf("footpath_width")
+	_rs_rect("bg_forecourt", d0, d1, fp_out, f0, 0.014)
+	_rs_box("bg_mall_cladding", d0, d1, f0, f1, -0.02, h)
+	# Ground floor: glass with shop panels above it.
+	_rs_box("bg_glass", d0 + 0.5, d1 - 0.5, f0 - 0.05, f0, 0.2, 4.0)
+	var sc: Array = Config.value("env_frontage_big", "mall_shop_colors")
+	for k in sc.size():
+		_rs_colors["bg_mshop_%d" % k] = sc[k]
+	var p := d0 + 0.5
+	var k2 := 0
+	while p < d1 - 0.6:
+		var e := minf(p + rng.randf_range(5.0, 9.0), d1 - 0.5)
+		_rs_box("bg_mshop_%d" % (k2 % sc.size()), p + 0.1, e - 0.1, f0 - 0.15, f0, 4.0, 4.9)
+		_rs_box("bg_mullion", e - 0.08, e + 0.08, f0 - 0.12, f0, 0.2, 4.9)
+		p = e
+		k2 += 1
+	# Upper floors: bands and dark glass strips.
+	for n in 3:
+		var y := 5.2 + n * 2.9
+		_rs_box("bg_mall_band", d0, d1, f0 - 0.25, f0, y, y + 0.5)
+		_rs_box("bg_glass", d0 + 1.0, d1 - 1.0, f0 - 0.06, f0, y + 0.6, y + 2.6)
+	# Big board with the name across the top.
+	_rs_box("bg_mall_board", d - w * 0.36, d + w * 0.36, f0 - 0.6, f0 - 0.3, h - 3.0, h + 0.8)
+	_sign_label(str(Config.value("env_frontage_big", "mall_name_en")), Track.point(d, f0 - 0.65, h - 1.6), 0.02, _bc("mall_letters"), false)
+	_sign_label(str(Config.value("env_frontage_big", "mall_name_kn")), Track.point(d, f0 - 0.65, h - 0.1), 0.012, _bc("mall_letters"), true)
+	# Entrance canopy and a yellow railing along the forecourt front.
+	_rs_box("bg_mall_band", d - 5.0, d + 5.0, f0 - 3.0, f0, 4.0, 4.3)
+	for pd: float in [d - 4.8, d + 4.6]:
+		_rs_box("bg_mullion", pd, pd + 0.2, f0 - 2.95, f0 - 2.75, 0.0, 4.0)
+	var r0 := fp_out + 0.4
+	for seg: Vector2 in [Vector2(d0 + 0.5, d - 6.0), Vector2(d + 6.0, d1 - 0.5)]:
+		_rs_box("bg_mall_rail", seg.x, seg.y, r0, r0 + 0.06, 0.95, 1.02)
+		_rs_box("bg_mall_rail", seg.x, seg.y, r0, r0 + 0.06, 0.5, 0.55)
+		var q := seg.x
+		while q <= seg.y:
+			_rs_box("bg_mall_rail", q - 0.03, q + 0.03, r0, r0 + 0.06, 0.0, 1.02)
+			q += 1.5
+	var bikes: Array = Config.value("env_props", "bike_colors")
+	var bd := d0 + 2.0
+	while bd < d1 - 2.0:
+		if absf(bd - d) > 6.5:
+			_parked_bike(rng, bikes, bd, r0 + 1.4, -PI / 2.0 + rng.randf_range(-0.2, 0.2))
+		bd += rng.randf_range(0.9, 1.6)
+	_fr_collision(d0, d1, f0, f1 - f0)
+
+
+# --- Draft 11 F2: apartment skyline ([env_skyline]) ---------------------------
+
+func _skyline_on() -> bool:
+	return not yard_mode and Config.has_value("env_skyline", "enabled") \
+			and bool(Config.value("env_skyline", "enabled"))
+
+
+func _skf(key: String) -> float:
+	return float(Config.value("env_skyline", key))
+
+
+func _build_skyline() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(Config.value("env_skyline", "seed"))
+	var walls: Array = Config.value("env_skyline", "wall_colors")
+	for i in walls.size():
+		_rs_colors["sk_wall_%d" % i] = walls[i]
+	for k: String in ["teal", "white", "window"]:
+		_rs_colors["sk_" + k] = Config.value("env_skyline", k)
+	# Plain ground under the blocks beyond the main Ground (160 m wide); the left
+	# one stops short of the loop's ground. No collision (nobody goes there).
+	var far := _skf("side_max") + 40.0
+	_add_box("SkylineGroundL", Vector3(far - 80.0, 0.2, 1540.0), Track.point(710.0, (80.0 + far) / 2.0, -0.12), GROUND_COLOR, false)
+	_add_box("SkylineGroundR", Vector3(far - 80.0, 0.2, 1870.0), Track.point(875.0, -(80.0 + far) / 2.0, -0.12), GROUND_COLOR, false)
+	for side_sign: float in [1.0, -1.0]:
+		var end := _skf("left_end") if side_sign > 0.0 else _skf("right_end")
+		var d := rng.randf_range(0.0, 40.0)
+		while d < end:
+			var w := rng.randf_range(_skf("width_min"), _skf("width_max"))
+			var dep := rng.randf_range(_skf("depth_min"), _skf("depth_max"))
+			var near := rng.randf_range(_skf("side_min"), _skf("side_max"))
+			var n := rng.randi_range(int(_skf("storeys_min")), int(_skf("storeys_max")))
+			_apartment(d, d + w, near, dep, n, side_sign, "sk_wall_%d" % (rng.randi() % walls.size()), rng)
+			d += w + rng.randf_range(_skf("gap_min"), _skf("gap_max"))
+	_flush_roadside("EnvSkyline")
+
+
+## One block from d0 to d1; its road face `near` m out on side `sgn` (+1 left,
+## -1 right), `dep` deep, n storeys: balconies with white slabs and teal
+## fronts, dark window strips, teal corner columns, a stair box and tanks on top.
+func _apartment(d0: float, d1: float, near: float, dep: float, n: int, sgn: float, wk: String, rng: RandomNumberGenerator) -> void:
+	var fh := _skf("floor_height")
+	var h := n * fh
+	var f := near * sgn  # road face
+	var b := (near + dep) * sgn
+	_rs_box(wk, d0, d1, minf(f, b), maxf(f, b), -0.02, h)
+	var out := -sgn  # towards the road
+	var w := d1 - d0
+	var bal0 := d0 + w * 0.15
+	var bal1 := d1 - w * 0.15
+	for k in range(1, n):
+		var y := k * fh
+		var a := f + out * 0.08
+		_rs_box("sk_window", d0 + 0.8, d1 - 0.8, minf(f, a), maxf(f, a), y - 2.2, y - 0.8)
+		var s1 := f + out * 1.2
+		_rs_box("sk_white", bal0, bal1, minf(f, s1), maxf(f, s1), y, y + 0.18)
+		var s2 := f + out * 1.12
+		var s3 := f + out * 1.2
+		_rs_box("sk_teal", bal0, bal1, minf(s2, s3), maxf(s2, s3), y + 0.18, y + 1.0)
+	for c: float in [d0, d1 - 0.6]:
+		var t := f + out * 0.3
+		_rs_box("sk_teal", c, c + 0.6, minf(f, t), maxf(f, t), -0.02, h + 0.6)
+	var mid := (d0 + d1) / 2.0 + rng.randf_range(-3.0, 3.0)
+	var r0 := f + sgn * 2.0
+	var r1 := f + sgn * 6.0
+	_rs_box("sk_white", mid - 2.0, mid + 2.0, minf(r0, r1), maxf(r0, r1), h, h + 2.8)
+	_rs_box("sk_white", d0, d1, minf(f, b), maxf(f, b), h, h + 0.6)

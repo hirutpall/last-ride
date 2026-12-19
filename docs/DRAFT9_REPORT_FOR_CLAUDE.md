@@ -295,3 +295,27 @@ Draft 9 now counts as the first part of Draft 10 (brief: `CLAUDE_CODE_Draft10_Fi
   2. measure in the yard fight;
   3. use the phone-load settings in section 7 if needed (`[env_traffic] per_lane` first).
 - **Draft 10 status:** Y1–Y4 built and approved. Y5's builds are done; its measurements are open. Nothing from Draft 10 is committed yet.
+
+## 15. Draft 11 F1: street frontage, weather, yard backs, road loop (waiting for approval)
+- **Frontage:** left side, facade at side 13, about 170 merged buildings in 11 runs, one collision body per run. Clear at shops ±6 m, lanes ±4 m and after 1,630 m. Muted colours (designer). `[env_frontage]`, `road_builder.gd` `_build_env_frontage`.
+- **Weather:** overcast pre-rain look, `[env_atmosphere]` (sunny values kept in comments) plus a cloud layer (`env_atmosphere.gd` `_make_clouds`).
+- **Yard backs:** the backs of the street buildings behind the yard shops. `[env_frontage_yard]`, `_build_yard_backs`.
+- **Road loop:** at 1,750 m the road bends left, crosses and bends left into the yard road. The yard is moved to meet it, and the end barrier is removed. A snap past the last usable lane drives the loop into the yard (`lane_run.gd` `CROSS` / `BEND2` / `LOOP_YARD`). `[env_end_turn]`.
+- **Numbers:** 1,002 road nodes (670 with the new switches off), about 934 draw calls against 657, 60 fps. Phone not run.
+
+## 16. Draft 11 F2: showrooms, mall, apartment skyline (waiting for approval)
+- **Big buildings:** two glass-front showrooms (400 m with cars, 990 m with bikes) and a mall (1,320 m), each behind its own paved forecourt and cut out of the F1 runs. `[env_frontage_big]`, `road_builder.gd` `_build_big_sites`.
+- **Skyline:** pale 6–10 storey apartment blocks 60–150 m out on both sides (left stops at 1,500 m), with ground strips under them. `[env_skyline]`, `_build_skyline`.
+- **Numbers:** 1,117 road nodes (1,002 with F2 off), about 1,024 draw calls, 60 fps. Phone not run.
+
+## 17. Main-road traffic + Draft 11 F3 tone match (waiting for approval)
+- **Traffic:** oncoming only, in the right lane, round the loop from the yard side. Hidden during a main-road fight. `[env_main_traffic]`, `background_traffic.gd` main_road mode.
+- **F3:** warmer light, paler horizon, more colour (saturation 1.15), exposure 0.84 to keep the pre-rain look; all in `[env_atmosphere]`. Comparison pictures in `docs/draft11_f3/`.
+
+## 18. Draft 11 F4: final checks (Draft 11 complete, waiting for approval)
+- No new errors through a whole ride and a fight.
+- All 6 lane snaps, the loop snap and the late roadside snap reach their fights.
+- With all Draft 11 switches off: road 670 and yard 89 nodes, the same as Draft 10.
+- With them on: road 1,128 and yard 118 nodes, about 1,030 draw calls against 657, 60 fps on desktop, load about 10.6 s against 7.3 s.
+- Phone APK `build/last_ride_road_phone.apk` rebuilt as "Draft 11". Not run on a phone.
+- Nothing from Draft 11 is committed yet.

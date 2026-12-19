@@ -3885,3 +3885,149 @@ Short text looks as before. The driver line's box is 100 px tall (was 70).
   - road with lanes: 670 nodes, 60 fps;
   - yard fight with all arrivals: 57 fps;
   - when the swap happens, the main road's processing is switched off (no traffic or kites).
+
+## 2026-12-20: Draft 11 F1, street frontage + designer changes (waiting for approval)
+**Frontage** (`scripts/world/road_builder.gd`: `_build_env_frontage`, `_frontage_runs`, `_fr_building`, `_fr_collision`, `_fr_clear`; settings in `[env_frontage]`):
+- A continuous row of 2–4 storey shops and houses on the left, facade at side 13 (`facade_side`), 10 m deep. Widths 6/8/10/12 m; no two neighbours share a colour or height.
+- Ground floor is a shop (dark opening, shutter up or closed, plain signboard with a lighter "lettering" bar, striped awning, hanging goods) or a house (door, windows, low front wall and gate).
+- Upper floors: windows with chajjas, some balconies, the odd AC unit. Roof: parapet and water tank.
+- Paved apron from the footpath to the facade.
+- Clear: each shop ±6 m (`shop_clear`), each lane ±4 m (`lane_clear`), before 10 m and after 1,630 m (`start_at` / `end_at`).
+- Collision: one StaticBody per continuous run (11 runs): a front wall plus two end walls.
+- Shade trees on the pavement every 80–150 m, and scooter groups at the kerb.
+- The tree beside each shop moved to side 11.7 (`shop_tree_side`; it stood inside the new buildings).
+- Designer: "darker, like the photos" and "no bright colours". The walls, signs, awnings and goods use muted colours, and trim, floor bands and window frames have their own darker `trim` / `band` / `frame` (the 5 shops are unchanged).
+
+**Weather** (designer: "just before it rains"), in `[env_atmosphere]` with the sunny values in comments:
+- grey overcast sky with a cloud layer (`cloud_*`, `env_atmosphere.gd` `_make_clouds`, one noise texture);
+- weak, cool sun with no sun disc (`sun_disc`) and softer shadows (`shadow_opacity`);
+- grey haze, duller colour.
+
+**Yard backs** (designer: in the yard, show the backs of the street buildings behind the yard shops). `_build_yard_backs` / `_back_window`, `[env_frontage_yard]`:
+- a continuous row at yard side 47, broken at the entrance lane;
+- plain walls with a damp band, small windows, drain pipes, back doors, AC units, tanks;
+- collision as above.
+
+**Road loop** (designer: the road itself turns left at its end, joins the yard road and completes the loop). `_build_end_bend`, `_arc_ring`, `_arc_wall`, `_loop_on`; `[env_end_turn]`:
+- At 1,750 m the road (shoulder, kerbs, footpaths, compound walls) bends 90° left (`radius` 16), runs across, and bends left again into the yard's road.
+- The yard now sits with its near end at that second bend (`_make_yard`), with a gap in its near wall.
+- The straight road's roadside now ends at 1,750 m, and the end barrier is gone.
+- A solid `LoopGround` box lies under the crossing road and the yard.
+- `lane_run.gd`: the bend counts as the last "lane". A snap with no lane far enough ahead (from about 1,630 m to 1,744 m) drives the loop (phases `CROSS`, `BEND2`, `LOOP_YARD`; no screen dip) and stops at yard `stop_at` 75.5 m for the fight. On the 200 m crossing the auto reaches the full `[snap]` burst speed (60 m/s).
+- A side-road version (a lane at 1,735 m) was tried and dropped at the designer's request.
+
+**Checks run:**
+- Compiles with no new errors.
+- **Numbers:** road 1,002 nodes with everything on, 670 with `[env_frontage]`, `[env_frontage_yard]` and `[env_end_turn]` off (= Draft 10). 286 frontage meshes; draw calls about 934 against 657 with them off (same weather); 60 fps on the road and in the yard.
+- **Collision rays:** the facade blocks at 50, 500, 1,000 and 1,600 m. The walk to every shop counter is open (it hits the counter at side 15), and all 6 lanes and 1,640 m are open.
+- **Full ride:** stops at shop 1, walk to the counter and back, 60 fps, forced snap at 1,451 m (unchanged).
+- **Lane snaps** (lanes 2 and 5, and lane 1 from 251 m): yard fight at d 75.5, side 6.
+- **Snap at 1,691 m:** drives the loop, `CROSS` at 5.1 s, `BEND2` at 10.5 s, driver out at 17.6 s, fight in the yard (d 75.5, side 6, yaw 0, Player 1 at 0.000 m).
+- **Before the loop:** a snap at 1,642 m still made the old roadside fight at 1,745 m.
+
+**Not run:** an F5 run by hand, the phone, a snap closer than 20 m to the bend (expected: the old roadside stop).
+
+**Warnings:**
+- With `[yard] enabled = false` the fights return to the main road and will be cramped against the buildings. Set `[env_frontage] enabled = false` with it.
+- Draw calls rose by about 280 (merged per colour per 350 m chunk). The first things to cut for phones are fewer `sign_colors`, `awning_*_colors` and `goods_colors`.
+
+Screenshots: `docs/draft11_f1/`.
+
+**If it looks wrong, check:**
+- a building on a walk or lane → `[env_frontage] shop_clear` / `lane_clear`;
+- the auto leaving the road on the loop → `[env_end_turn] radius` and `[env_yard] yard_side` (the second bend starts at `yard_side - radius`);
+- the loop stopping in the wrong place → `[env_end_turn] stop_at`.
+
+## 2026-12-20: Draft 11 F2, showrooms, mall and apartment skyline (waiting for approval)
+**Showrooms and mall** (`road_builder.gd` `_build_big_sites`, `_build_showroom`, `_build_mall`, `_big_sites`; `[env_frontage_big]`):
+- They are cut out of the F1 runs (`_frontage_runs` adds `_big_sites()`), so no small building overlaps them.
+- **Showroom 1** "Sri Ganesh Motors" at 400 m: forecourt with cars nose-in.
+- **Showroom 2** "Cauvery Electronics" at 990 m: forecourt with bikes.
+- Both are 26 m wide and set back to side 18.5, behind a paved forecourt, with two storeys of glass and mullions, muted blue cladding on top, and a board in Kannada and English (2 Label3D each).
+- **Mall** "Namma City Mall" at 1,320 m: 44 m wide, 16 m high, set back to 17. Glass ground floor with plain shop panels, banded upper floors, a big board with yellow letters (2 Label3D), an entrance canopy, a yellow railing and bikes on the forecourt.
+- Each has its own collision body at its glass front, so the forecourts are open to walk on.
+- The names are made up.
+
+**Apartment skyline** (`_build_skyline`, `_apartment`; `[env_skyline]`):
+- Pale 6–10 storey blocks, 60–150 m out on both sides: white balcony slabs with teal fronts, dark window strips, teal corner columns, a stair box on the roof.
+- The left side stops at 1,500 m (clear of the yard and the loop); the right side runs to 1,800 m.
+- Plain ground strips under them (`SkylineGroundL` / `R`, no collision), because the main Ground is only 160 m wide.
+- No collision, merged per colour per chunk.
+
+**Checks run:**
+- Compiles with no new errors.
+- **Numbers:** road 1,117 nodes (1,002 with `[env_frontage_big]` and `[env_skyline]` off = F1). Draw calls about 1,024 against 934. 60 fps at the start and with a free camera.
+- **Ride:** shop 1 stop, walk to the counter and back, 60 fps, forced snap at 1,450 m (unchanged).
+- **Lane 3 snap and the loop snap at 1,691 m:** yard fight at d 75.5, side 6, Player 1 at 0.000 m.
+- **Collision rays:** the facade blocks (showroom 2's glass at side 18.5), and shop 1's counter walk is open.
+- One run showed 25–28 fps both with F2 on and off, while a second Godot window was open on the laptop. A rerun with it closed gave 60.
+
+**Not run:** an F5 run by hand, the phone.
+
+**Phone:** the cost is about 90 more draw calls and 4 Label3D. To trim, set `[env_skyline] enabled = false` first; the blocks are far away and mostly in the haze.
+
+Screenshots: `docs/draft11_f2/`.
+
+**If it looks wrong, check:**
+- a big building on a shop or lane → `showroom_at` / `mall_at` and the widths in `[env_frontage_big]`;
+- blocks too near or too many → `[env_skyline] side_min` / `gap_min`.
+
+## 2026-12-20: Main-road traffic (designer request)
+**Oncoming vehicles on the main road** (`scripts/world/background_traffic.gd`: `main_road` mode, `_ready_main`, `_path`; built in `road_builder.gd` `_ready` as "MainRoadTraffic"; `[env_main_traffic]`):
+- 10 cars, autos, a bus and lorries, 8–12 m/s, in the right-hand lane (side −2) only. They never use the auto's lane or the shoulder.
+- With the loop on, they come from the yard side: along the crossing road, round the bend, down the road to 0, then start again at the far end of the crossing.
+- `main.gd` `_on_fight_ready`: hidden and stopped when a fight starts on the main road. In the yard, the main road is switched off anyway.
+
+**Checks run:**
+- Over 20 s the highest side on the straight was −2.00 (they never left the lane), and vehicles were sampled on the bend and the crossing.
+- A yard-off fight (snap at 330 m, fight at 507 m) had the traffic hidden and not processing, at 60.7 fps.
+- Ride unchanged, 60 fps.
+
+**If it looks wrong, check:**
+- vehicles in the auto's lane → `[env_main_traffic] lane_side` (must be negative);
+- too many or too few → `count`.
+
+## 2026-12-20: Draft 11 F3, tone match (waiting for approval)
+Side-by-side pictures of each reference photo with a game view (`docs/draft11_f3/before_*` and `after_*`, made by a review script that only reads the photos; they are not used in the game). Average colour and saturation were measured on each.
+- **Before:** the game was the same brightness but cool and bluish, and about 3–10× less colourful than the photos (saturation 0.03 against 0.10–0.36).
+- **Changes, only in `[env_atmosphere]`** (old values in comments):
+  - horizon paler (0.7) and sky top 0.45/0.48/0.52;
+  - sun 0.93/0.92/0.88 and ambient 0.9/0.9/0.87 (less blue);
+  - haze 0.63/0.64/0.62;
+  - saturation 0.85 → 1.15;
+  - exposure 0.88 → 0.84, to keep the designer's pre-rain mood.
+- **Still different, but not tone:** the photos have more trees and clutter, and the shoulder colour (`[env_road] shoulder`, outside F3's allowed sections) is warmer tan than the photos' grey.
+
+**Checks run:** start 60.2 fps (1,031 draw calls); ride unchanged.
+
+**If it looks wrong, check:** too dark → `[env_atmosphere] exposure`; too colourful → `saturation`.
+
+## 2026-12-20: Draft 11 F4, final checks and phone note (Draft 11 done, waiting for approval)
+1. **Launch errors** (`scenes/main.tscn` run the way F5 runs it, through a whole ride and the fight): none new. Only the known Draft 7 `taunt_cigarette ... D7Taunt` warning. Not run: F5 pressed by hand in the editor.
+2. **Ride:**
+   - Full ride with rage held down: passed every shop, lane and big site up to the forced snap at 1,451 m, into lane 1,520, then the yard fight. Lowest 60 fps at 4× speed.
+   - Separate ride with a stop at shop 1: walk to the counter and back, finished.
+3. **Snaps:**
+   - Into each of the 6 lanes (from 69 m before each): all reach the yard fight at d 75.5, side 6, Player 1 at 0.000 m.
+   - Snap at 1,691 m: drives the road loop into the yard, same result.
+4. **Snap at 1,746 m** (too close to the bend to turn): the old roadside fight at 1,745.9 m on the open road (buildings end at 1,630 m), with all footing at 0.000 m. A snap at about 1,640 m now drives the loop instead (designer change), so the roadside fight only happens in the last few metres.
+5. **All Draft 11 switches off** (`[env_frontage]`, `[env_frontage_yard]`, `[env_frontage_big]`, `[env_skyline]`, `[env_end_turn]`, `[env_main_traffic]`): road 670 nodes and yard 89 nodes, the same as Draft 10. The weather stays as the designer set it; it is values only, in `[env_atmosphere]`.
+6. **Numbers, on against off** (desktop GTX 1650):
+
+   | | Draft 11 | Switches off |
+   |---|---|---|
+   | Road nodes | 1,128 | 670 |
+   | Yard nodes | 118 | 89 |
+   | Start fps | 60.2 | 60.0 |
+   | Draw calls | about 1,030 | 657 |
+   | Load | about 10.6 s | 7.3 s |
+   | Static memory | 359 MB | 324 MB |
+
+**Phone:**
+- `build/last_ride_road_phone.apk` rebuilt (preset "Android Road Phone", version 110 "Draft 11", 114 MB).
+- Not run on a phone or the emulator: frame rate, load time and memory.
+- If it is slow, cut in this order:
+  1. `[env_skyline] enabled = false`;
+  2. `[env_main_traffic] count`;
+  3. fewer `[env_frontage]` `sign_colors` / `awning_*_colors` / `goods_colors` (each colour is a separate mesh per 350 m);
+  4. then the Draft 9 list (`[env_traffic] per_lane` first).

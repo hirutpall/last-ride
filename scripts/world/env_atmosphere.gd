@@ -19,6 +19,10 @@ func _ready() -> void:
 		sun.light_color = _c("sun_color")
 		sun.light_energy = _f("sun_energy")
 		sun.rotation.x = deg_to_rad(-_f("sun_elevation"))
+		if Config.has_value("env_atmosphere", "sun_disc") and not bool(Config.value("env_atmosphere", "sun_disc")):
+			sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY  # Draft 11: hidden by clouds
+		if Config.has_value("env_atmosphere", "shadow_opacity"):
+			sun.shadow_opacity = _f("shadow_opacity")
 	_make_kites()
 
 
@@ -39,6 +43,8 @@ func _set_environment(env: Environment) -> void:
 		sky_mat.ground_horizon_color = _c("sky_horizon")
 		sky_mat.ground_bottom_color = _c("ground_bottom")
 		sky_mat.sun_angle_max = 20.0
+		if Config.has_value("env_atmosphere", "cloud_cover") and _f("cloud_cover") > 0.0:
+			_make_clouds(sky_mat)  # Draft 11
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = _c("ambient_tint")
 	env.ambient_light_sky_contribution = _f("ambient_sky_share")
@@ -54,6 +60,28 @@ func _set_environment(env: Environment) -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = _f("saturation")
 	env.adjustment_contrast = _f("contrast")
+
+
+## Draft 11: an overcast cloud layer painted on the sky (one noise texture,
+## made once at load). cloud_cover 0..1 sets how much of the sky it covers.
+func _make_clouds(sky_mat: ProceduralSkyMaterial) -> void:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.004 * _f("cloud_scale")
+	noise.fractal_octaves = 4
+	var ramp := Gradient.new()
+	var cover := clampf(_f("cloud_cover"), 0.0, 1.0)
+	ramp.set_color(0, Color(_c("cloud_dark"), cover))
+	ramp.set_color(1, Color(_c("cloud_color"), cover))
+	ramp.add_point(0.5, Color(_c("cloud_color").lerp(_c("cloud_dark"), 0.5), cover * 0.9))
+	var tex := NoiseTexture2D.new()
+	tex.width = 512
+	tex.height = 256
+	tex.seamless = true
+	tex.noise = noise
+	tex.color_ramp = ramp
+	sky_mat.sky_cover = tex
+	sky_mat.sky_cover_modulate = Color.WHITE
 
 
 ## Black kites: flat dark wings in a slow, wide circle high above the road.

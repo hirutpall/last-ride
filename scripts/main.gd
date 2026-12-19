@@ -294,6 +294,11 @@ func _on_shop_finished(_shop_index: int) -> void:
 
 
 func _on_fight_ready() -> void:
+	if not confrontation.in_yard:  # Draft 11: no traffic through a main-road fight
+		var traffic := get_node_or_null("Road/MainRoadTraffic")
+		if traffic:
+			traffic.visible = false
+			traffic.process_mode = Node.PROCESS_MODE_DISABLED
 	if HumanoidBody.draft4():
 		_start_draft4_fight()
 		return

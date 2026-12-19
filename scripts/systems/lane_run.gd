@@ -21,7 +21,7 @@ signal swapped
 ## The auto has stopped in the yard. `yard_distance` is along the yard's road.
 signal arrived(yard_distance: float)
 
-enum Phase { IDLE, APPROACH, TURN_IN, LANE, YARD_IN, YARD_TURN, YARD_BRAKE }
+enum Phase { IDLE, APPROACH, TURN_IN, LANE, YARD_IN, YARD_TURN, YARD_BRAKE, CROSS, BEND2, LOOP_YARD }
 
 var phase := Phase.IDLE
 ## The main-road lane being used (metres), or -1.
@@ -37,6 +37,12 @@ var _accel: float
 var _brake: float
 var _turn_speed: float
 var _radius: float
+var _end_lane := -1.0  # Draft 11: the road's bend, used like a lane
+var _end_radius := 0.0
+var _turn_r := 0.0  # the turn radius of this run
+var _bend2_side := 0.0  # Draft 11 loop: where the second bend starts (main side)
+var _loop_stop := 0.0  # yard distance where a loop run stops
+var _road_hidden := false
 var _min_run: float
 var _lane_side: float
 var _park_side: float
@@ -75,6 +81,15 @@ func setup(auto: AutoRickshaw, road: Node3D, yard: Node3D) -> void:
 	_entrance = Config.value("env_yard", "entrance_at")
 	_yard_start_side = Config.value("yard", "yard_start_side")
 	_yard_speed = Config.value("yard", "yard_speed")
+	var bend_on: bool = Config.value("env_yard", "enabled") and Config.has_value("env_end_turn", "enabled") \
+			and bool(Config.value("env_end_turn", "enabled"))
+	if bend_on:  # Draft 11: round the bend in the keep-left lane
+		_end_radius = float(Config.value("env_end_turn", "radius")) - _lane_side
+		_end_lane = float(Config.value("road", "length")) + _end_radius
+		_lanes = (_lanes as Array).duplicate()
+		_lanes.append(_end_lane)
+		_bend2_side = float(Config.value("env_yard", "yard_side")) - float(Config.value("env_end_turn", "radius"))
+		_loop_stop = float(Config.value("env_end_turn", "stop_at"))
 	var layer := CanvasLayer.new()
 	layer.layer = 90
 	add_child(layer)
@@ -98,6 +113,7 @@ func pick_lane(from_distance: float) -> float:
 ## Starts the run into lane `at` (from pick_lane).
 func start(at: float) -> void:
 	lane = at
+	_turn_r = _end_radius if at == _end_lane else _radius
 	_d = _auto.distance
 	_s = _auto.side
 	_start_d = _d
@@ -112,7 +128,7 @@ func _process(delta: float) -> void:
 	match phase:
 		Phase.APPROACH:
 			# Floor it, but never so fast that it can't brake to turn_speed by the turn.
-			var turn_at := lane - _radius
+			var turn_at := lane - _turn_r
 			var limit := sqrt(_turn_speed * _turn_speed + 2.0 * _brake * maxf(turn_at - _d, 0.0))
 			_speed = move_toward(_speed, _top_speed, _accel * delta)
 			if _speed > limit:
@@ -135,12 +151,72 @@ func _process(delta: float) -> void:
 		Phase.TURN_IN:
 			# Quarter circle to the left: from heading along the road to heading
 			# straight into the lane.
-			_angle = minf(_angle + _speed * delta / _radius, PI / 2.0)
-			_d = lane - _radius + _radius * sin(_angle)
-			_s = _start_side + _radius * (1.0 - cos(_angle))
+			_angle = minf(_angle + _speed * delta / _turn_r, PI / 2.0)
+			_d = lane - _turn_r + _turn_r * sin(_angle)
+			_s = _start_side + _turn_r * (1.0 - cos(_angle))
 			_put_main(_d, _s, _angle)
 			if _angle >= PI / 2.0:
-				phase = Phase.LANE
+				if lane == _end_lane:  # Draft 11: on round the loop, no dip
+					_yard.visible = true
+					_road_hidden = false
+					_braking_said = false
+					phase = Phase.CROSS
+				else:
+					phase = Phase.LANE
+		Phase.CROSS:
+			# Across to the yard: speed up, brake in time for the second bend.
+			var room2 := maxf(_bend2_side - _s, 0.0)
+			var cap2 := sqrt(_turn_speed * _turn_speed + 2.0 * _brake * room2)
+			_speed = move_toward(_speed, _top_speed, _accel * delta)
+			if _speed > cap2:
+				if not _braking_said:
+					_braking_said = true
+					_auto.snap_braking.emit()
+				_speed = maxf(cap2, _speed - _brake * delta * 3.0)
+			_s = minf(_s + _speed * delta, _bend2_side)
+			_put_main(lane, _s, PI / 2.0)
+			if _s >= _bend2_side:
+				_speed = minf(_speed, _turn_speed)
+				_angle = 0.0
+				phase = Phase.BEND2
+		Phase.BEND2:
+			# Second quarter circle to the left, onto the yard road.
+			var cd2 := lane - _turn_r
+			_angle = minf(_angle + _speed * delta / _turn_r, PI / 2.0)
+			_put_main(cd2 + _turn_r * cos(_angle), _bend2_side + _turn_r * sin(_angle), PI / 2.0 + _angle)
+			if _angle >= PI / 2.0:
+				_d = 0.0  # now in yard coordinates (its near end)
+				_s = _lane_side
+				_start_d = 0.0
+				_braking_said = false
+				phase = Phase.LOOP_YARD
+		Phase.LOOP_YARD:
+			# Along the yard road onto its shoulder, braking to stop at stop_at.
+			var room3 := maxf(_loop_stop - _d, 0.0)
+			var cap3 := sqrt(2.0 * _brake * room3)
+			_speed = minf(move_toward(_speed, _yard_speed, _accel * delta), cap3)
+			if cap3 < _yard_speed and not _braking_said:
+				_braking_said = true
+				_auto.snap_braking.emit()
+			var before3 := _d
+			_d = minf(_d + _speed * delta, _loop_stop)
+			var s0 := _s
+			_s = lerpf(_lane_side, _park_side, smoothstep(0.0, 1.0, clampf(_d / 20.0, 0.0, 1.0)))
+			_put_yard(_d, _s, atan((_s - s0) / maxf(_d - before3, 0.001)))
+			if not _road_hidden and _d > 30.0:  # out of sight behind: stop drawing it
+				_road_hidden = true
+				_road.visible = false
+				_road.process_mode = Node.PROCESS_MODE_DISABLED
+			if _d >= _loop_stop - 0.01 or (_speed <= 0.05 and room3 < 0.5):
+				_put_yard(_d, _park_side, 0.0)
+				phase = Phase.IDLE
+				_speed = 0.0
+				if not _road_hidden:
+					_road.visible = false
+					_road.process_mode = Node.PROCESS_MODE_DISABLED
+				_auto.distance = _d
+				_auto.side = _park_side
+				arrived.emit(_d)
 		Phase.LANE:
 			_s += _speed * delta
 			_put_main(lane, _s, PI / 2.0)
