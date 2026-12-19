@@ -27,7 +27,7 @@ var _look_touch := -1
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)  # (Draft 7 phone fix: set_anchors_preset kept a 0x0 size, so the stick sat off-screen)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# Right half: camera drag area (added first so it sits behind everything).

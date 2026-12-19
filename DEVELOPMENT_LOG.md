@@ -3463,3 +3463,221 @@ The design document `THE LAST RIDE Draft 7 Game Design Document.md` is copied in
 - **Settings:** 0 shows the real numbers again.
 - **Checked:** screenshot, HUD "PLAYER 1   84 / 100".
 - **If the numbers look wrong, check Y:** `share` in `set_health` (health / max_health).
+
+## First Android build: fight arena on Pixel 9a and Galaxy S24 FE emulators (2026-12-19)
+
+- **The build** (`export_presets.cfg`, preset "Android Arena"):
+  - The feature tag `arena` starts it in `scenes/test/d5_fight_start.tscn` (`project.godot` `run/main_scene.arena`); the desktop game still starts at `scenes/main.tscn`.
+  - Package `com.lastride.arena`, debug-signed. Architectures: arm64 (phones) and x86_64 (emulators). `data/*.cfg` is included.
+  - Output: `build/last_ride_arena.apk` (64 MB; ignored by git).
+  - Build command: `Godot_v4.8-stable_win64_console.exe --headless --path . --export-debug "Android Arena" build/last_ride_arena.apk`.
+- **Setup this needed:**
+  - Android SDK packages, installed with the designer's OK through Android Studio's SDK Manager: Build-Tools 36.1.0, Platform 36 (+ its sources) and Command-line Tools (latest).
+  - `project.godot` `rendering/textures/vram_compression/import_etc2_astc=true` (Android needs ETC2/ASTC textures).
+- **Emulators** (`~/.android/avd/`, created by copying Pixel_7's config, Android 17 image):
+  - Pixel_9a: 1080×2424.
+  - Galaxy_S24_FE: 1080×2340.
+  - Both have 3 GB RAM and GPU mode host (the GTX 1650, WHPX acceleration).
+  - Pixel_9a has a saved quick-boot snapshot.
+  - Android animations are off on both.
+- **Results:** it runs on both emulators, landscape and full screen. Driver A attacks, the purple charge aura shows, and the HUD reads 93 / 100. Loading takes about 60 s the first time (shader compiling).
+  - About 6 fps on the emulator. That is emulated graphics, not phone speed; check a real phone.
+  - The log shows only the known `taunt_cigarette ... D7Taunt` track warnings, plus one OpenSL audio start error from the emulator's sound.
+- **If X looks wrong, check Y:**
+  - Export refuses with "configuration errors": the line after it names the missing SDK package.
+  - Wrong first scene: `run/main_scene.arena` and the preset's `custom_features="arena"`.
+- **Same day: phone build and no debug text.**
+  - The test arena's debug text is hidden on phones (`D4HUD` `debug_label`, when `OS.has_feature("mobile")` and `[d7_hud] hide_debug_on_phone` is true). The desktop still shows it.
+  - New preset **"Android Arena Phone"**: arm64 only, for real phones. Output `build/last_ride_arena_phone.apk` (40 MB, debug-signed). The emulator APK (arm64 + x86_64) was rebuilt too.
+  - Checked on the S24 FE emulator: only the HUD and the buttons show.
+
+## Draft 9 Milestone 0: inspect and baseline (approved 2026-12-19)
+
+- **No edits.** Ran `scenes/main.tscn`: no errors or warnings. The ride and the fights hold 60 fps (vsync cap).
+- **Ride:** the driver snapped by himself at 760 m (rage 110, from the unanswered talks).
+- **Fights** were started with `ride.force_snap()` at 150 m and 750 m; they began at 328 m and 933 m. Nothing blocks the fight area except the parked auto.
+- **Road builder** (`scripts/world/road_builder.gd`, `_build_ground_and_road`):
+  - Ground, Road and Shoulder are solid boxes on layer 1. Centre dashes, posts, stripes and trees have no collision.
+  - `parking_side()` is used by `ride_controller.gd:182`, `confrontation_sequence.gd:90` and `shop_sequence.gd:171`.
+  - The colour constants are read nowhere else.
+  - The road had 561 nodes.
+- **Collision checks that care:** the leg-kick sweep (`d6_leg_strike.gd`, mask 1) and the fight camera's ray (all layers). So decoration must have no collision.
+- **Note:** the brief's `ride_controller.gd`, `shop_sequence.gd`, `confrontation_sequence.gd` and `fight_controller.gd` are in `scripts/systems/`.
+- **Screenshots:** `docs/draft9_m0/`.
+
+## Draft 9 Milestone 1: road surface and markings (2026-12-19)
+
+- **What changed:** only the road surface, in `scripts/world/road_builder.gd`, plus a new `[env_road]` section in `data/draft4.cfg`.
+- **With `enabled = true`:**
+  - The Road and Shoulder boxes keep their size, place and collision, but take `asphalt` #4A4B4D and `shoulder` #8F7F6A (via `_material`).
+  - `_build_env_road()` then lays a flat surface on top, a few millimetres up, with no collision:
+    - long strips of two close asphalt tones;
+    - 34 repair patches (#3B3C3F);
+    - faded paint (#E6E1CF): centre dashes broken into 1-3 pieces, and solid edge lines with short gaps;
+    - a darker drain strip along the shoulder's outer edge;
+    - two muddy puddles on the shoulder's outer half, 6 m past shops 1 and 3 (reference photo 6).
+  - Each colour is one merged mesh (`_env_rect` collects triangles), so the surface is one `EnvRoad` node plus 6 colour nodes. The old centre dashes aren't built.
+  - The fixed seed (`seed = 9`) gives the same layout every run.
+- **`hide_debug = true`** hides the START, STOP ZONE, TALK and 50 m post labels (`_hide_debug()`; the code is kept). SHOP and END OF ROAD labels stay.
+- **`enabled = false`:** the old look comes back exactly (561 nodes, 51 labels).
+- **Node count:** the road is now 303 nodes (was 561): +7 for the surface, minus about 220 old dashes and 45 labels.
+- **Checks run** (screenshots in `docs/draft9_m1/`):
+  1. Main scene: new road shows, no errors or warnings.
+  2. Ride: stopped at shop 1 (250 m); the shop flow went counter → return → finished, and the ride resumed. The ride ends at the snap the game forces when the last stop (1,450 m) is skipped, at 1,465 m, so 1,750 m isn't reachable without it, as in M0.
+  3. Fights near 328/331 m and 933/936 m, new road vs old: Player 1 stays at exactly 0.000 m height in every sample, and the driver gaps match within a few cm.
+  4. `enabled = false` brings back the old road and labels.
+  5. 60 fps at the start, mid-road and in the fights, the same as M0.
+- **If X looks wrong, check Y:**
+  - Flicker between surface layers: the heights in `_build_env_road` (0.003-0.013 m).
+  - A piece missing: its colour key in `[env_road]`.
+
+### Draft 9 M1 follow-up: matched to the designer's reference photos (2026-12-19)
+
+- **Photos:** `C:\Users\Hirutpal\Pictures\Screenshots`; notes for later milestones in `docs/draft9_reference_notes.md`.
+- **`[env_road]` changes:**
+  - Asphalt lifted to a weathered mid-grey: `asphalt`, `asphalt_dark`, `asphalt_light`, `patch`. The brief's original values are kept in a comment.
+  - New keys `wear`, `wear_width`, `wear_from_lane_centre`: darker tyre-worn streaks along each lane's two wheel paths, in broken runs.
+  - New keys `edge_dust`, `edge_dust_width`: a dust band on the shoulder's inner edge and on the ground past the right edge.
+  - New keys `grass`, `grass_width`: grass tufts along the ground just beyond the drain.
+  - Puddles moved onto the shoulder's outer half (muddy colour), still off the walk to the counter.
+- **Where:** `road_builder.gd` `_build_env_road()`. Still flat, no collision; one merged mesh per colour, so 10 env nodes (road total 306).
+- **Checked:** no errors; 59.8 fps at start, 60.3 fps in the fight near 337 m; Player 1 height 0.000 m throughout. Screenshots: `docs/draft9_m1/08-10_*`.
+- **If X looks wrong, check Y:**
+  - Grass or ground dust flickers against the ground: their height (-0.016) in `_build_env_road()`.
+  - Streaks too strong: `[env_road] wear` (closer to `asphalt` = fainter).
+
+### Draft 9: the auto modelled on the reference photo (2026-12-19, applied on the designer's OK)
+
+- **New look:** a Bengaluru auto (shops-street reference photo).
+  - Green lower body: a nose over the front wheel, sills, side panels and mudguards.
+  - Yellow canopy with a stepped, rounded roof and a back panel with a small black window.
+  - Black trim: windscreen frame, pillars, rolled rain flaps, handlebar and dashboard.
+  - Small parts: headlight, orange indicators, tail lights, yellow plate, chrome bumper, mirrors, grey hubcaps.
+  - Seats: the driver's seat and the passenger bench with a backrest.
+- **Files:**
+  - New: `scripts/vehicle/auto_look.gd`, added as a child node `Look` in `scenes/auto_rickshaw.tscn`.
+  - Being a child node, it also works for the parked backup autos (`d4_reinforcements.gd` `_make_auto` removes the auto's own script).
+  - Colours: new `[env_auto]` section; `enabled = false` brings the old box auto back.
+- **How it's built:**
+  - `_ready()` hides the old meshes listed in `OLD_PARTS` and adds one merged mesh, `Look/Body`. It's built once by `_build()` (one surface per colour) and shared by every auto.
+  - `_add_hubs()` puts a hubcap on each wheel; they spin with the wheel.
+- **Unchanged:** collision box, seats, wheels, driving script.
+- **Checked:**
+  - No errors.
+  - The fight on the main road (330 m) runs at 60.2 fps.
+  - Arena (`d5_fight_start.tscn`): all 5 autos show the new look. The fps dip when the backup arrives is the same with the old auto (49-60 old vs 52-60 new).
+  - Shots are in `docs/draft9_auto/`.
+- **If X looks wrong, check Y:**
+  - Old boxes showing through the new body: `OLD_PARTS` in `auto_look.gd`.
+  - A part out of place: its `_box(...)` line in `_build()`; sizes and centres are in metres, with the front at -Z.
+
+## Draft 9 Milestone 2: roadside structure (2026-12-19)
+
+- **Brief and sources:** the brief names only "roadside structure", so the pieces come from the designer's reference photos (shops street, muddy shoulder, pavers, flyover).
+- **What was built** (`scripts/world/road_builder.gd`, `_build_env_roadside()`, called at the end of `_ready()` when `[env_roadside] enabled`):
+  - Black-and-white painted kerb stones, 1 m blocks, 0.12 m high, along both road edges (left: the shoulder's outer edge).
+    - No kerb within `shop_gap` (2.5 m) of each shop, so the walk to the counter crosses none.
+  - Flat grey paver footpaths, 2.5 m wide, beyond each kerb, with joint lines.
+  - A grass edge beyond each footpath. M1's left grass edge moves out there (`_roadside_extra()`), and M1's right-edge ground dust is skipped under the kerb.
+  - Low weathered compound walls with pillars and gate gaps, `wall_offset` m beyond the 20 m clear strip on both sides.
+- **No collision and flat footpaths**, so footing and the fight area are unchanged. People cross the low kerbs with their feet passing through for a moment (no step).
+- **How it's built:** each colour is merged per 350 m stretch (`chunk_length`), so far stretches are culled: 36 nodes under `Road/EnvRoadside` (road 343 nodes in all). Helpers: `_rs_box`, `_rs_rect`, `_rs_quad`, `_flush_roadside`, `_build_wall_run`.
+- **Checks run** (screenshots in `docs/draft9_m2/`):
+  1. No errors.
+  2. Ride stopped at shop 1; the shop flow went counter → return → finished. The ride ends at the forced last-stop snap (1,451 m), as in M0/M1.
+  3. Fights at 332/339 m and 935/935 m, on vs off: Player 1 at 0.000 m height throughout; gaps match the same pattern (a few cm, plus normal AI variation late in the fight).
+  4. `enabled = false` removes it all: road back to 306 nodes, 0 roadside nodes.
+  5. Frame rate:
+     - Start: 59.1 on / 60.2 off.
+     - Mid-road: 58.4.
+     - Fights: 56.5 / 60.2 on, 60.2 / 60.2 off. The single 56.5 reading is one 2 s sample and needs a watch on phone.
+- **If X looks wrong, check Y:**
+  - Kerb or wall faces missing or dark from one side: the winding in `_rs_quad`.
+  - Kerb in the way at a shop: `[env_roadside] shop_gap`.
+  - Too heavy on phone: raise `joint_every`, or set `gate_every_*` higher / `pillar_every` higher. Each wall run is cheap; the joint lines are the most triangles.
+
+## Draft 9 Milestone 3: the five shop fronts (2026-12-19)
+
+- **Sources:** modelled on the designer's shops-street reference photo. Built by `scripts/world/road_builder.gd` `_build_shop_front()`, called from `_build_shops()` when `[env_shops] enabled`.
+- **Each shop has:**
+  - A pastel building, 2 or 3 storeys (`storeys`), with a stone plinth along the front.
+  - A dark shop opening with shelves of coloured packets, a rolled-up shutter and a striped sloping awning with a front flap (`_awning_strip`).
+  - A signboard: Kannada on top, English below (`_sign_label`, Label3D with SystemFont: Noto Sans Kannada / Nirmala UI / Tunga).
+  - A first-floor balcony with railing and a door; windows with frames and chajjas (`_shop_window`).
+  - An AC unit on shops 1 and 4, a roof parapet and a black water tank.
+  - A petty-shop counter: painted base, glass showcase top, a row of jars, hanging snack strips and a bunch of bananas.
+- **Names (made up):** Sri Lakshmi Stores, Ganesh Bakery, Raju Tea Stall, Mahalakshmi Stores, Annapoorna Pan Shop. Kannada renders correctly on Windows (checked large: the conjuncts join).
+- **Collision unchanged:** the old Counter and Building collision boxes stay exactly as they were; only their meshes are hidden. The counter front edge (`shop_sequence.gd` `_counter_point`) is unchanged.
+  - With `hide_debug` on, the floating "SHOP n" labels are skipped, since the signboards name the shops.
+- **How it's built:** merged per colour with the M2 helpers (`_rs_box`/`_rs_quad`, `_flush_roadside("EnvShops")`). Per-shop colours sit in `_rs_colors`; shared colours are `m3_*` keys read from `[env_shops]`.
+  - About 98 mesh nodes, plus 10 sign labels and 5 tanks (road 461 nodes; 343 with shops off).
+- **Checks run** (screenshots in `docs/draft9_m3/`):
+  1. No errors.
+  2. Ride stopped at shop 1; the shop flow went counter → return → finished. The ride ends at the forced last-stop snap (1,463 m) as before.
+  3. Fights at 329/327 m and 933/931 m, shops on vs off: Player 1 at 0.000 m height; gaps match within a few cm.
+  4. `enabled = false` brings the grey boxes back (343 nodes).
+  5. 60 fps at the start, mid-road and in all fights.
+- **Not checked:** Kannada on Android. It needs the phone's Noto Sans Kannada; if it's missing, the text shows as boxes.
+- **If X looks wrong, check Y:**
+  - A sign's text is too big or overlapping: the pixel sizes and heights in the `_sign_label` calls in `_build_shop_front`.
+  - A shop colour: the per-shop lists in `[env_shops]`.
+  - Too heavy on phone: each shop has about 20 colours (packets `pk_0`-`pk_3` and the stripes add the most); fewer packet colours means fewer meshes.
+
+## Draft 9 Milestone 4: props and background traffic (2026-12-20)
+
+- **Props** (`road_builder.gd` `_build_env_props()`, `[env_props]`; no collision; merged per colour per 350 m stretch into `Road/EnvProps`):
+  - Six parked scooters and motorbikes in front of each shop, clear of the walk to the counter, plus groups of 2-4 on the right footpath (`_parked_bike`).
+  - An auto stand with 3 parked autos at 860 m on the right footpath.
+  - Concrete electricity poles every 40 m on the left footpath's outer edge (skipped near shops), with crossarms, insulators, 3 wires and a cable, and a transformer every 5th pole.
+  - Tall street lamps every 35 m on the right footpath, arms out over the road.
+  - Big shade trees just behind both walls and one beside each shop (`_big_tree`).
+  - A blue bilingual road-name sign at 30 m ("ಹಳೆ ಮದ್ರಾಸ್ ರಸ್ತೆ / Old Madras Road") and 40 km/h signs at 400 and 1,000 m (`_speed_sign`, `_flat_label`).
+  - Two phone towers behind the shops (`_phone_tower`).
+  - A stack of pavers at 640 m.
+- **Vehicle models:** new `scripts/world/vehicle_shapes.gd` (class `VehicleShapes`): scooter, motorbike, car, city bus (red and cream), painted lorry, and wheels for the auto body. The auto body comes from `auto_look.gd`'s new `prop_mesh()`.
+- **Traffic** never uses the fight road. It has its own carriageway behind the right wall (sides -34 to -41.5) with a painted median kerb (`_build_env_traffic()`).
+  - New `scripts/world/background_traffic.gd` moves 24 vehicles (12 per lane, both ways) and wraps them round at the ends. Each kind and colour shares one mesh.
+  - To let the traffic show, the right-hand wall is now lower: new key `[env_roadside] right_wall_height = 0.7`. The left wall stays 1.3 m.
+- **Helpers:**
+  - `road_builder.gd`: `_rs_mesh` (adds any primitive mesh to the merged meshes), `_rs_parts`, `_color_key`.
+  - `config.gd`: new `has_value()` (only reads).
+- **Checks run** (screenshots in `docs/draft9_m4/`):
+  1. No errors in the game.
+  2. Ride stopped at shop 1; the shop flow went counter → return → finished. The ride ends at the forced last-stop snap (1,463 m) as before.
+  3. Fights at 330 m and 932/935 m, props on vs off: Player 1 at 0.000 m height; gaps the same within a few cm.
+  4. `[env_props]` / `[env_traffic] enabled = false` remove them: road back to 461 nodes.
+  5. Frame rate:
+     - 60 fps at start and mid-road.
+     - Fights at 60 fps. One reading of 51 fps at 330 m didn't repeat (two reruns: 60.3 on, 60.4 off).
+- **Node count:** about 138 new nodes (props 114 merged meshes and labels, traffic 24 vehicles); road 621 in all.
+- **If X looks wrong, check Y:**
+  - A bike or pole in the way of the walk to the counter: the shop skip ranges in `_build_env_props()` (bikes from 2 m to 3.8 m either side of the shop; poles 5 m).
+  - Traffic too busy or too heavy on phone: `[env_traffic] per_lane`.
+  - Traffic hidden: `right_wall_height`.
+  - Too heavy on phone: the tree spheres (`tree_gap_min/max`), `lamp_every`, `pole_every`.
+
+## Draft 9 Milestone 5: atmosphere (2026-12-20)
+
+- **Look:** matched to the reference photos (a bright, humid, hazy Bengaluru day).
+- **Files:**
+  - New `scripts/world/env_atmosphere.gd`, added by `road_builder.gd` `_ready()` as `Road/EnvAtmosphere` when `[env_atmosphere] enabled`.
+  - It only changes the main scene's existing `WorldEnvironment` and `Sun` (found by name next to `Road`). Camera, controls and gameplay are untouched.
+- **What changes** (`_set_environment`):
+  - Sky: deeper blue overhead, pale whitish haze at the horizon (`sky_top`, `sky_horizon`, `sky_curve`).
+  - Sun: warm colour, energy 1.15, 42 degrees up (was 50, white). Shadows unchanged (on, 150 m).
+  - Ambient light: from the sky, warmed by `ambient_tint`, energy 0.8; exposure 0.95.
+  - Distance haze: fog density 0.0022, with no extra ground fog. A first try at 0.0035 plus ground fog washed out the foreground.
+  - Colour adjustment: saturation 1.1, contrast 1.1. No glow and no screen effects (phone cost).
+  - Six black kites circling high over the shops (`_make_kites`, `_kite_mesh`; flat unshaded shapes, no shadow).
+- **Checks run** (screenshots in `docs/draft9_m5/`, each with an `_off` version):
+  1. No errors.
+  2. Ride stopped at shop 1; the shop flow finished. The ride ends at the forced last-stop snap (1,458 m) as before.
+  3. Fights at 328/327 m and 937/934 m, on vs off: Player 1 at 0.000 m height; gaps within a few cm. The fight stays readable (`05_fight_300_on.png`).
+  4. `enabled = false` keeps the old sky and sun.
+  5. 60 fps at start, mid-road and in all fights.
+- **If X looks wrong, check Y:**
+  - Too milky or washed out: `haze_density`, `ambient_energy`, `exposure`.
+  - Too dark in shade: `ambient_energy`.
+  - Colours too strong: `saturation`, `contrast`.
+  - Kites: `kites` (count) and the heights in `_make_kites`.
+- **Phone:** fog and colour adjustment are cheap on the Mobile renderer. To save more, set `adjustment` off by lowering `saturation`/`contrast` to 1.0 (still applied), or turn the whole section off.

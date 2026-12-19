@@ -27,3 +27,8 @@ func value(section: String, key: String) -> Variant:
 ## Draft 5 scenes use it to put Draft 5's own timings in place of Draft 4's.
 func override(section: String, key: String, v: Variant) -> void:
 	_file.set_value(section, key, v)
+
+
+## True if [section] key exists in the data file (Draft 9: optional colour keys).
+func has_value(section: String, key: String) -> bool:
+	return _file.has_section_key(section, key)

@@ -108,6 +108,9 @@ func _ready() -> void:
 	debug_label.add_theme_constant_override("outline_size", 6)
 	debug_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(debug_label)
+	# Draft 7 ([d7_hud] hide_debug_on_phone): no debug text on a phone
+	if OS.has_feature("mobile") and bool(Config.value("d7_hud", "hide_debug_on_phone")):
+		debug_label.visible = false
 
 
 func _process(_delta: float) -> void:
