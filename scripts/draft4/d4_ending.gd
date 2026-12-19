@@ -34,6 +34,11 @@ var counting := false
 ## Draft 6 (designer decision): the last driver's finisher ends the fight,
 ## even if hostile NPCs still fight. false: Draft 5 (every enemy out).
 var end_on_last_driver := false
+## Draft 10 Y4: when set ([from, to], world points), the police drive in along
+## this route (the fight yard's far-end gap to just past the fight) instead
+## of across the camera's view. Set by main.gd after a lane run.
+var police_route: Array = []
+var police_route_time := 3.0
 
 
 func begin(f: D4Fight, h: D4Hud, cam: Node3D) -> void:
@@ -92,8 +97,11 @@ func police_arrive(why: String) -> void:
 	var stop := p + forward * float(Config.value("d4_health", "police_side"))
 	stop.y = 0.0
 	police.visible = true
-	police.arrive(stop - across * float(Config.value("defeat", "police_start_behind")), stop,
-			float(Config.value("defeat", "police_drive_time")))
+	if police_route.size() == 2:  # Draft 10 Y4: in through the yard's far end
+		police.arrive(police_route[0], police_route[1], police_route_time)
+	else:
+		police.arrive(stop - across * float(Config.value("defeat", "police_start_behind")), stop,
+				float(Config.value("defeat", "police_drive_time")))
 	await police.arrived
 	await get_tree().create_timer(float(Config.value("defeat", "end_screen_delay")), true, false, true).timeout
 	var total := fight.drivers.filter(func(d: Node3D) -> bool: return not d.is_npc).size()

@@ -14,12 +14,27 @@ extends Node
 ##     third-person camera.
 ##  4. `fight_ready` is emitted; the fight and its 60 s countdown start then.
 ## All numbers come from [snap] and [confrontation] in the data file.
+##
+## Draft 10 Y2 ([yard] enabled): the shop case is replaced by the pending
+## snap. If the player is on foot when the snap starts, the driver waits
+## (SNAP_PENDING) until the player gets back in (GET IN near the auto). After
+## [yard] pending_time s the player is walked back to the auto with the
+## controls off (GUIDE_BACK) and seated. Then the snap run starts as usual.
+## Player already seated: no waiting. With [yard] enabled = false, all as before.
 
 ## The driver got out of the auto (sound: door_slam).
 signal driver_exited
 signal fight_ready
+## Draft 10 Y2: the driver waits for the player to get in (subtitle, rage hold).
+signal snap_pending
+## Draft 10 Y2: the wait ran out; the player is walked back, controls off.
+signal guide_back_started
+## Draft 10 Y2: the player is seated after a pending snap; the run starts now.
+signal pending_seated
+## Draft 10 Y3: the screen dipped inside a side lane; the auto is now in the yard.
+signal lane_swapped
 
-enum Step { IDLE, SHOP_WAIT, SNAP_RUN, DRIVER_OUT, PLAYER_OUT, READY }
+enum Step { IDLE, SHOP_WAIT, SNAP_RUN, DRIVER_OUT, PLAYER_OUT, READY, SNAP_PENDING, GUIDE_BACK }
 
 @export var auto_path: NodePath
 @export var driver_path: NodePath
@@ -50,6 +65,15 @@ var _driver_exit_delay: float
 var _player_exit_delay: float
 var _driver_step_away: float
 var _timer := 0.0
+var _player: Player
+var _yard_on := false
+var _pending_time := 30.0
+var _board_range := 2.5
+var _guide_stop := 0.6
+var _guide_timeout := 15.0
+var _lane_run: LaneRun  # Draft 10 Y3 (null with [yard] or [env_yard] off)
+## Draft 10 Y3: true once the snap took the auto into the fight yard.
+var in_yard := false
 
 
 func _ready() -> void:
@@ -67,12 +91,32 @@ func _ready() -> void:
 	_player_exit_delay = Config.value("confrontation", "player_exit_delay")
 	_driver_step_away = Config.value("confrontation", "driver_step_away")
 	_auto.arrived.connect(_on_auto_arrived)
+	_player = _boarding.get_node(_boarding.player_path)
+	_yard_on = bool(Config.value("yard", "enabled"))
+	_pending_time = Config.value("yard", "pending_time")
+	_guide_stop = Config.value("yard", "guide_stop_range")
+	_guide_timeout = Config.value("yard", "guide_timeout")
+	_board_range = Config.value("shop", "board_range")
+	if _yard_on and bool(Config.value("env_yard", "enabled")):
+		_lane_run = LaneRun.new()
+		_lane_run.name = "LaneRun"
+		add_child(_lane_run)
+		_lane_run.swapped.connect(func() -> void: lane_swapped.emit())
+		_lane_run.arrived.connect(_on_lane_arrived)
 
 
 func start(why: String) -> void:
 	if step != Step.IDLE:
 		return
 	reason = why
+	if _yard_on:
+		if _boarding.player_is_out():
+			step = Step.SNAP_PENDING  # Draft 10 Y2: wait for the player to get in
+			_timer = _pending_time
+			snap_pending.emit()
+			return
+		_begin_snap_run()
+		return
 	if _boarding.player_is_out() and not _auto.driving:
 		# Shop case: the player is on foot at a shop.
 		at_shop = true
@@ -86,12 +130,39 @@ func _begin_snap_run() -> void:
 	at_shop = false
 	step = Step.SNAP_RUN
 	snap_start_distance = _auto.distance
+	if _lane_run != null:  # Draft 10 Y3: burst into the nearest side lane
+		var yard := _road.get_parent().get_node_or_null("FightYard") as Node3D
+		var lane := -1.0
+		if yard != null:
+			_lane_run.setup(_auto, _road, yard)
+			lane = _lane_run.pick_lane(_auto.distance)
+		if lane >= 0.0:
+			_lane_run.start(lane)
+			return
+		# No lane far enough ahead (past the last one): the old roadside snap.
 	_auto.snap_run(_cruise_speed * _speed_multiplier, _burst_time, _burst_accel, _brake,
 			_road.parking_side())
 
 
 func _process(delta: float) -> void:
 	match step:
+		Step.SNAP_PENDING:
+			_timer -= delta
+			if not _boarding.player_is_out():
+				_seated()
+			elif _timer <= 0.0:
+				step = Step.GUIDE_BACK
+				_timer = _guide_timeout
+				_player.input_enabled = false
+				guide_back_started.emit()
+		Step.GUIDE_BACK:
+			_timer -= delta
+			var to_door := _door_point() - _player.global_position
+			to_door.y = 0.0
+			if to_door.length() <= _guide_stop or _timer <= 0.0:  # (timeout: stuck on something)
+				_board()
+			else:
+				_player.guide_direction = to_door
 		Step.SHOP_WAIT:
 			_timer -= delta
 			if _timer <= 0.0:
@@ -138,3 +209,74 @@ func _player_gets_out() -> void:
 	var exit_local := Vector3(-1.4, 0.1, 0.6)
 	var to_driver := _driver.global_position - _boarding.beside_auto(exit_local)
 	_boarding.get_out(exit_local, atan2(-to_driver.x, -to_driver.z))
+
+
+# --- Draft 10 Y2: the pending snap -------------------------------------------
+
+
+## GET IN pressed (E or the button) while the snap is pending.
+func try_get_in() -> void:
+	if step == Step.SNAP_PENDING and player_near_auto():
+		_board()
+
+
+## True if the player is close enough to the auto to get in.
+func player_near_auto() -> bool:
+	var d := _player.global_position - _auto.global_position
+	return Vector2(d.x, d.z).length() <= _board_range
+
+
+## Where the player walks to before sitting down: beside the passenger side.
+func _door_point() -> Vector3:
+	return _boarding.beside_auto(Vector3(-1.4, 0.1, 0.3))
+
+
+func _board() -> void:
+	_player.guide_direction = Vector3.ZERO
+	_player.input_enabled = true
+	_boarding.get_in()
+	_seated()
+
+
+func _seated() -> void:
+	pending_seated.emit()
+	_begin_snap_run()  # (Draft 10 Y3 replaces this with the lane burst)
+
+
+# --- Draft 10 Y3: the lane run into the fight yard ---------------------------
+
+
+func _on_lane_arrived(yard_distance: float) -> void:
+	in_yard = true
+	fight_distance = yard_distance
+	step = Step.DRIVER_OUT
+	_timer = _driver_exit_delay
+
+
+## Where the fight is centred: the road's centre line at fight_distance, on
+## the main road or (after a lane run) in the fight yard.
+func fight_point() -> Vector3:
+	return _lane_run.yard_point(fight_distance) if in_yard else Track.point(fight_distance)
+
+
+## The fight's road direction in the world (main road or fight yard).
+func fight_forward() -> Vector3:
+	return _lane_run.yard_forward() if in_yard else Track.point(1.0) - Track.point(0.0)
+
+
+## Draft 10 Y3: the lane being used (-1 if none / the old snap run).
+func lane_target() -> float:
+	if _lane_run != null and (in_yard or _lane_run.phase != LaneRun.Phase.IDLE):
+		return _lane_run.lane
+	return -1.0
+
+
+## Draft 10 Y4: the police route in the yard: from beyond the far-end gap
+## along the yard road to just past the fight ([] when not in the yard).
+func police_route() -> Array:
+	if not in_yard:
+		return []
+	var lane_s := float(Config.value("yard", "police_side"))
+	var from_d := float(Config.value("env_yard", "far_wall_at")) + float(Config.value("yard", "police_start_past_wall"))
+	var to_d := fight_distance + float(Config.value("yard", "police_stop_ahead"))
+	return [_lane_run.yard_point(from_d, lane_s), _lane_run.yard_point(to_d, lane_s)]

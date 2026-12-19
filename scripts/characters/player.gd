@@ -19,6 +19,9 @@ var view: FollowCamera
 var active := false
 ## False freezes the player's input (e.g. once the police have arrived).
 var input_enabled := true
+## Draft 10 Y2: when not zero, the player walks this way on their own (the
+## pending snap's walk back to the auto); set with input_enabled = false.
+var guide_direction := Vector3.ZERO
 
 var _walk_speed: float
 var _turn_speed: float
@@ -75,6 +78,8 @@ func _physics_process(delta: float) -> void:
 
 	var yaw := view.yaw if view else 0.0
 	var direction := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, yaw)
+	if guide_direction != Vector3.ZERO:
+		direction = Vector3(guide_direction.x, 0.0, guide_direction.z).normalized()
 
 	var fighting := fighter.enabled
 	if fighting and input_enabled:

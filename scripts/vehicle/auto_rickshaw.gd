@@ -250,6 +250,18 @@ func _place() -> void:
 	rotation.y = atan(slope)
 
 
+## Draft 10 Y3: puts the auto at any world transform, off its rails (the lane
+## run turns it into a side lane and drives it in the fight yard). Set
+## `driving` false first, or the rails move it back.
+func place_free(xform: Transform3D) -> void:
+	global_transform = xform
+
+
+## Draft 10 Y3: turns the wheels for `delta` s at current_speed.
+func spin_wheels(delta: float) -> void:
+	_spin_wheels(delta)
+
+
 func _spin_wheels(delta: float) -> void:
 	var angle := current_speed * delta / WHEEL_RADIUS
 	for wheel: Node3D in _wheels.get_children():

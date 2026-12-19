@@ -192,9 +192,17 @@ func _apply(reply: Reply, timed_out: bool) -> void:
 	_result_left = _result_time
 	var left_was_picked := (reply == Reply.CALM) == calm_on_left
 	_hud.show_conversation_result(left_was_picked, _reply_text(reply), change, timed_out)
+	_hud.show_conversation_answer(_answer_text(reply))  # (designer change 2026-12-20)
 	replied.emit(reply, timed_out, change)
 	Meters.rage.add(change)
 
 
 func _reply_text(reply: Reply) -> String:
 	return Config.value("conversations", "calm_text" if reply == Reply.CALM else "snappy_text")
+
+
+## The driver's answer to the reply ([conversations] calm_answer / snappy_answer);
+## empty if the data file has none.
+func _answer_text(reply: Reply) -> String:
+	var key := "calm_answer" if reply == Reply.CALM else "snappy_answer"
+	return str(Config.value("conversations", key)) if Config.has_value("conversations", key) else ""

@@ -31,6 +31,12 @@ var road_length: float
 var road_width: float
 var shoulder_width: float
 var clear_strip_width: float
+## Draft 10 Y1: true when this builder makes the hidden fight yard instead of the main road.
+var yard_mode := false
+var _shops: Array = []  # shop distances (the yard has its own)
+var _lanes: Array = []  # lane distances on the main road (empty with [env_yard] off)
+var _rs_from := -10.0  # where the roadside starts and how far past the end it runs
+var _rs_past_end := 10.0
 
 var _materials := {}
 
@@ -40,6 +46,12 @@ func _ready() -> void:
 	road_width = Config.value("road", "width")
 	shoulder_width = Config.value("road", "shoulder_width")
 	clear_strip_width = Config.value("road", "clear_strip_width")
+	_shops = Config.value("road", "shop_positions")
+	if yard_mode:  # Draft 10 Y1: this builder is the hidden fight yard
+		_build_yard()
+		return
+	if _yard_on():
+		_lanes = Config.value("env_yard", "lane_at")
 
 	_build_ground_and_road()
 	_build_start()
@@ -51,6 +63,8 @@ func _ready() -> void:
 	_build_scenery()
 	if _roadside_on():
 		_build_env_roadside()  # Draft 9 M2
+	if _yard_on():
+		_build_env_lanes()  # Draft 10 Y1
 	if bool(Config.value("env_props", "enabled")):
 		_build_env_props()  # Draft 9 M4
 	if bool(Config.value("env_traffic", "enabled")):
@@ -60,6 +74,8 @@ func _ready() -> void:
 		air.name = "EnvAtmosphere"
 		air.set_script(load("res://scripts/world/env_atmosphere.gd"))
 		add_child(air)
+	if _yard_on():
+		_make_yard()  # Draft 10 Y1
 
 
 ## Sideways distance (left of centre) where the auto parks on a shoulder.
@@ -202,12 +218,13 @@ func _build_scenery() -> void:
 	var row := 0
 	while d < road_length:
 		var back := 4.0 if row % 2 == 0 else 8.0
-		_add_tree(d, edge + back)          # left side, behind the clear strip
+		if not _near_lane_area(d, 6.0) and not yard_mode:  # Draft 10 Y1: none in a lane or the yard strip
+			_add_tree(d, edge + back)          # left side, behind the clear strip
 		_add_tree(d + 22.0, -(edge + back))  # right side
 		d += 45.0
 		row += 1
 	d = 90.0
-	while d < road_length:
+	while d < road_length and not yard_mode:  # (solid: none in the yard)
 		_add_box("RoadsideBarrier", Vector3(0.6, 0.8, 3.0),
 				Track.point(d, -(edge + 1.0), 0.4), CONCRETE_COLOR, true)
 		d += 200.0
@@ -411,7 +428,7 @@ func _build_env_road() -> void:
 
 	# Puddles on the shoulder's outer half, just past some shops (off the walk
 	# from the auto to the counter; reference photo 6: muddy water by the shops).
-	var shops: Array = Config.value("road", "shop_positions")
+	var shops: Array = _shops
 	var size: Vector2 = Config.value("env_road", "puddle_size")
 	for n in Config.value("env_road", "puddle_shops"):
 		if int(n) < 1 or int(n) > shops.size():
@@ -501,6 +518,8 @@ func _rs_color(key: String) -> Color:
 		return Config.value("env_traffic", key)
 	if key.begins_with("m3_"):
 		return Config.value("env_shops", key.substr(3))
+	if Config.has_value("env_yard", key):
+		return Config.value("env_yard", key)
 	if key == "grass":  # shared with M1's grass edge
 		return Config.value("env_road", key)
 	return Config.value("env_roadside", key)
@@ -515,12 +534,13 @@ func _build_env_roadside() -> void:
 	var kh := _rf("kerb_height")
 	var fw := _rf("footpath_width")
 	var block := _rf("kerb_block")
-	var shops: Array = Config.value("road", "shop_positions")
+	var shops: Array = _shops
 	var gap := _rf("shop_gap")
-	var d0 := -10.0
-	var d1 := road_length + 10.0
+	var d0 := _rs_from
+	var d1 := road_length + _rs_past_end
 
-	# Kerbs: alternating black and white blocks, a gap at each shop (left).
+	# Kerbs: alternating black and white blocks, a gap at each shop and each
+	# Draft 10 lane (left).
 	var i := 0
 	var d := d0
 	while d < d1:
@@ -530,6 +550,8 @@ func _build_env_roadside() -> void:
 		for s: float in shops:
 			if absf((d + e) / 2.0 - s) < gap:
 				at_shop = true
+		if _near_lane((d + e) / 2.0, 0.5):
+			at_shop = true
 		if not at_shop:
 			_rs_box(key, d, e, outer, outer + kw, -0.02, kh)
 		_rs_box(key, d, e, -half - kw, -half, -0.02, kh)
@@ -562,10 +584,16 @@ func _build_env_roadside() -> void:
 	var wt := _rf("wall_thickness")
 	for side_sign in [1.0, -1.0]:
 		var w0: float = edge if side_sign > 0.0 else -edge - wt
+		if yard_mode and side_sign > 0.0:  # Draft 10 Y1: behind the yard shops
+			w0 = _yf("shop_wall_side")
 		d = d0
 		while d < d1:
 			var e2 := minf(d + rng.randf_range(_rf("gate_every_min"), _rf("gate_every_max")), d1)
-			_build_wall_run(d, e2, w0, w0 + wt, _rf("wall_height") if side_sign > 0.0 else _rf("right_wall_height"))
+			var wh := _rf("wall_height") if side_sign > 0.0 or yard_mode else _rf("right_wall_height")
+			if side_sign > 0.0:
+				_wall_run_with_gaps(d, e2, w0, w0 + wt, wh)  # gaps at lanes and yard shops
+			else:
+				_build_wall_run(d, e2, w0, w0 + wt, wh)
 			d = e2 + _rf("gate_width")
 
 	_flush_roadside()
@@ -888,13 +916,17 @@ func _place(d: float, s: float, yaw: float) -> Transform3D:
 func _build_env_props() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(Config.value("env_props", "seed"))
+	if yard_mode:  # Draft 10 Y1: the yard has only a few poles and trees
+		_build_yard_props(rng)
+		_flush_roadside("EnvProps")
+		return
 	var half := road_width / 2.0
 	var outer := half + shoulder_width
 	var kw := _rf("kerb_width")
 	var fw := _rf("footpath_width")
 	var left_fp := outer + kw + fw / 2.0  # middle of the left footpath
 	var right_fp := -half - kw - fw / 2.0
-	var shops: Array = Config.value("road", "shop_positions")
+	var shops: Array = _shops
 	var bike_colors: Array = Config.value("env_props", "bike_colors")
 
 	# Parked two-wheelers in front of each shop (clear of the walk to the counter),
@@ -930,6 +962,8 @@ func _build_env_props() -> void:
 		for s: float in shops:
 			if absf(p - s) < 5.0:
 				near_shop = true
+		if _near_lane(p, 6.0):  # Draft 10 Y1
+			near_shop = true
 		if not near_shop:
 			pole_ds.append(p)
 		p += _pf("pole_every")
@@ -962,7 +996,9 @@ func _build_env_props() -> void:
 	for side_sign in [1.0, -1.0]:
 		var t := rng.randf_range(5.0, 30.0)
 		while t < road_length:
-			_big_tree(rng, t, side_sign * (wall_edge + rng.randf_range(1.5, 3.0)))
+			var ts: float = side_sign * (wall_edge + rng.randf_range(1.5, 3.0))
+			if not (side_sign > 0.0 and _near_lane_area(t, 6.0)):  # Draft 10 Y1
+				_big_tree(rng, t, ts)
 			t += rng.randf_range(_pf("tree_gap_min"), _pf("tree_gap_max"))
 	for s: float in shops:
 		_big_tree(rng, s + 7.5, outer + kw + fw + 7.5)
@@ -1096,3 +1132,218 @@ func _build_env_traffic() -> void:
 
 func _tf(key: String) -> float:
 	return float(Config.value("env_traffic", key))
+
+
+# --- Draft 10 Y1: side lanes and the hidden fight yard ([env_yard]) ---------
+# Main road: six walled lanes leave the left shoulder at the [env_yard] lane_at
+# distances. Each crosses the clear strip as a flat dust-and-asphalt track (no
+# walls there, so fights stay open), goes through a gap in the compound wall,
+# bends 90 degrees and ends at a plain wall lane_run m on. Kerbs, poles and
+# trees are left out near lanes. No collision on any of it.
+# The fight yard: a second copy of this builder (yard_mode) placed at side
+# yard_side, far left of the main ground, hidden (visible = false). It has a
+# solid ground, road and shoulder; the same road surface, kerbs, footpaths,
+# walls and a few shop fronts beyond the clear strip; a walled entrance stub
+# at its near end and a gap for the police at its far end.
+# Look only: nothing here changes the ride, the snap or the fight (Draft 10 Y2+).
+
+
+func _yard_on() -> bool:
+	return bool(Config.value("env_yard", "enabled"))
+
+
+func _yf(key: String) -> float:
+	return float(Config.value("env_yard", key))
+
+
+## True if distance `d` is within `margin` m of a lane's mouth (main road).
+func _near_lane(d: float, margin: float) -> bool:
+	for l in _lanes:
+		if absf(d - float(l)) < _yf("lane_width") / 2.0 + margin:
+			return true
+	return false
+
+
+## True if distance `d` is within `margin` m of a lane, its bend included.
+func _near_lane_area(d: float, margin: float) -> bool:
+	for l in _lanes:
+		var hw := _yf("lane_width") / 2.0
+		if d > float(l) - hw - margin and d < float(l) + hw + _yf("lane_run") + margin:
+			return true
+	return false
+
+
+## A left compound wall run, broken at each lane (main road) or at the yard's
+## entrance lane.
+func _wall_run_with_gaps(a: float, b: float, s0: float, s1: float, h: float) -> void:
+	var gaps: Array = []
+	if yard_mode:  # the entrance lane
+		var e := _yf("entrance_at")
+		gaps.append(Vector2(e - _yf("stub_half_width"), e + _yf("stub_half_width")))
+	else:
+		var hw := _yf("lane_width") / 2.0
+		for l in _lanes:
+			gaps.append(Vector2(float(l) - hw, float(l) + hw))
+	var start := a
+	gaps.sort_custom(func(x: Vector2, y: Vector2) -> bool: return x.x < y.x)
+	for g: Vector2 in gaps:
+		if g.y <= start or g.x >= b:
+			continue
+		if g.x > start:
+			_build_wall_run(start, g.x, s0, s1, h)
+		start = maxf(start, g.y)
+	if start < b:
+		_build_wall_run(start, b, s0, s1, h)
+
+
+## A tall plain wall with coping (lane and yard walls), distances d0..d1, sides s0..s1.
+func _tall_wall(d0: float, d1: float, s0: float, s1: float) -> void:
+	var h := _yf("lane_wall_height")
+	_rs_box("wall", d0, d1, s0, s1, -0.02, h)
+	_rs_box("wall_coping", d0 - 0.03, d1 + 0.03, s0 - 0.03, s1 + 0.03, h, h + 0.06)
+
+
+func _build_env_lanes() -> void:
+	var half := road_width / 2.0
+	var outer := half + shoulder_width
+	var hw := _yf("lane_width") / 2.0
+	var run := _yf("lane_run")
+	var wall_in := half + clear_strip_width + _rf("wall_offset")  # compound wall's road face
+	var t := 0.25
+	var bend0 := wall_in + 2.8  # inner side of the bend
+	var bend1 := bend0 + 2.0 * hw  # outer side of the bend
+	var names_kn: Array = Config.value("env_yard", "lane_names_kn")
+	var names_en: Array = Config.value("env_yard", "lane_names_en")
+	for i in _lanes.size():
+		var l := float(_lanes[i])
+		# Dust where the auto turns off the shoulder; the track across the clear
+		# strip; the bend behind the wall. A worn asphalt band down the middle.
+		_rs_rect("lane_dust", l - hw - 1.0, l + hw + 1.0, outer - 2.5, outer, 0.016)
+		_rs_rect("lane_dust", l - hw, l + hw, outer, bend1, 0.02)
+		_rs_rect("lane_dust", l - hw, l + hw + run, bend0, bend1, 0.02)
+		_rs_rect("lane_asphalt", l - 1.6, l + 1.6, outer, bend0 + hw, 0.022)
+		_rs_rect("lane_asphalt", l - 1.6, l + hw + run, bend0 + hw - 1.6, bend0 + hw + 1.6, 0.023)
+		# Walls only behind the compound wall: near side, outer side, inner
+		# corner, inner side and the plain end wall.
+		_tall_wall(l - hw - t, l - hw, wall_in, bend1 + t)
+		_tall_wall(l - hw - t, l + hw + run + t, bend1, bend1 + t)
+		_tall_wall(l + hw, l + hw + t, wall_in, bend0)
+		_tall_wall(l + hw, l + hw + run, bend0 - t, bend0)
+		_tall_wall(l + hw + run, l + hw + run + t, bend0 - t, bend1 + t)
+		# A small blue-and-white lane-name sign at the mouth, facing the auto.
+		var sd := l - hw - 0.8
+		var ss := outer + _rf("kerb_width") + _rf("footpath_width") - 0.3
+		_rs_box("sign_post", sd - 0.04, sd + 0.04, ss - 0.04, ss + 0.04, -0.02, 2.6)
+		_rs_box("sign_white", sd - 0.03, sd + 0.01, ss - 0.95, ss + 0.95, 2.0, 2.62)
+		_rs_box("sign_blue", sd - 0.04, sd - 0.03, ss - 0.9, ss + 0.9, 2.04, 2.58)
+		var mid := Track.point(sd - 0.05, ss, 0.0)
+		_flat_label(str(names_kn[i % names_kn.size()]), mid + Vector3(0, 2.41, 0), 0.0028, Color.WHITE, true)
+		_flat_label(str(names_en[i % names_en.size()]), mid + Vector3(0, 2.17, 0), 0.0024, Color.WHITE, false)
+	_flush_roadside("EnvLanes")
+
+
+## Main road only: makes the hidden fight yard (a copy of this builder in
+## yard mode) next to the Road node, and the debug review key.
+func _make_yard() -> void:
+	var yard := Node3D.new()
+	yard.set_script(get_script())
+	yard.set("yard_mode", true)
+	yard.name = "FightYard"
+	# Turned 180 degrees, so its shops face the main road (the lanes' side)
+	# while its road still runs along the main road's direction. Yard distance
+	# d sits at world distance far_wall_at - d, yard side s at yard_side - s.
+	yard.rotation.y = PI
+	yard.position = Track.point(_yf("far_wall_at"), _yf("yard_side"))
+	yard.visible = false
+	get_parent().add_child.call_deferred(yard)
+	if OS.is_debug_build() and not OS.has_feature("mobile"):
+		var review := Node.new()
+		review.name = "FightYardReview"
+		review.set_script(load("res://scripts/world/fight_yard_review.gd"))
+		add_child(review)
+
+
+## Yard mode: the whole fight yard, in its own local Track coordinates
+## (distance 0 at the entrance, the auto's lane at the usual side).
+func _build_yard() -> void:
+	road_length = _yf("length")
+	_shops = Config.value("env_yard", "shop_at")
+	_lanes = [_yf("entrance_at")]  # kerb gap where the entrance lane meets the road
+	_rs_from = 0.0
+	_rs_past_end = _yf("far_wall_at") - road_length
+	_build_ground_and_road()  # solid ground, road and shoulder + the M1 surface
+	_build_scenery()  # a few trees; no solid barriers in the yard
+	if _roadside_on():
+		_build_env_roadside()
+	if _shops_on():
+		var styles: Array = Config.value("env_yard", "shop_style")
+		for i in _shops.size():
+			_build_shop_front(int(styles[i % styles.size()]), float(_shops[i]), _yf("shop_counter_side"))
+		_flush_roadside("EnvShops")
+	if bool(Config.value("env_props", "enabled")):
+		_build_env_props()
+	_build_yard_ends()
+
+
+## Yard mode: a few poles just behind the left wall and trees behind both
+## walls, none in front of the shops.
+func _build_yard_props(rng: RandomNumberGenerator) -> void:
+	var wall_edge := road_width / 2.0 + clear_strip_width + _rf("wall_offset") + _rf("wall_thickness")
+	var pole_s := _yf("shop_wall_side") + _rf("wall_thickness") + 0.8
+	var top := _pf("pole_height")
+	var p := 20.0
+	var last := -1.0
+	while p < road_length:
+		if not _near_yard_shop(p, 6.0) and absf(p - _yf("entrance_at")) > _yf("stub_half_width") + 3.0:
+			_rs_box("pole", p - 0.12, p + 0.12, pole_s - 0.12, pole_s + 0.12, -0.02, top)
+			_rs_box("pole", p - 0.06, p + 0.06, pole_s - 0.8, pole_s + 0.8, top - 0.5, top - 0.38)
+			if last >= 0.0 and p - last < 45.0:
+				for o in [-0.7, 0.0, 0.7]:
+					_rs_box("wire", last, p, pole_s + o - 0.015, pole_s + o + 0.015, top - 0.27, top - 0.24)
+			last = p
+		else:
+			last = -1.0
+		p += _pf("pole_every")
+	for side_sign in [1.0, -1.0]:
+		var t := rng.randf_range(5.0, 20.0)
+		while t < road_length:
+			if side_sign < 0.0:
+				_big_tree(rng, t, -(wall_edge + rng.randf_range(1.5, 3.0)))
+			elif not _near_yard_shop(t, 7.0) and absf(t - _yf("entrance_at")) > 8.0:
+				_big_tree(rng, t, pole_s + rng.randf_range(1.5, 3.0))
+			t += rng.randf_range(30.0, 60.0)
+
+
+func _near_yard_shop(d: float, margin: float) -> bool:
+	for s in _shops:
+		if absf(d - float(s)) < 4.0 + margin:
+			return true
+	return false
+
+
+## Yard mode: the entrance lane and the end walls. The lane comes in from the
+## shop side (the side facing the main road) between two shops, through the
+## wall behind the shops, and opens onto the clear fight strip in front of
+## them. A plain wall closes the near end; the far end has a gap across the
+## road for the police (Draft 10 Y4). No collision: the yard ground is the floor.
+func _build_yard_ends() -> void:
+	var e := _yf("entrance_at")
+	var hw := _yf("stub_half_width")
+	var w_in := _yf("shop_wall_side")
+	var w_out := w_in + _rf("wall_thickness")
+	var stub := _yf("stub_length")
+	var foot := road_width / 2.0 + shoulder_width + _rf("kerb_width") + _rf("footpath_width")
+	var t := 0.25
+	_rs_rect("lane_dust", e - hw - 1.5, e + hw + 1.5, foot, w_in, 0.017)
+	_rs_rect("lane_dust", e - hw, e + hw, w_in, w_out + stub, 0.02)
+	_rs_rect("lane_asphalt", e - 1.6, e + 1.6, foot, w_out + stub, 0.022)
+	_tall_wall(e - hw - t, e - hw, w_out, w_out + stub)
+	_tall_wall(e + hw, e + hw + t, w_out, w_out + stub)
+	_tall_wall(e - hw - t, e + hw + t, w_out + stub, w_out + stub + t)
+	var right := road_width / 2.0 + clear_strip_width + _rf("wall_offset") + _rf("wall_thickness")
+	_tall_wall(-t, 0.0, -right, w_out)
+	var far := _yf("far_wall_at")
+	var g := _yf("far_gap") / 2.0
+	_tall_wall(far, far + t, -right, -g)
+	_tall_wall(far, far + t, g, w_out)
+	_flush_roadside("EnvYardEnds")

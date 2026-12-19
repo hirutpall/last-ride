@@ -369,7 +369,7 @@ func _build_conversation_bubble(root: Control) -> void:
 	_bubble_line = _make_label("", Color.BLACK, 48)
 	_bubble_line.remove_theme_constant_override("outline_size")
 	_bubble_line.position = Vector2(40, 52)
-	_bubble_line.size = Vector2(BUBBLE_SIZE.x - 220, 70)
+	_bubble_line.size = Vector2(BUBBLE_SIZE.x - 220, 100)
 	_bubble.add_child(_bubble_line)
 
 	_ring = CountdownRing.new()
@@ -414,11 +414,13 @@ func show_conversation(number: int, line: String, left_text: String, right_text:
 		calm_on_left: bool) -> void:
 	_bubble_title.text = "AUTO DRIVER  (talk %d)" % number
 	_bubble_line.text = "“%s”" % line
+	_fit_text(_bubble_line, _bubble_line.text, 48, 34, 30)  # (long lines wrap, smaller)
 	var texts := [left_text, right_text]
 	for side in 2:
 		var calm := (side == 0) == calm_on_left
 		_reply_colors[side] = CALM_COLOR if calm else SNAPPY_COLOR
 		_reply_buttons[side].text = "%s  [%d]" % [texts[side], side + 1]
+		_fit_text(_reply_buttons[side], _reply_buttons[side].text, 44, 30, 14)
 		_reply_buttons[side].disabled = false
 		_reply_buttons[side].visible = true
 		_style_button(_reply_buttons[side], _reply_colors[side], 24)
@@ -440,8 +442,30 @@ func show_conversation_result(left_was_picked: bool, reply_text: String, rage_ch
 		button.visible = false
 	_bubble_result.text = "%sYou: “%s”   (rage %+d)" % [
 			"TIME'S UP! Random pick:  " if timed_out else "", reply_text, roundi(rage_change)]
+	_fit_text(_bubble_result, _bubble_result.text, 40, 30, 40)
 	_bubble_result.add_theme_color_override("font_color", color.darkened(0.2))
 	flash_rage_change(rage_change)
+
+
+## Designer change 2026-12-20 (longer conversation lines): text longer than
+## `limit` characters wraps onto two lines in a smaller font, so it stays inside
+## the bubble or button; short text keeps the old big font.
+func _fit_text(c: Control, text: String, big: int, small: int, limit: int) -> void:
+	var long := text.length() > limit
+	c.add_theme_font_size_override("font_size", small if long else big)
+	if c is Label:
+		(c as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if long else TextServer.AUTOWRAP_OFF
+	elif c is Button:
+		(c as Button).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if long else TextServer.AUTOWRAP_OFF
+		c.size = REPLY_BUTTON_SIZE
+
+
+## The driver answers the reply: his line in the bubble changes to `text`
+## (nothing happens if it is empty). Designer change 2026-12-20.
+func show_conversation_answer(text: String) -> void:
+	if text != "":
+		_bubble_line.text = "“%s”" % text
+		_fit_text(_bubble_line, _bubble_line.text, 48, 34, 30)
 
 
 func hide_conversation() -> void:

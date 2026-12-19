@@ -18,6 +18,10 @@ var clamp_to_max := true
 ## shop 1 is finished.
 var ceiling := INF
 
+## Draft 10 Y2: while true the value ignores every change (the pending snap
+## holds rage at 100 this way). Set and cleared by main.gd.
+var locked := false
+
 
 func _init(p_name: String, p_min: float, p_max: float, p_clamp_to_max: bool = true) -> void:
 	meter_name = p_name
@@ -29,6 +33,8 @@ func _init(p_name: String, p_min: float, p_max: float, p_clamp_to_max: bool = tr
 
 ## Sets the value within the limits. `ignore_ceiling` is for debug tools only.
 func set_value(new_value: float, ignore_ceiling := false) -> void:
+	if locked:
+		return
 	new_value = maxf(new_value, min_value)
 	if clamp_to_max:
 		new_value = minf(new_value, max_value)

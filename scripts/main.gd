@@ -64,6 +64,7 @@ var d4: D4Session  # Draft 4 fight ([draft4] fight = true)
 
 func _ready() -> void:
 	Engine.time_scale = 1.0
+	Meters.rage.locked = false  # Draft 10 Y2: a restart mid-pending must free rage
 	Meters.reset()
 	Personality.reset()  # Draft 6 Milestone 7: a new game starts as a Civilian
 	chase_camera.make_current()
@@ -85,6 +86,11 @@ func _ready() -> void:
 
 	confrontation.fight_ready.connect(_on_fight_ready)
 	confrontation.driver_exited.connect(_on_driver_exited)
+	confrontation.snap_pending.connect(_on_snap_pending)  # Draft 10 Y2
+	confrontation.guide_back_started.connect(_on_guide_back)
+	confrontation.pending_seated.connect(_on_pending_seated)
+	confrontation.lane_swapped.connect(func() -> void: chase_camera.snap_to_target())  # Draft 10 Y3
+	hud.interact_pressed.connect(confrontation.try_get_in)
 	auto.snap_braking.connect(_on_snap_braking)
 	conversation.started.connect(_on_conversation_started)
 	conversation.ticked.connect(func(_seconds: int) -> void: AudioCues.play("choice_tick"))
@@ -106,6 +112,8 @@ func _process(delta: float) -> void:
 	if not arrived_at_end:
 		ride_time += delta
 	_update_engine_sound(delta)
+	if confrontation.step == ConfrontationSequence.Step.SNAP_PENDING:  # Draft 10 Y2
+		hud.set_interact("GET IN" if confrontation.player_near_auto() else "")
 	_update_debug_text()
 
 
@@ -147,6 +155,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("interact"):
 		shop.interact()
+		confrontation.try_get_in()  # Draft 10 Y2: GET IN while the snap is pending
 		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
@@ -207,14 +216,40 @@ func _on_confrontation_triggered(reason: String) -> void:
 	Personality.snap()  # Draft 6 Milestone 7
 	# Shop case: if the purchase is done and the player is walking back, GET IN
 	# stays available for the ~2 s before the driver gets out.
-	if shop.step != ShopSequence.Step.RETURNING:
-		shop.cancel()
+	var yard_on := bool(Config.value("yard", "enabled"))
+	if yard_on or shop.step != ShopSequence.Step.RETURNING:
+		shop.cancel()  # (Draft 10 Y2: no more buying; GET IN is the pending snap's)
 	conversation.cancel_all()
 	AudioCues.stop_conversation_cues()
-	AudioCues.play("snap_scream")
 	hud.show_message("")
-	hud.show_subtitle(Config.value("snap", "line"), Config.value("snap", "subtitle_time"))
 	confrontation.start(reason)
+	if confrontation.step == ConfrontationSequence.Step.SNAP_PENDING:
+		return  # Draft 10 Y2: he snaps once the player is back in (_on_pending_seated)
+	AudioCues.play("snap_scream")
+	hud.show_subtitle(Config.value("snap", "line"), Config.value("snap", "subtitle_time"))
+
+
+## Draft 10 Y2: the snap is pending (player on foot). Rage jumps to 100 and
+## holds there ([yard]), and the driver calls the player back.
+func _on_snap_pending() -> void:
+	Meters.rage.set_value(maxf(100.0, Meters.rage.value), true)
+	Meters.rage.locked = true
+	hud.show_subtitle(Config.value("yard", "pending_line"), Config.value("yard", "line_time"))
+
+
+## Draft 10 Y2: the wait ran out: the player walks back on their own.
+func _on_guide_back() -> void:
+	hud.set_interact("")
+	hud.set_on_foot_controls(false)
+	hud.show_subtitle(Config.value("yard", "guide_line"), Config.value("yard", "line_time"))
+
+
+## Draft 10 Y2: the player is seated: rage is free again and the snap goes off.
+func _on_pending_seated() -> void:
+	Meters.rage.locked = false
+	hud.set_interact("")
+	AudioCues.play("snap_scream")
+	hud.show_subtitle(Config.value("snap", "line"), Config.value("snap", "subtitle_time"))
 
 
 func _on_snap_braking() -> void:
@@ -283,7 +318,7 @@ func _start_freeflow_fight() -> void:
 	freeflow = FreeflowSession.new()
 	freeflow.name = "FreeflowFight"
 	add_child(freeflow)
-	freeflow.start(player_at, driver_at, Track.point(confrontation.fight_distance), Track.point(1.0) - Track.point(0.0))
+	freeflow.start(player_at, driver_at, confrontation.fight_point(), confrontation.fight_forward())
 	freeflow.restart_requested.connect(_restart)
 
 
@@ -304,7 +339,10 @@ func _start_draft4_fight() -> void:
 	d4 = D5Session.new() if bool(Config.value("draft5", "fight")) else D4Session.new()
 	d4.name = "Draft4Fight"
 	add_child(d4)
-	d4.start(player_at, driver_at, Track.point(confrontation.fight_distance), Track.point(1.0) - Track.point(0.0))
+	d4.start(player_at, driver_at, confrontation.fight_point(), confrontation.fight_forward())
+	if confrontation.in_yard:  # Draft 10 Y4: the police come in through the yard's far end
+		d4.ending.police_route = confrontation.police_route()
+		d4.ending.police_route_time = Config.value("yard", "police_drive_time")
 	d4.keep_clear_of([auto])  # Draft 6: the ride auto is an obstacle too
 	d4.restart_requested.connect(_restart)
 

@@ -3681,3 +3681,207 @@ The design document `THE LAST RIDE Draft 7 Game Design Document.md` is copied in
   - Colours too strong: `saturation`, `contrast`.
   - Kites: `kites` (count) and the heights in `_make_kites`.
 - **Phone:** fog and colour adjustment are cheap on the Mobile renderer. To save more, set `adjustment` off by lowering `saturation`/`contrast` to 1.0 (still applied), or turn the whole section off.
+
+## 2026-12-20 — Draft 10 Y1: side lanes and the hidden fight yard (look only, waiting for approval)
+Brief: `CLAUDE_CODE_Draft10_Fight_Yard_and_Snap.md`. No gameplay file changed.
+- **Lanes (main road):** six walled lanes on the left at `[env_yard] lane_at` (320, 620, 920, 1220, 1520, 1650 m).
+  - Each is a 6 m dust-and-asphalt track across the clear strip, through a gap in the compound wall, then a 90° walled bend, ending at a plain wall after `lane_run` 25 m.
+  - The mouth has a blue "nth Cross Road" sign in Kannada and English.
+  - There's no kerb across the mouth.
+  - Poles, and the trees from M4 and Draft 2, are skipped near lanes.
+  - No collision.
+  - `road_builder.gd`: `_build_env_lanes`, `_near_lane`, `_near_lane_area`, `_wall_run_with_gaps`, `_tall_wall`.
+- **Fight yard:** a second copy of the road builder in yard mode (`yard_mode`, `_build_yard`), node `FightYard`, made by `_make_yard`.
+  - Placed at side `yard_side` 250, turned 180°, so its shops face the main road (the lanes' side) while its road runs the same way as the main road.
+  - 170 m long. Solid ground, road and shoulder (same boxes as the main road), plus the same M1 surface, kerbs, footpaths and walls.
+  - Three shop fronts (`shop_at`, `shop_style`) with a clear 20 m fight strip in front (`shop_counter_side` 30.5); the compound wall is behind them (`shop_wall_side` 41).
+  - Entrance lane between shops 1 and 2 (`entrance_at` 67.5), coming in from the shop side onto the strip (`_build_yard_ends`).
+  - Plain wall at the near end; 10 m police gap across the road at the far end (`far_wall_at`, `far_gap`).
+  - A few poles and trees (`_build_yard_props`); no bikes, traffic or kites.
+  - `visible = false`; no per-frame work.
+  - World mapping: yard distance d is at world distance `far_wall_at - d`, and yard side s at world side `yard_side - s`. The entrance is at world (-250, 0, -104.5).
+- **Review key F3** (Y is already rage +10; F8 is Godot's stop-game key, so it was moved): `scripts/world/fight_yard_review.gd`, added only in desktop debug builds. It hides the main road and shows the yard, and back. Going in, it switches to the debug fly camera (key C) in the yard entrance lane; coming back, it restores the camera that was active before. The game cameras, player and auto never move. (Before this fix the game camera stayed 250 m away and only grey haze showed.)
+- **Config:** new `[env_yard]` section. `scripts/autoload/config.gd` is unchanged.
+- **Checks run:**
+  - No new errors.
+  - Ride with a shop-1 visit: TO_COUNTER → RETURNING, finished. Ends in the usual forced snap at 1,466 m.
+  - Fights at 328 m (beside the 320 m lane), 479 m, 932 m and 1,084 m: Player 1 at 0.000 m every sample, spacing the same as before, 59–60 fps.
+  - `[env_yard] enabled=false`: 629 road nodes, the same count as the 7a4260d builder measured the same way.
+  - Yard on: road 670 nodes (+41), yard 89 nodes hidden. 60 fps at start, and 61 fps with the yard shown.
+  - Screenshots: `docs/draft10_y1/`.
+- **Not run:** phone.
+- **If it looks wrong, check:**
+  - lanes in the wrong place → `[env_yard] lane_at`;
+  - a lane hidden by a pole or tree → `_near_lane` / `_near_lane_area` margins;
+  - yard shops on the wrong side → `_make_yard` rotation;
+  - F3 does nothing → it's only added in desktop debug builds (`_make_yard`).
+
+## 2026-12-20 — Draft 10 Y2: pending snap (logic, waiting for approval) + Kannada conversation
+Designer choices:
+- subtitles in spoken Kannada;
+- rage jumps to 100 and holds while the snap is pending;
+- OK to change `meter.gd` and `player.gd`.
+
+**Pending snap** (`[yard] enabled`, new section `[yard]`):
+- **When:** the snap starts while the player is on foot (a shop visit), in any of these ways:
+  - rage creep or CONFIRM pushing rage to 100;
+  - X;
+  - the 5th stop or the last stop.
+- **While pending** (`confrontation_sequence.gd` `start()` → step `SNAP_PENDING`), the driver waits:
+  - Rage jumps to 100 and is locked (`meter.gd` `locked`; `main.gd` `_on_snap_pending`).
+  - Shop buying is cancelled (`main.gd` `_on_confrontation_triggered`: `shop.cancel()` always).
+  - STOP and conversations are already off (ride state CONFRONTATION).
+  - Subtitle: "Banni! Get in!" (`pending_line`).
+  - GET IN shows within `[shop] board_range` of the auto (`main.gd` `_process`). E or the button → `confrontation.try_get_in()`.
+- **After `pending_time` 30 s** (step `GUIDE_BACK`):
+  - Controls and the joystick go off.
+  - Subtitle: "Banni saar, BEGA!" (`guide_line`).
+  - The player walks to the auto's passenger side by themselves (`player.gd` `guide_direction`) and is seated. If stuck, they're seated after `guide_timeout` 15 s.
+- **Once seated** (`pending_seated` → `main.gd` `_on_pending_seated`):
+  - Rage is unlocked.
+  - The scream plays and "Enough!" shows.
+  - The usual snap run starts (`_seated` → `_begin_snap_run`; Y3 will replace this with the lane burst).
+- **Player already seated** (force stop, conversation reply, rage while driving, CHOOSING at a shop): no waiting; the snap runs at once, as before.
+- **`[yard] enabled = false`:** the old `SHOP_WAIT` shop case and everything else are as at 7a4260d. `main.gd` `_ready` clears the rage lock, so a restart mid-pending is safe.
+
+**Conversation text** (designer change, `[conversations]`; the old lines are kept in a comment):
+- Driver: "Neevu illiyavara?" ("Are you a local?").
+- Green (calm): "Haudu". Red (snappy): "YES".
+- The driver's answer replaces his question after the pick:
+  - green: "Oh olledu olledu, naanu kooda!";
+  - red: "Sullugaara!" ("Liar!").
+  - Set by `calm_answer` / `snappy_answer`, shown by `conversation_system.gd` `_answer_text` and `hud.gd` `show_conversation_answer`.
+- The designer wants popup lines in spoken Kannada written in English letters, not Kannada script.
+- Rage effects are unchanged (−3 / +15).
+
+**Checks run:**
+1. No errors.
+2. Shop pending:
+   - CONFIRM is gone and rage is 100, ignoring −40/+25.
+   - GET IN is hidden far from the auto and shown near it.
+   - After GET IN: snap run, rage unlocked, "Enough!", fight with Player 1 at 0.000 m.
+3. 30 s walk-back: starts at 30.0 s with controls and joystick off; the player walks about 9 m and is seated; the fight starts.
+4. Force stop at shop 2's zone: refusal → FORCE STOP → rage 105 → snap run at once.
+5. "YES" reply at talk 2: rage 105 → the popup closes cleanly → snap run at once.
+6. `[yard] enabled = false`: shop X gives the old `SHOP_WAIT`.
+7. Full ride with a shop-1 visit: unchanged, ends in the usual forced snap at 1,465 m.
+8. Fights with `[yard]` and `[env_yard]` off at 337 m and 934 m: Player 1 at 0.000 m, spacing as before, 60 fps.
+
+Screenshots: `docs/draft10_y2/`.
+
+**If it looks wrong, check:**
+- rage won't move after a fight starts → `Meters.rage.locked` (cleared in `_on_pending_seated` and `main._ready`);
+- the player walks into a wall → `[yard] guide_timeout`;
+- popup text → `[conversations]`.
+
+## 2026-12-20 — Draft 10 Y3: lane burst and swap to the fight yard (logic, waiting for approval)
+**New file `scripts/systems/lane_run.gd` (`LaneRun`)**, made by `confrontation_sequence.gd` `_ready` when `[yard]` and `[env_yard]` are both enabled. The run, step by step:
+1. When the snap runs (seated, including after the Y2 wait), `_begin_snap_run` picks the nearest `[env_yard] lane_at` at least `[yard] min_run` 20 m ahead (`pick_lane`).
+2. **APPROACH:** the auto bursts at the old `[snap]` numbers (4× cruise, acceleration 30), unchanged. It brakes at `[snap] brake_deceleration` to `turn_speed` 9 m/s in time for the turn; the screech plays as braking starts.
+3. **TURN_IN:** a quarter circle to the left (`turn_radius` 6 m) into the lane.
+4. **LANE:** at `dip_at_side` 24 m (just before the compound wall), the screen dips to black over `dip_time` 0.25 s.
+5. **Swap at black** (`_swap`): Road hidden with its processing off (no traffic or kites while away), yard shown, chase camera snapped (`main.gd`, `lane_swapped`).
+6. **YARD_IN:** the auto appears in the yard's entrance lane at `yard_start_side` 46. It speeds up to `yard_speed` 18 m/s and brakes for the turn.
+7. **YARD_TURN:** a left quarter circle onto the yard's shoulder (side 6).
+8. **YARD_BRAKE:** brakes to a stop at yard distance about 75.5 m.
+9. `arrived` → `confrontation_sequence.gd` `_on_lane_arrived`: `in_yard`, `fight_distance` = yard distance, then the old `DRIVER_OUT` → `PLAYER_OUT` → `fight_ready`, unchanged. The countdown still starts at `fight_ready`.
+
+**How the auto is moved:** the yard is turned 180°, so its own Track space is laid out like the main road. All yard moves are Track points put into the world through the yard's transform. The auto's rails are switched off during the run (`driving = false`). It's moved with the new `auto_rickshaw.gd` `place_free()` and `spin_wheels()`.
+
+**Fight position:** `main.gd` now passes `confrontation.fight_point()` / `fight_forward()` to the fight (the yard centre line and direction after a lane run; `Track.point(fight_distance)` and the road direction otherwise). The Draft 4 fight already works out its sides from that direction.
+
+**Fallback to the old roadside snap:** no lane far enough ahead (snap after about 1,630 m), `[env_yard]` off, or `[yard]` off.
+
+**Debug key X** takes the same path.
+
+**Checks run:**
+1. No errors.
+2. The burst into each of the six lanes from 70 m before it: all reach the yard. Snap to driver-out about 9.4 s (the old snap about 5 s). The auto stops lined up at yard distance 75.5, side 6. Fight running, Player 1 at 0.000 m, normal spacing.
+3. Snap 10 m before lane 1 takes lane 2 (620).
+4. Snap at 1,641 m: old roadside snap.
+5. `[env_yard]` off: old snap.
+6. Y2 shop wait → GET IN → lane 1 → yard fight.
+7. Ride with a shop-1 visit: ends in the usual forced snap at 1,451 m, now into lane 5.
+8. Yard fight: 60 fps.
+9. Fights with `[yard]` and `[env_yard]` off at 330 m and 936 m: unchanged, Player 1 at 0.000 m, 60 fps.
+
+Screenshots: `docs/draft10_y3/`.
+
+**Not yet:** reinforcement autos, NPCs and police in the yard (Y4); the phone.
+
+**If it looks wrong, check:**
+- the auto swings wide or cuts the kerb → `[yard] turn_radius` / `turn_speed`;
+- the yard is visible before the dip → `dip_at_side`;
+- the fight is on the hidden road → `confrontation.fight_point()` (`in_yard`).
+
+## 2026-12-20 — Draft 10 Y4: arrivals and police in the fight yard (waiting for approval)
+**Arrivals already follow the yard:** since Y3, `main.gd` gives the fight `confrontation.fight_point()` / `fight_forward()`, the yard's centre line and direction. Everything that places arrivals works from those, so nothing else had to change:
+- reinforcement autos and Drivers B–F (`d4_reinforcements.gd`, `road_point` / `road_direction`);
+- crowd NPCs, their walk-ins and the bystander ring (`d5_crowd.gd`);
+- the drag / body drop line (`d5_pulling.gd`, via `crowd.road_point`).
+
+**Police** (`d4_ending.gd` `police_route`, `police_route_time`; set in `main.gd` `_start_draft4_fight` when `confrontation.in_yard`; route from `confrontation_sequence.gd` `police_route()`):
+- In the yard they drive in through the gap in the far-end wall: start `[yard] police_start_past_wall` 20 m beyond it, on yard side `police_side` −2 (their left). They stop `police_stop_ahead` 12 m past the fight, over `police_drive_time` 4 s.
+- When they're called is unchanged: 00:00, Player 1 down, or all drivers out.
+- On the main road (no lane run) they still drive across the camera's view, as before.
+
+**Checks run:**
+1. Yard fight (lane 1), backup call started the way the first hit does:
+   - 5 autos start at yard d 29–118 and park at d 64–83 (all inside the 0–172 yard);
+   - 6 drivers;
+   - 13 crowd ring spots at d 62–88, side −5…20;
+   - 5 NPCs, the body drop points and the walk-in points all within d 56–92, side −5…24 (the road and fight strip; shops at 30.5, wall at 41);
+   - Player 1 at 0.000 m; 57 fps with all the arrivals.
+2. 00:00 (clock skipped): police called ("time_up"), came in from yard d 171 and stopped at d 87 by the fight.
+3. Same fight with `[yard]` and `[env_yard]` off: autos on the main road; police across the view as before; 60.6 fps.
+4. Ride: unchanged, ends in the forced snap into lane 5.
+5. Fights with the yard off at 329 m and 931 m: unchanged, Player 1 at 0.000 m, 60 fps.
+
+**Not new:** the `taunt_cigarette ... D7Taunt` AnimationMixer warning (Draft 7) also shows on the main road.
+
+**Not run:** a real knockout and drag (only the drop points were checked); the phone.
+
+Screenshots: `docs/draft10_y4/`.
+
+**If it looks wrong, check:**
+- police come from the wrong end or through a wall → `[yard] police_*` and `[env_yard] far_wall_at` / `far_gap`;
+- arrivals on the hidden main road → `confrontation.fight_point()` and `in_yard`.
+
+## 2026-12-20 — Second conversation change (designer) + popup text fitting
+**New lines in `[conversations]`** (spoken Kannada in English letters; the previous lines are kept in a comment):
+- Driver: "Location thumba doora, naan barolla. Illa andre extra duddu kodi!" ("The location is too far, I won't go, or give me extra money").
+- Green: "Sari guru, neevu helidhange" ("Okay bro, whatever you say").
+- Red: "No, the fare is already fixed".
+- The driver's answer to green: "Olledu olledu, neevu smart manushya!" ("Good good, you're a smart man").
+- The driver's answer to red: "Naan helidde fare. Naanu local!" ("The fare is what I say. I'm a local").
+- Rage effects are unchanged.
+
+**Popup fitting** (`scripts/ui/hud.gd` `_fit_text`, called from `show_conversation`, `show_conversation_result` and `show_conversation_answer`): text longer than a limit wraps onto two lines in a smaller font.
+- driver line: over 30 characters, 48 → 34;
+- reply buttons: over 14 characters, 44 → 30;
+- result line: over 40 characters, 40 → 30.
+
+Short text looks as before. The driver line's box is 100 px tall (was 70).
+
+**Checks run:** talk 1 green and talk 2 red. All the text sits inside the bubble and buttons (`docs/draft10_y2/talk_v2_*.png`), and rage changes by −3 and +15.
+
+**If it looks wrong, check:** text spilling out → the limits in the `_fit_text` calls.
+
+## 2026-12-20 — Draft 10 Y5: phone builds (measurements not run)
+- **New export preset "Android Road Phone"** (preset.2 in `export_presets.cfg`): the full road game (no "arena" feature, so the main scene is `scenes/main.tscn`).
+  - arm64 for phones plus x86_64 for the emulator;
+  - package `com.lastride.road`, name "Last Ride", version code 100 / "Draft 10";
+  - output `build/last_ride_road_phone.apk` (103 MB).
+  - It installs next to the arena build. No passwords in the file; `build/` is git-ignored.
+- **Built** (debug export, about 47 s each), both including the second conversation change:
+  - "Android Arena Phone" → `build/last_ride_arena_phone.apk` (76 MB);
+  - "Android Road Phone" → `build/last_ride_road_phone.apk` (103 MB).
+- **Not run:**
+  - **On a real phone:** frame rate, load time and memory. No phone was connected (`adb devices` empty).
+  - **On the emulator:** the designer put these checks off for later; the Pixel_9a emulator was shut down.
+  - The F3 yard review key and the debug text are off on phones by design (desktop debug only, `[d7_hud] hide_debug_on_phone`).
+- **Desktop figures so far:**
+  - yard hidden: 89 nodes, no per-frame work;
+  - road with lanes: 670 nodes, 60 fps;
+  - yard fight with all arrivals: 57 fps;
+  - when the swap happens, the main road's processing is switched off (no traffic or kites).
