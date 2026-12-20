@@ -4094,3 +4094,183 @@ Brief `CLAUDE_CODE_Draft12_Rain.md` and the Draft 12 GDD (rain). R0 proposal app
 - a surface not wet → add its colour key to a `wet_*_keys` list;
 - wet after restart → `env_rain.gd` `_exit_tree` / `env_atmosphere.gd` `_exit_tree`;
 - too loud → `volume_db`.
+
+## 2026-12-20: Draft 14 (combined brief) U0 + U1, HUD polish
+**Setup:**
+- Brief `CLAUDE_CODE_Draft14_Combined.md`, chosen by the designer. It folds in the old Draft 13 tutorial.
+- The designer asked to go on to each next milestone without waiting, and to run only the must-run tests.
+- U0 proposal: `docs/DRAFT14_U0_PROPOSAL.md`.
+
+**U1** (switches in `[d14_hud]`, plus `[env_road] hide_markers` and `[ui] joystick_alpha`; each false gives the Draft 12 look):
+- **Personality** (`personality.gd`): `_move_to` no longer shows the banner when `[d14_hud] personality_icon` is on. `LevelIcon.pop()` runs on every point change: it pops 1.0 → 1.4 → 1.0 over 0.4 s and is tinted green (down) or red (up) while it settles. `_draw_d14` draws 5 icons: a person, a fist, a cracked disc, a warning sign and a skull. The pause menu hides the "Personality: …" line. `level_sting` and `level_changed` still play on level changes. Values and rules are untouched.
+- **Rage** (`ride_controller.gd` `_rage_words`, `hud.gd` `show_conversation_result`, `_flash_rage_glow`, `_make_glow`, `flash_glow`): the "(rage +N)" words and the big ±N label are gone. The bar and its frame glow green for a drop and red for a rise for 0.5 s, stronger for bigger changes (`rage_glow_full_at` 15).
+- **Health** (`d4_hud.gd` `_glow_health`): a red glow and a small shake on damage, a green glow on a heal, scaled by the amount. The Draft 7 heal flash stays.
+- **Execute** (`d6_execute_button.gd` `ExecuteIcon`): the same button, size and place, drawn as a red disc with a blade inside a pulsing glow, with a white flash on press.
+- **Markers** (`road_builder.gd` `_hide_markers`): StartLine, StopZone1–5, Talk… and Post… are still built but hidden.
+- **STOP timer** (`hud.gd` `StopTimer`, `_stop_prompt_changed`, `_process`; `ride_controller.gd` `stop_zone_end()`, read only): a ring and the seconds left = (zone end − distance) ÷ speed. The ring turns yellow in the last 3 s. The ride rules are unchanged.
+- **Joystick** (`touch_controls.gd`): knob opacity is `[ui] joystick_alpha` 0.35 (was 0.45), base a third of that (was 0.15). The Draft 7 full-rect fix stays.
+- **New cues** (`audio_cues.gd`; placeholder .wav from `make_placeholder_sounds.gd`; add them to the audio Sheet): `stop_tick`, `stop_tick_fast`, `stop_expire`, `honk_car`, `honk_bus`, `honk_auto`.
+
+**Checks run:**
+- No new errors.
+- Markers hidden.
+- Stop zone 1 passed without stopping: the timer showed 8 → 1, 7 ticks, 1 expire sound. Rage glowed (alpha 0.97). The message reads "NO STOP AT SHOP 1: driver annoyed".
+- Snap: personality 40, icon level 2, no banner.
+- Fight: 3 health glows; Player 1 at 0.000 m; execute icon shown.
+- Pictures in `docs/draft14/u1_*`.
+
+**Not run:** each switch set to false, a full ride, fps and draw calls, the phone.
+
+**If it looks wrong, check:**
+- glow too strong or weak → `[d14_hud] rage_glow_*` / `health_glow_*`;
+- the timer's seconds look off → `hud.gd` `_seconds_to` (uses the auto's current speed);
+- the stick too faint → `[ui] joystick_alpha`.
+
+## 2026-12-20: Draft 14 U2, yard arrivals (`[arrivals]`)
+**What it does** (yard only):
+- Drivers B–F still come in 5 autos. 3 park as before (the middle 3 of the old row) and bring one NPC each.
+- 2 autos (drivers only) swing across the middle of the yard road on the entrance side, 25 m from the fight.
+- When the autos have parked, 2 cars (`VehicleShapes.car`, a box collider like the autos') drive up in the two lanes. They stop 7 m behind the blockers, honk 2–3 times each (`honk_car`), and their NPCs get out and walk to bystander spots.
+
+**Police conflict, settled:** the blockers and cars are on the entrance side; the police come from the far end and stop past the fight. Police timing unchanged.
+
+**Functions touched:**
+- `d4_reinforcements.gd`: new vars `block_spots` and `blockers`; `_send_autos` (uses the middle 3 spots and `_send_blocker` when `block_spots` is set); new `_send_blocker` and `npc_autos`.
+- `d5_crowd.gd`: new `expected_later` (the top-up leaves room for the car NPCs); new `arrive_one_from`.
+- `d5_session.gd`: the crowd takes NPCs from `reinforcements.npc_autos()`; it builds `D14Arrivals` when `D14Arrivals.wanted()`.
+- New `scripts/draft5/d14_arrivals.gd`.
+
+With `[arrivals] enabled = false`, or outside the yard, `block_spots` stays empty and everything runs as in Draft 12. The debug `arrive_now` (N) keeps the old 5 autos.
+
+**Checks run** (lane snap, real first strike and call):
+- Autos: 3 parked level with the fight (sides as before), 2 across the road (yaw −90°) 24.4 m back on the entrance side.
+- Cars stopped 34.3 m back; 5 honks; 2 NPCs out.
+- Crowd: 5 originals and 5 bystanders, 0 extra walk-ins.
+- The nearest blocking vehicle is 25.1 m from the fight centre (ring 13 m).
+- Police called at 00:00 from the far end; Player 1 at 0.000 m.
+- Pictures in `docs/draft14/u2_*`.
+
+**Not run:** `[arrivals] enabled = false`, a fight on the main road, a full fight to the end with the crowd joining.
+
+**If it looks wrong, check:**
+- cars or autos too close → `[arrivals] block_distance` / `car_gap`;
+- the crowd count is off → `d5_crowd.gd` `expected_later` / `_top_up`.
+
+## 2026-12-20: Draft 14 U3, traffic jam and honks (`[jam]`)
+**What it does:** a new `scripts/world/traffic_jam.gd`, built by `road_builder.gd` `_build_env_traffic` as "TrafficJam" in place of BackgroundTraffic. `[jam] enabled = false` gives the Draft 9 traffic back.
+- 562 vehicles bumper to bumper in both far lanes: car 170, auto 167, scooter 103, bus 64, lorry 58.
+- Uneven gaps (1.4–3.2 m), small sideways wobble, scooters squeezed to the lane edges.
+- One `MultiMeshInstance3D` per kind: 5 draw calls, no shadows, no collision.
+- Each kind is baked to one surface with vertex colours; body parts take a palette colour per vehicle.
+- A shader moves everything: an average 0.8–1.1 m/s per lane, with a stop-and-go wave (`wave`, `wave_k`) so each vehicle goes 0 → about 2 m/s and back. The queue wraps round at the ends. No per-vehicle script, no CPU movement.
+- It is a child of the main road, so it is hidden in the yard.
+
+**Honks:** 4 `AudioStreamPlayer3D` placed along the jam within ±45 m of the camera.
+- A random `honk_car` / `honk_auto` / `honk_bus` every 0.6–2.5 s, with varied pitch and volume.
+- Only while the main road shows; a missing file stays silent; they go with the scene on restart.
+
+**Checks run:**
+
+| | Old traffic | Jam |
+|---|---|---|
+| Road nodes | 1,128 | 1,113 |
+| Draw calls | 988 | 975 |
+| fps | 60.1 | 59.4 |
+| Primitives | 687 k | 943 k |
+
+- Vehicles crawl (two pictures 4 s apart, `docs/draft14/u3_*`).
+- 5 honks in 10 s of riding.
+- Yard: the jam is hidden, 0 honks in 8 s, Player 1 at 0.000 m.
+
+**Phone note:** the jam adds about 256 k triangles because the whole 1.9 km is always drawn. If the phone struggles, raise `[jam] gap_min` / `gap_max` (fewer vehicles) or shorten `from` / `to`.
+
+**Not run:** a main-road fight with honks, the phone.
+
+**If it looks wrong, check:**
+- vehicles overlap → lower `[jam] wave_k` or raise `gap_min`;
+- too many honks → `honk_every_*`.
+
+## 2026-12-20: Draft 14 U4–U7, the combat tutorial and the Combat Guide (`[tutorial]`, `[combat_guide]`)
+
+### What it does
+- **First start:** the game starts in the fight yard with a practice round, before the ride.
+  - Driver A (the ride's `Driver` node) stands at the side and talks through 12 lessons.
+  - Five practice drivers (the real `D4Driver`, builds from `[tutorial] practice_builds`) attack only when a lesson says so.
+- **Lesson end and fails:**
+  - Each lesson ends when the player has done the thing.
+  - After 3 failed tries a hint shows; after 5, "Skip this lesson".
+  - A failed try is the lesson's own fail (hit, combo broken, the call got through, the execution window missed) or 25 s with no pass.
+- **Skip and replay:**
+  - "Skip tutorial" is always on screen. It asks "Skip the tutorial?" Yes / No, with the game paused while it asks.
+  - After the last lesson: a line, a fade, then the scene reloads exactly like a restart, and the ride starts.
+  - The "done" flag is in `user://tutorial.cfg`, so later starts go straight to the ride.
+  - Replay from the pause menu.
+- **Controls in the lines:** `{attack}` etc. come from the touch button names on a phone and from the **input map** on a computer (`TutorialUI.label_for`). No key name is written in code.
+- **Input map:** gains `taunt` (E) and `execute` (G), for the labels only. `d5_session.gd` still reads its own keys, so play is unchanged.
+- **Pause menu** (when `[tutorial] enabled`): COMBAT GUIDE and REPLAY TUTORIAL under RESUME.
+  - The guide has 19 cards (icon, name, two lines, the real control), plus Replay and Back.
+  - Esc closes the guide first.
+- **`[tutorial] enabled = false`:** the game starts exactly as before, and the two pause buttons aren't made.
+
+### Files
+**New** (`scripts/tutorial/`):
+- `tutorial_mode.gd` (`TutorialMode`): the mode, the lessons, the flag;
+- `tutorial_ui.gd` (`TutorialUI`): subtitle box, hint, Skip, highlight ring, OK, fade;
+- `combat_guide.gd` (`CombatGuide`).
+
+**Changed:**
+- `main.gd` `_ready`: when `TutorialMode.wanted()`, it starts the tutorial and returns before the rain node and `ride.start_ride()`. New var `tutorial`.
+- `personality.gd`: pause panel buttons; `_open_guide`, `_close_guide`, `guide_open`, `replay_tutorial`; `toggle_pause` closes the guide first.
+- `project.godot`: input actions `taunt`, `execute`.
+- `data/draft4.cfg`: `[tutorial]` (all lines and numbers), `[combat_guide]` (cards).
+
+### What the tutorial overrides
+All of it is on the tutorial's own fight objects. None is a config value, and the reload at the end throws it all away. The real fight code is unchanged.
+- `D4Ending.counting` kept false: no countdown, no police. `D4Hud.countdown_label` hidden, except lesson 12 (frozen at `clock_seconds`).
+- `D4Player.set_health(max)` below `refill_below` and at each lesson start: Player 1 can't die.
+- `D4Reinforcements.builds` set, then `arrive_now()`, then `D5Crowd.arrive_from_autos`: drivers and bystanders from the start, no phone call.
+- The fight's own Driver A: `D4Fight.drivers.erase`, hidden and stopped.
+- `D5Brain`: `_fill_wait` held off. `TutorialMode._drive_brain` hands out the slots and sets `force_next` (light or heavy).
+  - Lesson 4 sets `_w.heavy_member_chance` to 1.
+  - Lessons 11 and 12 give the brain back.
+- `D6Attacks.force = "none"` (lesson 5: `"charge"`, then `"grab"`) and `opening_done = true`.
+- `D5Joins` processing off until lesson 11. Lesson 11 calls `join_hostile` and `start_backup_call`, then `join_ally`.
+- From lesson 8: `D4Driver._needed = [knockdown_strikes]`. `_keep_one()`: the last driver standing can't be knocked down, so the practice fight never ends.
+- No rain: `EnvRain` is not made, and the rain only starts with a snap.
+
+### Cues
+`tut_line` and `tut_pass` are played by name with no files. They stay silent and are not in `CUE_NAMES`, so there are no startup warnings. Add them to `audio_cues.gd` `CUE_NAMES` when the audio exists.
+
+### Checks run
+- Lessons passed **by a test bot actually playing**: 1–6 and 8–11 (lesson 7 skipped on purpose by the test, to check the hint and Skip this lesson).
+- Hint after 3 fails, Skip this lesson after 5.
+- Lesson 12 pauses, shows 3:30 with the ring, and waits for OK.
+- End: fade, ride starts, flag saved; the second start skips the tutorial.
+- Replay from the guide works. Skip shows the dialog; No resumes, Yes starts the ride.
+- `[tutorial] enabled = false`: the ride starts.
+- The ride, lane snap and yard fight (with U2 arrivals) are unchanged: Player 1 at 0.000 m, police at 00:00.
+- No new errors.
+- Pictures in `docs/draft14/u4_*`, `u7_*`.
+
+### Store rating
+Lesson 10 uses the real execution (blood and head, `[d6_execute] gore`). This is a store age-rating risk; see the gore-settings reminder for Draft 18.
+
+### Not run
+- A phone, and touch input on a phone.
+- Lesson 7 passed by play.
+- Each lesson's fail case one by one.
+
+### If it looks wrong, check
+- Lines and numbers → `[tutorial]`.
+- Who attacks → `tutorial_mode.gd` `_lesson` / `_drive_brain`.
+- The ring in the wrong place → `tutorial_ui.gd` `_target_control`.
+- The tutorial won't come back → delete `user://tutorial.cfg` (`%APPDATA%\Godot\app_userdata\Last Ride\tutorial.cfg`) or use REPLAY TUTORIAL.
+
+## 2026-12-20: Draft 14 U8, phone APK
+- `export_presets.cfg` preset 2 ("Android Road Phone"): version/code 140, version/name "Draft 14".
+- Built with `--export-debug` (no release keystore on this laptop; `--export-release` stops at "Could not find release keystore").
+- Output: `build/last_ride_road_phone.apk`, 126 MB. It contains the tutorial, guide, jam, arrivals scripts and the honk sounds (checked with `jar tf`).
+- **Not run on a phone.** Touch buttons and the tutorial were only tested on the desktop.
+- **Open points for the designer:**
+  - The taunt line (`[tutorial] l9_done`) says "20 seconds". The game's `[d5_taunt] cooldown` is 23 s.
+  - The jam adds about 256 k triangles (see the U3 entry for the knobs).

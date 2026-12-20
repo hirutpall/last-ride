@@ -94,6 +94,16 @@ var _reply_colors: Array[Color] = []
 var _ring: CountdownRing
 var _flash_label: Label
 var _flash_tween: Tween
+## Draft 14: the rage bar's glow ([d14_hud] rage_glow).
+var _rage_glow: Panel
+var _rage_glow_tween: Tween
+## Draft 14: the STOP timer ([d14_hud] stop_timer).
+var _stop_timer: StopTimer
+var _stop_end := -1.0  # where the zone ends (m), while the button shows
+var _stop_total := 0.0  # seconds left when it appeared (the full ring)
+var _stop_last_second := -1
+var stop_ticks := 0  # for tests
+var stop_expires := 0
 var _subtitle: Label
 var _subtitle_timer: Timer
 
@@ -141,6 +151,10 @@ func _build_rage_bar(root: Control) -> void:
 	var title := _make_label("RAGE", Color.WHITE)
 	title.position = SCREEN_MARGIN
 	root.add_child(title)
+
+	if _d14("rage_glow"):  # Draft 14: a glow round the bar and its frame
+		_rage_glow = _make_glow(SCREEN_MARGIN + Vector2(0, 44), BAR_SIZE)
+		root.add_child(_rage_glow)
 
 	var back := ColorRect.new()
 	back.name = "RageBar"
@@ -199,6 +213,12 @@ func _build_stop_button(root: Control) -> void:
 	_stop_button.pressed.connect(func() -> void: stop_button_pressed.emit())
 	_stop_button.visible = false
 	root.add_child(_stop_button)
+	if _d14("stop_timer"):  # Draft 14: the ring and seconds left
+		_stop_timer = StopTimer.new()
+		_stop_timer.name = "StopTimer"
+		_stop_timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_stop_timer.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_stop_button.add_child(_stop_timer)
 
 
 func _build_message_line(root: Control) -> void:
@@ -218,6 +238,8 @@ func _build_message_line(root: Control) -> void:
 
 ## Shows STOP, FORCE STOP or nothing (values of RideController.Prompt).
 func set_prompt(prompt: RideController.Prompt) -> void:
+	if _stop_timer:
+		_stop_prompt_changed(prompt != RideController.Prompt.NONE)
 	match prompt:
 		RideController.Prompt.STOP:
 			_stop_button.text = "STOP"
@@ -440,11 +462,13 @@ func show_conversation_result(left_was_picked: bool, reply_text: String, rage_ch
 	for button in _reply_buttons:
 		button.disabled = true
 		button.visible = false
-	_bubble_result.text = "%sYou: “%s”   (rage %+d)" % [
-			"TIME'S UP! Random pick:  " if timed_out else "", reply_text, roundi(rage_change)]
+	_bubble_result.text = "%sYou: “%s”%s" % [
+			"TIME'S UP! Random pick:  " if timed_out else "", reply_text,
+			"" if _d14("rage_glow") else "   (rage %+d)" % roundi(rage_change)]
 	_fit_text(_bubble_result, _bubble_result.text, 40, 30, 40)
 	_bubble_result.add_theme_color_override("font_color", color.darkened(0.2))
-	flash_rage_change(rage_change)
+	if not _d14("rage_glow"):  # Draft 14: the bar glows instead (_on_rage_changed)
+		flash_rage_change(rage_change)
 
 
 ## Designer change 2026-12-20 (longer conversation lines): text longer than
@@ -675,8 +699,10 @@ func _style_button(button: Button, color: Color, corner_radius: int) -> void:
 		button.add_theme_stylebox_override(state_name, box)
 
 
-func _on_rage_changed(_new_value: float, _old_value: float) -> void:
+func _on_rage_changed(new_value: float, old_value: float) -> void:
 	_show_rage(true)
+	if _rage_glow and not is_equal_approx(new_value, old_value):
+		_flash_rage_glow(new_value - old_value)
 
 
 func _on_tokens_changed(_new_value: float, _old_value: float) -> void:
@@ -712,3 +738,130 @@ func _make_label(text: String, color: Color, font_size: int = FONT_SIZE) -> Labe
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 8)
 	return label
+
+
+# --- Draft 14: HUD polish ([d14_hud]) -----------------------------------------
+
+func _d14(key: String) -> bool:
+	return Config.has_value("d14_hud", key) and bool(Config.value("d14_hud", key))
+
+
+## A soft glow frame round a bar at `at` (size `bar`), invisible until flashed.
+static func _make_glow(at: Vector2, bar: Vector2) -> Panel:
+	var glow := Panel.new()
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.position = at - Vector2(4, 4)
+	glow.size = bar + Vector2(8, 8)
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(1, 1, 1, 0.35)
+	box.border_color = Color.WHITE
+	box.set_border_width_all(4)
+	box.set_corner_radius_all(6)
+	box.shadow_color = Color(1, 1, 1, 0.9)
+	box.shadow_size = 18
+	glow.add_theme_stylebox_override("panel", box)
+	glow.modulate.a = 0.0
+	return glow
+
+
+## Flashes `glow` in `color`, at `strength` (0..1), fading over `time` s.
+static func flash_glow(glow: Control, color: Color, strength: float, time: float, old: Tween) -> Tween:
+	if old and old.is_valid():
+		old.kill()
+	var box := glow.get_theme_stylebox("panel") as StyleBoxFlat
+	if box:
+		box.bg_color = Color(color.r, color.g, color.b, 0.35)
+		box.border_color = color
+		box.shadow_color = Color(color.r, color.g, color.b, 0.9)
+	glow.modulate.a = clampf(strength, 0.0, 1.0)
+	var t := glow.create_tween()
+	t.tween_property(glow, "modulate:a", 0.0, time).set_ease(Tween.EASE_IN)
+	return t
+
+
+## The rage moved by `change` points: green glow for a drop, red for a rise,
+## stronger for bigger changes. The meter itself is untouched.
+func _flash_rage_glow(change: float) -> void:
+	var full := maxf(float(Config.value("d14_hud", "rage_glow_full_at")), 0.01)
+	var strength := maxf(float(Config.value("d14_hud", "rage_glow_min")), absf(change) / full)
+	var color: Color = Config.value("d14_hud", "rage_up_color" if change > 0.0 else "rage_down_color")
+	_rage_glow_tween = flash_glow(_rage_glow, color, strength, float(Config.value("d14_hud", "rage_glow_time")), _rage_glow_tween)
+
+
+## Read by tests: the rage glow's strength now (0 = not showing).
+func rage_glow_alpha() -> float:
+	return _rage_glow.modulate.a if _rage_glow else 0.0
+
+
+## Draft 14: the STOP button appeared (`showing`) or went away. If it went
+## away because the auto drove out of the zone unused, stop_expire plays.
+func _stop_prompt_changed(showing: bool) -> void:
+	var main := get_parent()
+	var ride: RideController = main.get("ride")
+	var auto: Node = main.get("auto")
+	if ride == null or auto == null:
+		return
+	if showing:
+		if _stop_end < 0.0:  # a new zone (STOP -> FORCE STOP keeps the clock)
+			_stop_end = ride.stop_zone_end()
+			_stop_total = maxf(_seconds_to(_stop_end, auto), 0.1)
+			_stop_last_second = -1
+		return
+	if _stop_end >= 0.0 and float(auto.get("distance")) >= _stop_end - 0.5:
+		AudioCues.play("stop_expire")  # left the zone without stopping
+		stop_expires += 1
+	_stop_end = -1.0
+	_stop_timer.set_time(0.0, 1.0)
+
+
+func _seconds_to(end: float, auto: Node) -> float:
+	return (end - float(auto.get("distance"))) / maxf(float(auto.get("current_speed")), 1.0)
+
+
+func _process(_delta: float) -> void:
+	if _stop_timer == null or _stop_end < 0.0 or not _stop_button.visible:
+		return
+	var auto: Node = get_parent().get("auto")
+	var left := maxf(_seconds_to(_stop_end, auto), 0.0)
+	_stop_timer.set_time(left, _stop_total)
+	var second := ceili(left)
+	if second != _stop_last_second:
+		if _stop_last_second >= 0 and second < _stop_last_second:
+			AudioCues.play("stop_tick_fast" if left <= float(Config.value("d14_hud", "stop_fast_from")) else "stop_tick")
+			stop_ticks += 1
+		_stop_last_second = second
+
+
+## Read by tests: the seconds the STOP timer shows (-1 = not showing).
+func stop_timer_seconds() -> int:
+	return _stop_timer.seconds if _stop_timer and _stop_end >= 0.0 and _stop_button.visible else -1
+
+
+## Draft 14: the ring round the STOP button (the share of the zone's time
+## left) and the seconds left, under the word STOP.
+class StopTimer extends Control:
+	var share := 0.0
+	var seconds := 0
+
+	func set_time(left: float, total: float) -> void:
+		share = clampf(left / maxf(total, 0.01), 0.0, 1.0)
+		seconds = ceili(left)
+		queue_redraw()
+
+	func _draw() -> void:
+		var mid := size * 0.5
+		var w := float(Config.value("d14_hud", "stop_ring_width"))
+		var r := minf(size.x, size.y) * 0.5 - w * 0.5 - 4.0
+		var col: Color = Config.value("d14_hud", "stop_ring_color")
+		draw_arc(mid, r, 0.0, TAU, 64, Color(0, 0, 0, 0.35), w, true)
+		if share > 0.0:
+			var fast := seconds <= int(Config.value("d14_hud", "stop_fast_from"))
+			var c := Color(1.0, 0.85, 0.2, col.a) if fast else col
+			draw_arc(mid, r, -PI / 2.0, -PI / 2.0 + TAU * share, 64, c, w, true)
+		if seconds > 0:
+			var font := get_theme_default_font()
+			var text := "%d" % seconds
+			var fs := 44
+			var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string_outline(font, Vector2(mid.x - tw * 0.5, size.y * 0.86), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color.BLACK)
+			draw_string(font, Vector2(mid.x - tw * 0.5, size.y * 0.86), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)

@@ -19,6 +19,8 @@ var reckless: D5Reckless
 var taunt: D5Taunt
 var taunt_button: D5TauntButton
 var crowd: D5Crowd
+## Draft 14 U2: the yard arrivals (null outside the yard or with [arrivals] off).
+var arrivals: D14Arrivals
 var pulling: D5Pulling
 var joins: D5Joins
 var audio5: D5Audio
@@ -73,7 +75,12 @@ func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_dir
 	crowd.name = "Crowd"
 	add_child(crowd)
 	crowd.begin(fight, Vector3(road_point.x, 0.0, road_point.z), road_direction.normalized())
-	reinforcements.arrived.connect(func() -> void: crowd.arrive_from_autos(reinforcements.autos))
+	reinforcements.arrived.connect(func() -> void: crowd.arrive_from_autos(reinforcements.npc_autos()))  # (Draft 14: not the blocking autos)
+	if D14Arrivals.wanted():  # Draft 14 U2: two autos block the road, two cars bring two NPCs
+		arrivals = D14Arrivals.new()
+		arrivals.name = "Arrivals"
+		add_child(arrivals)
+		arrivals.begin(reinforcements, crowd, fight, road_point, road_direction)
 	pulling = D5Pulling.new()
 	pulling.name = "Pulling"
 	add_child(pulling)

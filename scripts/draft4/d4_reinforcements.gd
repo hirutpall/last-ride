@@ -42,6 +42,11 @@ var autos: Array[Node3D] = []
 ## vehicle_gap metres between a parked auto and one of these, and the
 ## navigation steers round them too.
 var keep_clear: Array = []
+## Draft 14 ([arrivals], set by D14Arrivals before the call): two transforms
+## where two of the five autos park ACROSS the road (drivers only, no NPC).
+var block_spots: Array = []
+## Draft 14: those two autos once parked (the crowd skips them).
+var blockers: Array[Node3D] = []
 
 
 func begin(f: D4Fight, maker: Callable, on_road: Vector3, along: Vector3, driver_builds: Array) -> void:
@@ -84,6 +89,9 @@ func _send_autos() -> void:
 	var spots := parking_spots()
 	var side := _side()
 	var from_back: int = Config.value("reinforcements", "autos_from_back")
+	if block_spots.size() == 2 and spots.size() == 5:  # Draft 14: three park as before, two block the road
+		spots = spots.slice(1, 4)
+		from_back = mini(from_back, 1)
 	for i in spots.size():
 		var spot: Vector3 = spots[i]
 		# The first spots (behind) are filled from behind, the rest from ahead:
@@ -100,6 +108,9 @@ func _send_autos() -> void:
 				.set_trans(Tween.TRANS_LINEAR)
 		tween.tween_property(auto, "global_position", spot, arrive * turn_in) \
 				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if block_spots.size() == 2 and autos.size() == 3:
+		for b: Transform3D in block_spots:
+			_send_blocker(b, arrive, behind)
 	await get_tree().create_timer(arrive).timeout
 	if phase != Phase.AUTOS:
 		return
@@ -231,3 +242,29 @@ static func _box_gap(a: Transform3D, b: Transform3D, fp: Vector2) -> float:
 			var dz := maxf(absf(l.z) - fp.y / 2.0, 0.0)
 			best = minf(best, Vector2(dx, dz).length())
 	return best
+
+
+## Draft 14: an auto drives in from the entrance side along the road, then
+## swings across it and stops at `spot` (a transform across the road).
+func _send_blocker(spot: Transform3D, arrive: float, behind: float) -> void:
+	var auto := _make_auto()
+	blockers.append(auto)
+	var start := spot.origin - road_direction * behind
+	var near := spot.origin - road_direction * 3.0
+	auto.global_position = start
+	auto.rotation.y = atan2(-road_direction.x, -road_direction.z)
+	var end_yaw := auto.rotation.y + wrapf(spot.basis.get_euler().y - auto.rotation.y, -PI, PI)
+	var turn_in := float(Config.value("d4_parking", "turn_in"))
+	var tween := create_tween()
+	tween.tween_property(auto, "global_position", near, arrive * (1.0 - turn_in)).set_trans(Tween.TRANS_LINEAR)
+	tween.tween_property(auto, "global_position", spot.origin, arrive * turn_in).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(auto, "rotation:y", end_yaw, arrive * turn_in)
+
+
+## Draft 14: the autos that bring an NPC (all of them, unless two block the road).
+func npc_autos() -> Array:
+	var out: Array = []
+	for a in autos:
+		if not blockers.has(a):
+			out.append(a)
+	return out

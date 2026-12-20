@@ -137,7 +137,7 @@ func _skip_zone(zone: int) -> void:
 		Meters.rage.add(penalty)
 		_start_confrontation("skipped the last stop")
 		return
-	message_shown.emit("NO STOP AT SHOP %d: driver annoyed  (rage +%d)" % [zone + 1, int(penalty)])
+	message_shown.emit("NO STOP AT SHOP %d: driver annoyed%s" % [zone + 1, _rage_words(penalty)])
 	Meters.rage.add(penalty)  # may start the confrontation (see _on_rage_changed)
 
 
@@ -177,8 +177,8 @@ func _accept_stop(extra_rage: float) -> void:
 	state = State.PULLING_IN
 	current_shop = zone  # zone N leads to shop N
 	_update_prompt()
-	message_shown.emit("STOP %d: driver pulls in at shop %d  (rage +%d)" % [
-		stop_count, zone + 1, int(penalty + extra_rage)])
+	message_shown.emit("STOP %d: driver pulls in at shop %d%s" % [
+		stop_count, zone + 1, _rage_words(penalty + extra_rage)])
 	_auto.pull_over(_shop_positions[zone], _road.parking_side())
 
 
@@ -216,3 +216,17 @@ func _update_prompt() -> void:
 	if wanted != prompt:
 		prompt = wanted
 		prompt_changed.emit(prompt)
+
+
+## Draft 14 ([d14_hud] rage_glow): the "(rage +N)" part of a message, or
+## nothing once the rage bar shows changes with its glow instead.
+func _rage_words(amount: float) -> String:
+	if Config.has_value("d14_hud", "rage_glow") and bool(Config.value("d14_hud", "rage_glow")):
+		return ""
+	return "  (rage +%d)" % int(amount)
+
+
+## Draft 14 (the STOP timer, read only): where the stop zone the auto is in
+## ends, or -1 if it is in none (or has used it).
+func stop_zone_end() -> float:
+	return float(_zone_ends[current_zone]) if current_zone >= 0 else -1.0

@@ -51,10 +51,13 @@ func _ready() -> void:
 	_stick_area.gui_input.connect(_on_stick_input)
 	add_child(_stick_area)
 
-	_stick_base = _make_circle(STICK_RADIUS * 2.0, Color(1, 1, 1, 0.15))
+	# Draft 14 ([ui] joystick_alpha): the knob's opacity; the base keeps a third of it
+	# (Draft 12: knob 0.45, base 0.15).
+	var knob_a := float(Config.value("ui", "joystick_alpha")) if Config.has_value("ui", "joystick_alpha") else 0.45
+	_stick_base = _make_circle(STICK_RADIUS * 2.0, Color(1, 1, 1, knob_a / 3.0))
 	_stick_base.position = Vector2.ONE * (STICK_AREA_SIZE / 2.0 - STICK_RADIUS)
 	_stick_area.add_child(_stick_base)
-	_knob = _make_circle(KNOB_SIZE, Color(1, 1, 1, 0.45))
+	_knob = _make_circle(KNOB_SIZE, Color(1, 1, 1, knob_a))
 	_stick_area.add_child(_knob)
 	_reset_stick()
 

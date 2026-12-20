@@ -45,6 +45,12 @@ var _last_health := -1.0
 var heal_flashes := 0
 var _health_text: Label
 var _low_fraction := 0.25
+## Draft 14 ([d14_hud] health_glow): a glow (and a shake on damage) on the bar.
+const _HUD_SCRIPT := preload("res://scripts/ui/hud.gd")
+var _health_glow: Panel
+var _health_glow_tween: Tween
+var _health_shake_tween: Tween
+var health_glows := 0  # for tests
 var _end_screen: Control
 
 
@@ -185,6 +191,9 @@ func _make_health_bar() -> void:
 	_health_back.position = Vector2(40, 30)
 	_health_back.size = HEALTH_BAR_SIZE + Vector2(6, 6)
 	_health_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if Config.has_value("d14_hud", "health_glow") and bool(Config.value("d14_hud", "health_glow")):
+		_health_glow = _HUD_SCRIPT._make_glow(_health_back.position, _health_back.size)
+		_root.add_child(_health_glow)  # (behind the bar)
 	_root.add_child(_health_back)
 	_health_fill = ColorRect.new()
 	_health_fill.position = Vector2(3, 3)
@@ -221,6 +230,8 @@ func set_health(health: float, max_health: float) -> void:
 		_health_fill.modulate = Config.value("d7_heal", "flash_color") * 2.0
 		create_tween().tween_property(_health_fill, "modulate", Color.WHITE, t)
 		heal_flashes += 1
+	if _health_glow and _last_health >= 0.0 and absf(health - _last_health) > 0.5 and max_health > 0.0:
+		_glow_health(health - _last_health, max_health)
 	_last_health = health
 
 
@@ -285,3 +296,22 @@ func set_countdown(seconds: float) -> void:
 static func clock(seconds: float) -> String:
 	var s := ceili(maxf(seconds, 0.0))
 	return "%d:%02d" % [s / 60, s % 60]
+
+
+## Draft 14: health changed by `change`: a green glow on a heal, a red glow and
+## a small shake on damage, stronger for bigger changes (on the 100 scale).
+func _glow_health(change: float, max_health: float) -> void:
+	var full := maxf(float(Config.value("d14_hud", "health_glow_full_at")), 0.01)
+	var strength := clampf(0.35 + absf(change) / max_health * 100.0 / full, 0.35, 1.0)
+	var color: Color = Config.value("d14_hud", "health_heal_color" if change > 0.0 else "health_damage_color")
+	_health_glow_tween = _HUD_SCRIPT.flash_glow(_health_glow, color, strength, float(Config.value("d14_hud", "health_glow_time")), _health_glow_tween)
+	health_glows += 1
+	if change < 0.0:
+		if _health_shake_tween and _health_shake_tween.is_valid():
+			_health_shake_tween.kill()
+		var home := Vector2(40, 30)
+		var amp := float(Config.value("d14_hud", "health_shake")) * strength
+		_health_shake_tween = create_tween()
+		for i in 4:
+			_health_shake_tween.tween_property(_health_back, "position", home + Vector2(amp * (1.0 if i % 2 == 0 else -1.0), 0.0), 0.04)
+		_health_shake_tween.tween_property(_health_back, "position", home, 0.04)

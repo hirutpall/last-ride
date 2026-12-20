@@ -45,6 +45,8 @@ var _brake_wait := 0.0
 ## The Draft 3 fight, once it has started (null before).
 var freeflow: FreeflowSession
 var d4: D4Session  # Draft 4 fight ([draft4] fight = true)
+## Draft 14: the combat tutorial, while it runs (null otherwise).
+var tutorial: TutorialMode
 
 @onready var auto: AutoRickshaw = $AutoRickshaw
 @onready var ride: RideController = $RideController
@@ -104,6 +106,13 @@ func _ready() -> void:
 	player.view = follow_camera
 	driver.look_target = player
 	hud.touch_controls.look_dragged.connect(follow_camera.add_look)
+
+	if TutorialMode.wanted():  # Draft 14: the combat tutorial first ([tutorial])
+		tutorial = TutorialMode.new()
+		tutorial.name = "Tutorial"
+		add_child(tutorial)
+		tutorial.begin(self)
+		return
 
 	if Config.has_value("env_rain", "enabled") and bool(Config.value("env_rain", "enabled")):
 		var rain := Node3D.new()  # Draft 12: rain from the snap on ([env_rain])

@@ -117,6 +117,13 @@ func _initialize() -> void:
 		"dodge_wind": _whoosh(450.0, 2600.0, 0.32, 0.45),
 		# Draft 7 Milestone 6: a cloth rustle layered on each landed strike (D7HitWeight).
 		"hit_cloth": _whoosh(2600.0, 900.0, 0.12, 0.35),
+		# Draft 14: the STOP timer, and honks (the jam and the yard cars).
+		"stop_tick": _wav(_bell(1300.0, 0.05, 0.3, 90.0)),
+		"stop_tick_fast": _wav(_bell(1900.0, 0.06, 0.4, 80.0)),
+		"stop_expire": _stop_expire(),
+		"honk_car": _honk(420.0, [0.32], 0.45),
+		"honk_bus": _honk(220.0, [0.7], 0.5),
+		"honk_auto": _honk(640.0, [0.12, 0.12], 0.4),
 	}
 	for cue_name: String in sounds:
 		var path := ProjectSettings.globalize_path(FOLDER + cue_name + ".wav")
@@ -787,4 +794,35 @@ func _stomp_grind() -> AudioStreamWAV:
 			# Three grinds (out, in, out): the scrape swells and fades each time.
 			scrape = low * absf(sin(PI * (t - 0.1) / 0.15)) * 0.5 * exp(-(t - 0.1) * 2.0)
 		s.append(thud + scrape)
+	return _wav(s)
+
+
+# --- Draft 14 -------------------------------------------------------------------
+
+## The stop zone was left unused: a low falling two-note buzz.
+func _stop_expire() -> AudioStreamWAV:
+	var s := PackedFloat32Array()
+	_append(s, _bell(520.0, 0.16, 0.45, 12.0))
+	_append(s, _bell(350.0, 0.3, 0.45, 9.0))
+	return _wav(s)
+
+
+## A horn: two detuned buzzy tones (a major third apart, like a two-tone
+## horn), one burst per entry in `bursts` (seconds each), short gaps between.
+func _honk(freq: float, bursts: Array, volume: float) -> AudioStreamWAV:
+	var s := PackedFloat32Array()
+	for b in bursts.size():
+		var n := int(RATE * float(bursts[b]))
+		for i in n:
+			var t := float(i) / RATE
+			var env := minf(1.0, t / 0.015) * minf(1.0, (float(n - i) / RATE) / 0.04)
+			var x := 0.0
+			for f: float in [freq, freq * 1.26]:
+				for h in 4:  # a few odd harmonics: buzzy, square-ish
+					var k := 2 * h + 1
+					x += sin(TAU * f * k * t) / k
+			s.append(volume * env * x * 0.35)
+		if b < bursts.size() - 1:
+			for i in int(RATE * 0.08):
+				s.append(0.0)
 	return _wav(s)

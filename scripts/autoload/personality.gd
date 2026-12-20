@@ -36,6 +36,7 @@ var _banner: Label
 var _pause_button: Button
 var _pause_panel: PanelContainer
 var _pause_level: Label
+var _guide: Control  # Draft 14 U7: the Combat Guide while open
 var _banner_tween: Tween
 var _icon: LevelIcon
 
@@ -132,6 +133,13 @@ func _move_to(v: int, why: String) -> void:
 	history.append("%s -> %d" % [why, value])
 	_save()
 	var now := level()
+	if LevelIcon.d14():  # Draft 14: no banner or level text; the icon pops on every point
+		if value != old:
+			_icon.pop(level_index(), signi(value - old))
+		if now != before:
+			AudioCues.play("level_sting")
+			level_changed.emit(now)
+		return
 	if now != before:
 		_icon.show_change(level_index(), signi(value - old))  # the HUD icon (level changes only)
 		_show_banner(now)
@@ -220,6 +228,22 @@ func _build_ui() -> void:
 	resume.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	resume.pressed.connect(toggle_pause)
 	box.add_child(resume)
+	if Config.has_value("tutorial", "enabled") and bool(Config.value("tutorial", "enabled")):
+		# Draft 14 U7: the Combat Guide and the tutorial replay.
+		_pause_panel.offset_left = -260.0  # (offsets: it is already on screen)
+		_pause_panel.offset_right = 260.0
+		_pause_panel.offset_top = -250.0
+		_pause_panel.offset_bottom = 250.0
+		box.add_theme_constant_override("separation", 18)
+		for item: Array in [["COMBAT GUIDE", _open_guide], ["REPLAY TUTORIAL", replay_tutorial]]:
+			var b := Button.new()
+			b.text = item[0]
+			b.focus_mode = Control.FOCUS_NONE
+			b.custom_minimum_size = Vector2(340, 70)
+			b.add_theme_font_size_override("font_size", 28)
+			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			b.pressed.connect(item[1])
+			box.add_child(b)
 
 
 func _show_banner(text: String) -> void:
@@ -236,10 +260,58 @@ func _show_banner(text: String) -> void:
 
 ## Esc or the pause button: pauses the game and shows the level.
 func toggle_pause() -> void:
+	if is_instance_valid(_guide):  # Draft 14 U7: Esc closes the guide first
+		_close_guide()
+		return
 	var tree := get_tree()
 	tree.paused = not tree.paused
 	_pause_panel.visible = tree.paused
 	_pause_level.text = "Personality: %s" % level()
+	_pause_level.visible = not LevelIcon.d14()  # Draft 14: no personality text
+
+
+## Draft 14 U7: the Combat Guide over the pause menu.
+func _open_guide() -> void:
+	if is_instance_valid(_guide):
+		return
+	var layer := CanvasLayer.new()  # above everything, the tutorial's subtitles too
+	layer.layer = 110
+	layer.name = "CombatGuideLayer"
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	_guide = load("res://scripts/tutorial/combat_guide.gd").new()
+	_guide.name = "CombatGuide"
+	layer.add_child(_guide)
+	_pause_panel.visible = false
+	_guide.back_pressed.connect(_close_guide)
+	_guide.replay_pressed.connect(replay_tutorial)
+
+
+func _close_guide() -> void:
+	if is_instance_valid(_guide):
+		_guide.get_parent().queue_free()  # (its layer)
+	_guide = null
+	_pause_panel.visible = get_tree().paused
+
+
+## Read by tests: the guide is open.
+func guide_open() -> bool:
+	return _guide != null and is_instance_valid(_guide)
+
+
+## Draft 14 U7: replay the tutorial: the scene reloads (as a restart) and the
+## tutorial runs first.
+func replay_tutorial() -> void:
+	load("res://scripts/tutorial/tutorial_mode.gd").replay_next = true
+	_close_guide()
+	get_tree().paused = false
+	_pause_panel.visible = false
+	var scene := get_tree().current_scene
+	if scene and scene.has_method("_restart"):
+		scene._restart()
+	else:
+		AudioCues.stop_all()
+		get_tree().reload_current_scene()
 
 
 ## Read by tests: the banner's text if it is showing, else "".
@@ -276,6 +348,21 @@ class LevelIcon extends Control:
 	var arrow := 0
 	var arrow_left := 0.0
 	var _pulse := 0.0
+	# Draft 14 ([d14_hud] personality_icon): a pop and a tint on every point change.
+	var _pop := 0.0  # seconds left of the pop
+	var _tint := 0.0  # 1 -> 0 as the tint settles
+	var _tint_dir := 0
+
+	static func d14() -> bool:
+		return Config.has_value("d14_hud", "personality_icon") and bool(Config.value("d14_hud", "personality_icon"))
+
+	## Draft 14: the meter moved (any amount): pop, tint green (down) or red (up).
+	func pop(new_level: int, direction: int) -> void:
+		level = maxi(new_level, 0)
+		_pop = float(Config.value("d14_hud", "icon_pop_time"))
+		_tint = 1.0
+		_tint_dir = direction
+		queue_redraw()
 
 	func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_ALWAYS
@@ -288,6 +375,11 @@ class LevelIcon extends Control:
 		queue_redraw()
 
 	func _process(delta: float) -> void:
+		if _pop > 0.0 or _tint > 0.0:
+			var dt := delta / maxf(Engine.time_scale, 0.01) if not get_tree().paused else delta
+			_pop = maxf(_pop - dt, 0.0)
+			_tint = maxf(_tint - dt / maxf(float(Config.value("d14_hud", "icon_tint_time")), 0.01), 0.0)
+			queue_redraw()
 		if arrow_left > 0.0 or _pulse > 0.0:
 			# real time, so slow motion and pausing don't stretch it
 			var real := delta / maxf(Engine.time_scale, 0.01) if not get_tree().paused else delta
@@ -296,6 +388,9 @@ class LevelIcon extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
+		if d14():
+			_draw_d14()
+			return
 		var colors: Array = Config.value("d6_personality", "icon_colors")
 		var c := Color(colors[clampi(level, 0, colors.size() - 1)])
 		var r := size.x * 0.5
@@ -326,6 +421,61 @@ class LevelIcon extends Control:
 			draw_colored_polygon(pts, col)
 			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), Color(0, 0, 0, a), 2.0, true)
 
+
+
+	## Draft 14: five stylised level icons drawn from shapes, on the level's
+	## badge colour: 0 Civilian (a person), 1 Bad Civilian (a fist),
+	## 2 Cracked Civilian (a cracked disc), 3 Dangerous (a warning sign),
+	## 4 Criminal (a skull). It pops 1.0 -> icon_pop_scale -> 1.0 over
+	## icon_pop_time s and is tinted green (down) or red (up) while it settles.
+	func _draw_d14() -> void:
+		var colors: Array = Config.value("d6_personality", "icon_colors")
+		var c := Color(colors[clampi(level, 0, colors.size() - 1)])
+		if _tint > 0.0 and _tint_dir != 0:
+			var t: Color = Config.value("d14_hud", "icon_up_color" if _tint_dir > 0 else "icon_down_color")
+			c = c.lerp(t, _tint)
+		var total := maxf(float(Config.value("d14_hud", "icon_pop_time")), 0.01)
+		var k := 1.0 - _pop / total  # 0 -> 1 over the pop
+		var s := 1.0 + (float(Config.value("d14_hud", "icon_pop_scale")) - 1.0) * sin(k * PI) if _pop > 0.0 else 1.0
+		var mid := size * 0.5
+		draw_set_transform(mid * (1.0 - s), 0.0, Vector2(s, s))
+		var r := size.x * 0.5
+		if _tint > 0.0 and _tint_dir != 0:  # the glow ring while it settles
+			draw_circle(mid, r * 1.12, Color(c.r, c.g, c.b, 0.45 * _tint))
+		draw_circle(mid, r, Color(0, 0, 0, 0.55))
+		draw_circle(mid, r * 0.86, c)
+		draw_arc(mid, r * 0.86, 0.0, TAU, 40, Color.BLACK, 3.0, true)
+		var ink := Color(0, 0, 0, 0.85)
+		match level:
+			0:  # a person: head and shoulders
+				draw_circle(mid + Vector2(0, -r * 0.22), r * 0.2, ink)
+				var sh := PackedVector2Array()
+				for i in 13:
+					var a := PI + PI * i / 12.0
+					sh.append(mid + Vector2(cos(a) * r * 0.42, r * 0.45 + sin(a) * r * 0.38))
+				draw_colored_polygon(sh, ink)
+			1:  # a fist: a block with four knuckles and a thumb
+				draw_rect(Rect2(mid + Vector2(-r * 0.38, -r * 0.12), Vector2(r * 0.76, r * 0.5)), ink)
+				for i in 4:
+					draw_circle(mid + Vector2(-r * 0.285 + r * 0.19 * i, -r * 0.16), r * 0.1, ink)
+				draw_rect(Rect2(mid + Vector2(-r * 0.46, r * 0.02), Vector2(r * 0.14, r * 0.3)), ink)
+			2:  # a cracked disc
+				draw_arc(mid, r * 0.45, 0.0, TAU, 32, ink, r * 0.12, true)
+				draw_polyline(PackedVector2Array([mid + Vector2(-r * 0.1, -r * 0.6), mid + Vector2(r * 0.08, -r * 0.2),
+						mid + Vector2(-r * 0.08, r * 0.05), mid + Vector2(r * 0.12, r * 0.6)]), ink, r * 0.09, true)
+			3:  # a warning sign: a triangle with "!"
+				var tri := PackedVector2Array([mid + Vector2(0, -r * 0.55), mid + Vector2(r * 0.55, r * 0.42), mid + Vector2(-r * 0.55, r * 0.42)])
+				draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), ink, r * 0.1, true)
+				draw_rect(Rect2(mid + Vector2(-r * 0.05, -r * 0.25), Vector2(r * 0.1, r * 0.38)), ink)
+				draw_circle(mid + Vector2(0, r * 0.26), r * 0.06, ink)
+			_:  # a skull
+				draw_circle(mid + Vector2(0, -r * 0.08), r * 0.4, ink)
+				draw_rect(Rect2(mid + Vector2(-r * 0.22, r * 0.18), Vector2(r * 0.44, r * 0.28)), ink)
+				draw_circle(mid + Vector2(-r * 0.16, -r * 0.08), r * 0.11, c)
+				draw_circle(mid + Vector2(r * 0.16, -r * 0.08), r * 0.11, c)
+				for i in 3:
+					draw_rect(Rect2(mid + Vector2(-r * 0.14 + r * 0.11 * i, r * 0.3), Vector2(r * 0.04, r * 0.16)), c)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 ## Draft 7 Milestone 7: the rage link ([d7_personality]). The first time the
 ## driver's rage reaches rage_link before the snap, the meter rises to at

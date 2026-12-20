@@ -50,6 +50,8 @@ const CUE_NAMES := [
 	"hit_cloth",
 	# Draft 12: the rain loop (env_rain.gd), faded in with the rain.
 	"rain_loop",
+	# Draft 14: the STOP timer, and honks (the jam, the yard cars).
+	"stop_tick", "stop_tick_fast", "stop_expire", "honk_car", "honk_bus", "honk_auto",
 ]
 ## Cues that repeat until stopped.
 const LOOPING_CUES := ["engine_rev", "player_low_health", "police_siren", "rain_loop"]

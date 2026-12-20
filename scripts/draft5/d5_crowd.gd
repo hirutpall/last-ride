@@ -29,6 +29,9 @@ var everyone: Array = []
 var originals: Array = []
 var bystanders: Array = []
 var replacements := 0
+## Draft 14 ([arrivals]): NPCs still on their way (in the cars). The top-up to
+## five bystanders leaves room for them.
+var expected_later := 0
 var _looks := 0
 ## Draft 6: the waiting spots, and who has each one (spot index -> NPC).
 var spots: Array[Vector3] = []
@@ -101,7 +104,7 @@ func take_from_bystanders(n: D5Npc) -> void:
 func _top_up() -> void:
 	if originals.is_empty():
 		return
-	var want := int(Config.value("d5_crowd", "bystanders"))
+	var want := int(Config.value("d5_crowd", "bystanders")) - expected_later
 	while bystanders.size() < want:
 		replacements += 1
 		var r := _add(false, _walk_in_point())
@@ -238,3 +241,20 @@ func _d7_make_spots() -> void:
 			continue
 		spots.append(at)
 	print("[D5Crowd] layout: %d spots (%d by the autos, ring %.0f m, %.1f m apart) (d5_crowd.gd _d7_make_spots; [d7_layout])" % [spots.size(), mini(int(lay.call("auto_spots")), near_autos.size()), radius, lay.call("crowd_spacing")])
+
+
+## Draft 14 ([arrivals]): one more of the original NPCs gets out of `vehicle`
+## (a car that came later) and walks to a bystander spot, like the ones
+## from the autos.
+func arrive_one_from(vehicle: Node3D) -> void:
+	expected_later = maxi(expected_later - 1, 0)
+	if spots.is_empty():
+		_make_spots()
+	var to_fight := fight.player.global_position - vehicle.global_position
+	to_fight.y = 0.0
+	var side := vehicle.global_transform.basis.x
+	if side.dot(to_fight) < 0.0:
+		side = -side
+	var n := _add(true, vehicle.global_position + side * 1.4)
+	_take_spot(n, fight_centre)
+	_top_up()

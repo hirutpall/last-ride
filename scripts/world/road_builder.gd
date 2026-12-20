@@ -63,6 +63,7 @@ func _ready() -> void:
 	if not _end_bend_on():  # Draft 11: the road bends left there instead
 		_build_end_barrier()
 	_build_distance_posts()
+	_hide_markers()  # Draft 14
 	_build_scenery()
 	if _roadside_on():
 		_build_env_roadside()  # Draft 9 M2
@@ -1146,8 +1147,12 @@ func _build_env_traffic() -> void:
 		i += 1
 	_flush_roadside("EnvTrafficRoad")
 	var traffic := Node3D.new()
-	traffic.name = "BackgroundTraffic"
-	traffic.set_script(load("res://scripts/world/background_traffic.gd"))
+	if Config.has_value("jam", "enabled") and bool(Config.value("jam", "enabled")):
+		traffic.name = "TrafficJam"  # Draft 14 U3: the slow, packed jam
+		traffic.set_script(load("res://scripts/world/traffic_jam.gd"))
+	else:
+		traffic.name = "BackgroundTraffic"
+		traffic.set_script(load("res://scripts/world/background_traffic.gd"))
 	add_child(traffic)
 
 
@@ -2045,3 +2050,17 @@ func _apartment(d0: float, d1: float, near: float, dep: float, n: int, sgn: floa
 	var r1 := f + sgn * 6.0
 	_rs_box("sk_white", mid - 2.0, mid + 2.0, minf(r0, r1), maxf(r0, r1), h, h + 2.8)
 	_rs_box("sk_white", d0, d1, minf(f, b), maxf(f, b), h, h + 0.6)
+
+
+# --- Draft 14: hidden floor markers ([env_road] hide_markers) ------------------
+# The yellow stop-zone boxes, the talk stripes, the start line and the 50 m
+# posts are still built (no collision, nothing reads them) but not shown.
+
+func _hide_markers() -> void:
+	if not (Config.has_value("env_road", "hide_markers") and bool(Config.value("env_road", "hide_markers"))):
+		return
+	for child in get_children():
+		var n := String(child.name)
+		if child is Node3D and (n == "StartLine" or n.begins_with("StopZone") or n.begins_with("Talk") \
+				or (n.begins_with("Post") and n.substr(4).is_valid_int())):
+			(child as Node3D).visible = false
