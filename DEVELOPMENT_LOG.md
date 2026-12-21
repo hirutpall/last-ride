@@ -4669,3 +4669,158 @@ Heaviest first:
 - **The body slides wrong after death:** `death_slide*`.
 - **Cracks hard to see:** `crack_*`.
 - **Rage still rises when a shop is passed:** `[skip_rule] enabled`.
+
+## 2026-12-21: Draft 15 designer change: X-ray kept on phones; GORE options page in the pause menu; APK 153
+- **Phones keep the X-ray and cracks:** `[power_taunt_l2] cinematic_phone = "high"` (was "low").
+- **Pause menu → GORE** (new button under REPLAY TUTORIAL):
+  - one on/off switch per part of the Level 2 finishers: Blood and gore, Head pieces, Blood drops, X-ray bones, Bone cracks, Shockwaves, Power-up glow;
+  - DEFAULTS and BACK; Esc closes the page first.
+  - Each change is saved at once in `user://gore.cfg` and kept between games.
+- **Files:**
+  - new `scripts/draft15/gore_settings.gd` (`GoreSettings.on/set_on/reset`) and `scripts/draft15/gore_menu.gd` (`GoreMenu`);
+  - `scripts/autoload/personality.gd`: the pause menu's item list, `_open_gore`, `_close_gore`, `gore_open`, `toggle_pause`;
+  - `scripts/draft15/d15_power_l2.gd`: `_gore`, `_drops`, `_explode_head` (pieces), `_bone_slowmo` (X-ray, cracks), `_shockwave`, `_pulse`, `_light`.
+- **Config:** `[gore_menu]` `enabled`, `note`, `options` ([key, name, default]). `enabled = false` hides the button and keeps everything on.
+- **Checked (desktop, finisher arena):**
+  - the pause menu shows GORE and the page has the 7 switches;
+  - turning off Head pieces and X-ray saved them and the next Power Punch had 0 head pieces and no X-ray body (cracks still on);
+  - closing and unpausing worked; DEFAULTS put everything back and removed the file.
+- Pictures: `docs/draft15/pause_menu_gore.png`, `docs/draft15/gore_menu.png`.
+- **APK:** `build/last_ride_road_phone.apk` "Draft 15.3" (version 153), 134 MB, with the new scripts inside. Not run on a phone.
+- **If an option does nothing, check:** `GoreSettings.on("<key>")` in `d15_power_l2.gd`. The saved choices are in `%APPDATA%\Godot\app_userdata\Last Ride\gore.cfg`; delete that file to reset.
+
+## 2026-12-21: Draft 16: road puddles, city menu, "Oops" line, opening cinematic with slow-mo narration
+- **Puddles on the road:**
+  - the yard puddles now lie on the carriageway, not the footpath;
+  - `scripts/world/env_rain.gd` `_make_puddles`, `_on_road`;
+  - `[env_rain] puddles_on_road = true`, `puddle_road_side_min/max` (-3.6/3.6); false = the old footpath puddles.
+- **City menu** (`scripts/draft16/d16_location_menu.gd`, `D16LocationMenu`, `[d16_menu]`):
+  - 4 large buttons: Bengaluru (playable), and Bombay, New Delhi and Gauhati marked COMING SOON (pressing them flashes "COMING SOON" and does nothing);
+  - shown once when the game opens (`static shown`); restarts skip it;
+  - Bengaluru → `main._begin_game()`: the tutorial if not done yet, else the intro, then the ride.
+- **"Oops" line:**
+  - when Driver A starts his call after the first hit, Player 1 says "Oops sorry! I kicked it by mistake!" in a speech bubble;
+  - `D4Session._say_oops`, `oops_bubble`; `[d16_lines]`;
+  - the bubble is `scripts/draft16/d16_bubble.gd` (`D16Bubble`, `[d16_bubble]`).
+- **Opening cinematic** (`scripts/draft16/d16_intro.gd`, `D16Intro`, `[d16_intro]`). Played once per launch after the tutorial; stages in order:
+  - **exit:** Player 1 walks out of the NAMMA SOFT office (a new building at `office_at` 60 m) holding his phone, and waits at the kerb;
+  - **wait:** the auto pulls up;
+  - **call:** the phone rings and he answers, facing the camera;
+  - **line:** the driver says "Banni saar, late maadtidira!" in a bubble;
+  - **story:** slow motion (`slowmo` 0.12) with slow-mo sounds (in, drone, heartbeat, a slowed scream); the driver screams (open mouth, shaking, turned to Player 1); letterbox bars and a dark red vignette; the 4 narration lines one at a time, with NEXT (and Enter);
+  - **board:** back to full speed; he walks to the auto and gets in; the chase camera and HUD return; the auto pulls out (`auto.pull_out()`).
+  - SKIP (top right) jumps to the ride.
+  - The debug text is hidden during the intro.
+- **Main:** `scripts/main.gd` `_ready` → menu → `_begin_game` → tutorial / intro / ride. Var `intro`.
+- **Test scripts** (`--script`) skip the menu and the intro (`[d16_intro] skip_in_scripts`), so older tests run as before.
+- **Sounds:** `intro_ring`, `intro_slowmo_in`, `intro_slowmo_out`, `intro_drone` (loop), `intro_heartbeat` (loop), `intro_scream_slow`, `intro_line`. Placeholders from `make_placeholder_sounds.gd` (`_drone`); names in `audio_cues.gd`.
+- **Checked (desktop):**
+  - Menu: Bombay shows COMING SOON and the menu stays; Bengaluru closes it.
+  - Intro: full run; the auto stopped at 61 m beside him; slow-mo 0.12 with the drone and mouth; 4 lines; NEXT on the last line goes to boarding at full speed; ends with the chase camera, HUD, the passenger seated and the auto driving.
+  - Real fight: puddles span x -2.9..3.2 (on the road); the Oops bubble appeared 2.3 s after the first hit, during the call.
+  - Pictures in `docs/draft16/`.
+  - Not run on a phone; no APK built.
+- **Not done:**
+  - no Mixamo texting clip: he walks out holding the phone (the walk clip), not typing;
+  - an uploaded "Texting" fbx can replace it.
+- **If something looks wrong, check:**
+  - camera framing: `[d16_intro] shot_*` (d offset from `office_at`, side, height);
+  - the office position: `office_*`;
+  - the narration text: `narration`;
+  - the slow-mo speed: `slowmo`;
+  - the menu: `[d16_menu] cities`.
+- **APK (2026-12-21):** `build/last_ride_road_phone.apk`, "Draft 16" (version 160), 136 MB.
+  - The new Draft 16 scripts and sounds are inside (checked with jar).
+  - Not run on a phone.
+
+## 2026-12-21: Draft 16 designer change: shop choice texts, "Buy Care Package"
+- **The two choices at a stop** (effects unchanged):
+  - **red** "Dont pay extra for stopping" [1]: the free option, the driver gets angry (was yellow "Buy Cigarettes FOR YOU");
+  - **yellow** "Pay driver extra money for stop (-n tokens)" [2]: costs tokens and calms him (was green "Buy Cigarettes for You and Auto Driver");
+  - when locked, it is still grey;
+  - the title is now "SHOP n: pay the driver for this stop?".
+- **The counter:** the button reads "BUY CARE PACKAGE" (was CONFIRM), and the message reads "Care package bought. Walk back to the auto".
+- **Files:**
+  - `scripts/ui/hud.gd`: `_build_wheel`, `show_shop_wheel`, new `static _d16s`;
+  - `scripts/systems/shop_sequence.gd`: `_process` (counter button), `_confirm` (message).
+- **Config:** `[d16_shop]` texts and colours; `enabled = false` restores the cigarette texts and yellow/green colours.
+- **Checked with pictures** (`docs/draft16/shop_choice*.png`). Not run on a phone; no new APK.
+- **If a text or colour looks wrong, check:** `[d16_shop]`.
+- **APK:** `build/last_ride_road_phone.apk` "Draft 16.1" (version 161), 137 MB, with the new shop texts. Not run on a phone.
+
+## 2026-12-22: Draft 17: tutorial in phases in an arena, smoother camera, pulse blur, khaki drivers, route talk, SHAPIDO booking app
+- **Tutorial in phases** (`[d17_tutorial]`; `scripts/tutorial/tutorial_mode.gd`):
+  - **Arena:** a plain practice arena at `arena_at` (`_build_arena`: concrete floor, grid marks, a yellow ring, red/white barrier blocks); the yard is not used.
+  - **Autos:** the five practice autos park round the edge (`_autos_to_edge`, `park_radius`) and the navigation is rebaked.
+  - **Phases:** each lesson is a phase with only the drivers it needs (`cast`, indexed by lesson):
+    - 1 driver for moving, combos, counters, heavy attacks and the power kick;
+    - 2 drivers for chain counters, dash, knockdown, taunt, execution, the Finisher button and the backup call;
+    - 3 drivers for switching;
+    - none for the clock.
+  - **Bench:** the other drivers wait off the field (`_bench_driver`, as Driver A at the start) and walk in from `enter_distance` m when needed (`_cast_for`, `_bring_in`); a fat one is brought in for the dash lesson.
+- **No police or countdown in the tutorial:**
+  - `D4Ending.no_police` (new; `police_arrive`, `_call_after_pause` and `_process` return), set in `TutorialMode.begin`;
+  - the clock is shown frozen only while the clock lesson explains it.
+- **Bigger, more prominent tutorial text** (`tutorial_ui.gd` `_z`, `_build_banner`, `set_phase`, `set_goal`):
+  - text 38 (was 21), name 26, hint 32, buttons 30;
+  - Skip tutorial and Skip this lesson are size 30 in a 300x66 box, Skip tutorial on a solid dark style;
+  - a wider box with a glow;
+  - a banner at the top, e.g. "PHASE 3 / 14 · COUNTER", popping in;
+  - a goal line under it with the progress, e.g. "Counters 1 / 3" (`TutorialMode._goal_text`).
+- **Smoother fight camera** (`[d17_camera]`; `scripts/draft4/d4_camera.gd` `_ready`, `_update`, `_ease`, `_d17`):
+  - higher (`height` 3.5) and farther (5.4), looking down (`look_height` 1.0), nearly straight behind (`side_offset` 0.5);
+  - follows Player 1's facing, leaning only `target_pull` 0.35 towards the target, with a 12° dead zone, instead of swinging to every new target;
+  - every ease is now frame-rate independent (1 − e^(−rate·dt)), so a phone at 30–45 fps glides like 60;
+  - the close-ups are unchanged.
+- **Level 2 pulse blur** (`[d17_pulse]`; `D15PowerL2._pulse`, `_ring` takes blur/time): every pulse gets a flat blur ring at its size plus a standing one facing the camera (`upright` 0.6). It obeys `[power_taunt_l2] shockwave` and the GORE Shockwaves switch.
+- **Khaki drivers** (`[d17_drivers]`; `D4Rig.setup`, `_towel_color`, `_d17_uniform`):
+  - all drivers wear a khaki shirt and khaki trousers;
+  - every driver wears a towel, each a different colour (A red, B blue, C yellow, D green, E purple, F orange), picked by his old trouser colour.
+- **Route conversation** (`[d17_talks]`; `ConversationSystem._talk`):
+  - conversation 2 (the first after shop 1, 370 m): "Saar, nange bere route gottu, adralle hogteeni!";
+  - green: "Sari! Take the route when you can"; red: "No! Stick to the Maps please!";
+  - the answers: "Super saar, bega hogona!" / "Ayyo, Maps-ge nanagintha jaasti gotta?";
+  - rage changes as usual; the other talks are unchanged.
+- **SHAPIDO booking app in the intro** (`[d17_phone]`; new `scripts/draft17/d17_phone.gd`, `D17Phone`; `D16Intro` stage "phone", `shot_phone`, `_phone_on`):
+  - after he walks out, the phone slides up showing the app: status bar, app bar, a drawn map with the route and pins, pickup and drop, Auto / Bike / Cab (Auto picked), and a glowing BOOK AUTO button;
+  - it waits for the player's press, then shows "Booking...", "AUTO BOOKED" and "Driver arriving in 2 min", and shrinks into his hands;
+  - the intro goes on: the auto arrives, the call, the narration;
+  - SKIP still works.
+- **Checked (desktop):**
+  - all 14 tutorial phases with the right driver counts, police_arrive blocked, the countdown hidden;
+  - the phone waited 4 s untouched, then booked and went on to the auto and the call;
+  - talk 2's lines and answer; talk 3 is the usual one;
+  - the pulse blur rings appeared; the khaki drivers and the camera were seen in pictures (`docs/draft17/`).
+  - The saved tutorial file was backed up and restored after the tests.
+  - Not run on a phone; no APK yet.
+- **If something looks wrong, check:**
+  - camera feel: `[d17_camera]`;
+  - tutorial counts: `[d17_tutorial] cast`;
+  - arena look: `arena_*`, `barrier_*`;
+  - text sizes: `*_size`;
+  - phone screen: `[d17_phone]`;
+  - towels: `[d17_drivers] towel_colors`.
+
+## 2026-12-22: Draft 17 fixes: swinging bodies, camera behind autos, fight slow-mo sounds
+- **NPCs and drivers swinging left and right** (two causes, both fixed):
+  - **The hit spring** (`scripts/draft7/d7_spring.gd` `_process_modification_with_delta`): the springy hit reaction ([d7_body_react], settle 0.25 s) went unstable on any frame longer than about 0.08 s, which happens on a phone during a hitch or a load. The tilt then grew every frame and swung the upper body from side to side for good. It now steps the spring in 1/240 s pieces (at most 0.1 s a frame), caps it at 1.5 x `kick_knockdown`, and resets if the numbers go bad.
+  - **The near-knockdown sway** (`scripts/draft4/d4_rig.gd` `_process`, new `_lean_z`): the wobble was *added* to the body's side tilt every frame instead of set, so it kept growing (to about 25 degrees). It is now the limp lean plus the sway, at most `[d4_cues] wobble_angle` (checked: 4.2 degrees over 4 s).
+- **Camera stuck behind autos** (`[d17_vehicles]`; `scripts/draft4/d4_camera.gd` `_vehicle_in_way`, `_find_vehicles`, `_segment_hits_box`, `_crane`):
+  - Autos (any solid box under `long_max` m near the fight) now count as in the way, including the canopy roof above their collision box (`extra_height`). The camera swings to a clear angle as it does for walls.
+  - If no angle is clear it rises over the roof (up to `max_rise` m, at `rise_speed`).
+  - Checked with an auto parked right behind Player 1: the camera moved beside it (`docs/draft17/camera_beside_auto.png`).
+- **Fight slow-mo sounds** (`[d17_slowmo_sound]`; new `scripts/draft17/d17_slow_sound.gd` `D17SlowSound`; new cues `fight_slowmo_in`, `fight_slowmo_out` in `audio_cues.gd` and `make_placeholder_sounds.gd`):
+  - The combo focus (`D6Combo._focus_on` / `_focus_off`) and the counter slow (`D7CounterSlow._start` / `_end`) now play a slow-mo sound in and out.
+  - The finisher (`D4Audio`, finisher_started / ended) and the power-up taunt bone slow-mo (`D15PowerL2._bone_slowmo`) keep their own sounds.
+  - All are pitched by how slow the game goes. Checked: taunt 0.89, counter 0.94, finisher 1.03, combo 1.04.
+  - Slow-downs closer than `min_gap` s play one sound.
+  - The 0.08 s hit freezes have no sound (it would play on every heavy hit).
+- **If something looks wrong, check:**
+  - swinging again: `d7_spring.gd` (print `angle`) and `D4Rig.wobble`;
+  - the camera too high near autos: `[d17_vehicles] max_rise` / `extra_height`;
+  - sounds too alike or too odd: `pitch_slowest` / `pitch_mildest`.
+
+## 2026-12-22: Draft 17 phone APK (version 170)
+- `export_presets.cfg` preset 2 ("Android Road Phone"): version/code 170, version/name "Draft 17".
+- Built `build/last_ride_road_phone.apk` (about 139 MB) with no export errors. The new Draft 17 scripts, sounds and config are inside.
+- Not yet installed on a phone.

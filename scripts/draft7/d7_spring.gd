@@ -46,8 +46,20 @@ func _process_modification_with_delta(delta: float) -> void:
 	# Damped spring: w from the settle time, damping ratio z.
 	var w := TAU / maxf(float(Config.value("d7_body_react", "settle")), 0.05)
 	var z := float(Config.value("d7_body_react", "damping"))
-	speed += (-w * w * angle - 2.0 * z * w * speed) * delta
-	angle += speed * delta
+	# Draft 17 fix: small fixed steps (a long frame, e.g. 1/20 s on a phone,
+	# made the spring blow up and swing the body left and right for good),
+	# and a hard limit.
+	var left := minf(delta, 0.1)
+	while left > 0.0:
+		var dt := minf(left, 1.0 / 240.0)
+		speed += (-w * w * angle - 2.0 * z * w * speed) * dt
+		angle += speed * dt
+		left -= dt
+	var limit := float(Config.value("d7_body_react", "kick_knockdown")) * 1.5
+	if not is_finite(angle) or not is_finite(speed):
+		angle = 0.0
+		speed = 0.0
+	angle = clampf(angle, -limit, limit)
 	var sk := get_skeleton()
 	if sk == null:
 		return

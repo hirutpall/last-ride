@@ -25,6 +25,7 @@ var impact: D4Impact
 var blur: D4Blur
 var ending: D4Ending
 var reinforcements: D4Reinforcements
+var oops_bubble: D16Bubble  # Draft 16: Player 1's line at the call (tests read it)
 var nav: D4Navigation
 var audio: D4Audio
 var running := false
@@ -80,6 +81,8 @@ func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_dir
 	reinforcements = D4Reinforcements.new()
 	add_child(reinforcements)
 	reinforcements.begin(fight, add_driver, road_point, road_direction, builds.slice(1))
+	if Config.has_value("d16_lines", "enabled") and bool(Config.value("d16_lines", "enabled")):
+		reinforcements.call_started.connect(_say_oops)  # Draft 16
 	audio = D4Audio.new()
 	add_child(audio)
 	audio.watch(fight, ending, reinforcements)
@@ -151,3 +154,13 @@ func _exit_tree() -> void:
 func keep_clear_of(vehicles: Array) -> void:
 	reinforcements.keep_clear = vehicles
 	fight.nav.bake(player.global_position, vehicles)
+
+
+## Draft 16 ([d16_lines]): Driver A starts his call after the first hit, and
+## Player 1 says his line in a speech bubble over his head.
+func _say_oops() -> void:
+	await get_tree().create_timer(float(Config.value("d16_lines", "oops_delay"))).timeout
+	if not is_instance_valid(player) or fight.over:
+		return
+	oops_bubble = D16Bubble.say(self, player, str(Config.value("d16_lines", "oops_speaker")),
+			str(Config.value("d16_lines", "oops_line")), float(Config.value("d16_lines", "oops_time")))

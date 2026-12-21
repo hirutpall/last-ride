@@ -75,6 +75,10 @@ var _charge_watch := {}  # driver -> {t, dashed, hit}
 var _last_combo := 0
 var _calling := false
 var _call_wait := 0.0
+## Draft 17: the practice drivers off the field, and the phase count.
+var _bench: Array = []
+var phase := 0
+var phases_total := 0
 
 
 ## The tutorial should run now: on, and not done yet (or replay asked).
@@ -120,12 +124,20 @@ func begin(m: Node) -> void:
 	if road:
 		road.visible = false
 		road.process_mode = Node.PROCESS_MODE_DISABLED
-	if _yard:
-		_yard.visible = true
-	var yd := _f("yard_distance")
-	_centre = _yard.to_global(Track.point(yd)) if _yard else Track.point(yd)
-	_fwd = (_yard.global_transform.basis * (Track.point(1.0) - Track.point(0.0))).normalized() if _yard \
-			else (Track.point(1.0) - Track.point(0.0)).normalized()
+	if _d17():
+		# Draft 17: a plain practice arena away from the road and the yard.
+		if _yard:
+			_yard.visible = false
+		_centre = Config.value("d17_tutorial", "arena_at")
+		_fwd = Vector3.FORWARD
+		add_child(_build_arena(_centre))
+	else:
+		if _yard:
+			_yard.visible = true
+		var yd := _f("yard_distance")
+		_centre = _yard.to_global(Track.point(yd)) if _yard else Track.point(yd)
+		_fwd = (_yard.global_transform.basis * (Track.point(1.0) - Track.point(0.0))).normalized() if _yard \
+				else (Track.point(1.0) - Track.point(0.0)).normalized()
 	var side := _fwd.cross(Vector3.UP).normalized()  # right of the yard road
 	# The ride's pieces step aside (as main._start_draft4_fight does).
 	for who: Node3D in [main.player, main.auto]:
@@ -152,10 +164,19 @@ func begin(m: Node) -> void:
 		builds.append(D4Builds.Build.get(b.to_upper(), D4Builds.Build.NORMAL))
 	session.reinforcements.builds = builds
 	session.reinforcements.arrive_now()
+	if _d17():
+		_autos_to_edge()  # Draft 17: parked round the arena edge, out of the camera's way
 	session.crowd.arrive_from_autos(session.reinforcements.npc_autos())
 	session.joins.process_mode = Node.PROCESS_MODE_DISABLED
 	session.attacks.force = "none"
 	session.attacks.opening_done = true
+	session.ending.no_police = true  # Draft 17: no police, no countdown
+	session.ending.counting = false
+	session.hud.countdown_label.visible = false
+	if _d17():
+		for d: D4Driver in fight.drivers.duplicate():
+			if not d.is_npc:
+				_bench_driver(d)  # Draft 17: they come in lesson by lesson
 	# Driver A: the ride's driver, at the side, facing Player 1.
 	_speaker = main.driver
 	_speaker.set_active(true)
@@ -241,6 +262,8 @@ func _process(delta: float) -> void:
 	if session == null or fight == null or ended:
 		return
 	session.ending.counting = false  # no countdown, no police
+	if _d17() and lesson >= 1:
+		ui.set_goal(_goal_text())
 	if lesson != 12:
 		session.hud.countdown_label.visible = false
 	var p := fight.player
@@ -333,6 +356,7 @@ func _run() -> void:
 	await _wait(0.6)
 	await _say("intro")
 	await _wait(_f("line_time") * 1.5)
+	phases_total = ORDER.filter(func(i: int) -> bool: return i < 13 or _power_lessons()).size()
 	for i: int in ORDER:
 		if ended:
 			return
@@ -359,6 +383,10 @@ func _lesson(i: int) -> void:
 	var p := fight.player
 	if p:
 		p.set_health(p.max_health)  # health back between lessons
+	if _d17():
+		phase += 1
+		ui.set_phase(phase, phases_total, _title(i))
+		await _cast_for(i)
 	match i:
 		1:
 			_set_attack("", 0)
@@ -657,3 +685,209 @@ func _taunt_free() -> void:
 ## Practice drivers still standing (not out, not NPCs).
 func _standing() -> int:
 	return fight.drivers.filter(func(d: D4Driver) -> bool: return not d.is_npc and not d.out).size()
+
+
+# --- Draft 17: the arena and the phases ------------------------------------------
+
+## [d17_tutorial] on: the arena, one phase per lesson with only the drivers it
+## needs, the phase banner and goal line, bigger text.
+static func _d17() -> bool:
+	return Config.has_value("d17_tutorial", "enabled") and bool(Config.value("d17_tutorial", "enabled"))
+
+
+func _d(key: String) -> Variant:
+	return Config.value("d17_tutorial", key)
+
+
+## A plain practice ground: a concrete square, a painted ring, a grid of
+## marks and a low ring of barrier blocks. Flat at y = 0 (the fighters keep
+## y = 0 and the fight's navigation is a flat square, so nothing else needs
+## a collision floor).
+func _build_arena(c: Vector3) -> Node3D:
+	var a := Node3D.new()
+	a.name = "TutorialArena"
+	a.position = c
+	var size := float(_d("arena_size"))
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(size, size)
+	ground.mesh = plane
+	ground.material_override = _flat(_d("arena_floor"))
+	a.add_child(ground)
+	var mark_m := _flat(_d("arena_marks"))
+	var step := 4.0
+	var n := int(size / step / 2.0) - 1
+	for x in range(-n, n + 1):
+		for z in range(-n, n + 1):
+			var mark := MeshInstance3D.new()
+			var m := PlaneMesh.new()
+			m.size = Vector2(0.25, 0.25)
+			mark.mesh = m
+			mark.material_override = mark_m
+			mark.position = Vector3(x * step, 0.006, z * step)
+			a.add_child(mark)
+	# The painted ring (a thin torus lying flat).
+	var ring := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	var r := float(_d("ring_radius"))
+	t.inner_radius = r - 0.12
+	t.outer_radius = r + 0.12
+	t.rings = 64
+	ring.mesh = t
+	ring.scale = Vector3(1, 0.05, 1)
+	ring.position.y = 0.01
+	ring.material_override = _flat(_d("ring_color"))
+	a.add_child(ring)
+	# Barrier blocks round the edge, alternating colours.
+	var wall_r := float(_d("barrier_radius"))
+	var count := int(_d("barriers"))
+	var colors: Array = _d("barrier_colors")
+	for i in count:
+		var ang := TAU * i / count
+		var b := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.6, 0.8, 0.5)
+		b.mesh = bm
+		b.material_override = _flat(colors[i % colors.size()])
+		b.position = Vector3(cos(ang) * wall_r, 0.4, sin(ang) * wall_r)
+		b.rotation.y = -ang + PI / 2.0
+		a.add_child(b)
+	return a
+
+
+func _flat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.9
+	return m
+
+
+## Takes a practice driver off the field: out of the fight's list, hidden,
+## still (as Driver A at the start). He can come back with _cast_for.
+func _bench_driver(d: D4Driver) -> void:
+	if not fight.drivers.has(d):
+		return
+	fight.drivers.erase(d)
+	d.has_slot = false
+	var b := fight.brain as D5Brain
+	if b:
+		b.members.erase(d)
+	if session.glow.target == d:
+		session.glow.target = null
+	d.visible = false
+	d.process_mode = Node.PROCESS_MODE_DISABLED
+	d.global_position = _centre + Vector3.DOWN * 100.0
+	_bench.append(d)
+
+
+## Puts exactly the lesson's number of practice drivers on the field
+## ([d17_tutorial] cast: index = lesson number). New ones walk in from the
+## arena edge; extras (the farthest) go to the bench. Lesson 5 wants a fat
+## one (only a brute charges).
+func _cast_for(i: int) -> void:
+	var counts: Array = _d("cast")
+	var n: int = int(counts[i]) if i < counts.size() else 2
+	var want := D4Builds.Build.FAT if i == 5 else -1
+	var standing: Array = fight.drivers.filter(func(d: D4Driver) -> bool: return not d.is_npc and not d.out)
+	if want >= 0 and not standing.any(func(d: D4Driver) -> bool: return d.build == want):
+		var fat: Array = _bench.filter(func(d: D4Driver) -> bool: return d.build == want)
+		if not fat.is_empty():
+			_bring_in(fat[0])
+			standing.append(fat[0])
+	while standing.size() < n and not _bench.is_empty():
+		var d: D4Driver = _bench[0]
+		_bring_in(d)
+		standing.append(d)
+	var p := fight.player.global_position
+	standing.sort_custom(func(x: D4Driver, y: D4Driver) -> bool:
+		if (x.build == want) != (y.build == want):
+			return x.build == want
+		return x.global_position.distance_to(p) < y.global_position.distance_to(p))
+	while standing.size() > n:
+		_bench_driver(standing.pop_back())
+	_short_needs_reset()
+	await _wait(0.4)
+
+
+func _bring_in(d: D4Driver) -> void:
+	_bench.erase(d)
+	var p := fight.player.global_position
+	var away := p - _centre
+	away.y = 0.0
+	var ang := randf_range(-0.9, 0.9)
+	var dir := (-away.normalized() if away.length() > 1.0 else _fwd).rotated(Vector3.UP, ang)
+	d.global_position = p + dir * float(_d("enter_distance"))
+	d.global_position.y = 0.0
+	d.visible = true
+	d.process_mode = Node.PROCESS_MODE_INHERIT
+	fight.drivers.append(d)
+
+
+## A driver kept standing by _keep_one may be back with friends: give him
+## his normal knockdowns again when he is not the last one.
+func _short_needs_reset() -> void:
+	var standing := fight.drivers.filter(func(d: D4Driver) -> bool: return not d.is_npc and not d.out)
+	if standing.size() < 2:
+		_keep_one()
+		return
+	for d: D4Driver in standing:
+		if not d._needed.is_empty() and int(d._needed[0]) >= 1000000:
+			d._needed = [int(_f("knockdown_strikes"))]
+
+
+func _title(i: int) -> String:
+	var titles: Dictionary = _d("titles")
+	return str(titles.get(str(i), ""))
+
+
+## The goal line under the phase banner, with the lesson's progress.
+func _goal_text() -> String:
+	var g := func(k: String) -> int: return int(_n.get(k, 0))
+	match lesson:
+		1:
+			return "Walk into the yellow circle" if _marker else "Point the stick at the driver"
+		2:
+			return "Combo  %d / 8" % mini(g.call("best_combo"), 8)
+		3:
+			return "Counters  %d / 3" % mini(g.call("counters"), 3)
+		4:
+			return "Chain counters  %d / 2" % mini(g.call("chain_counters"), 2)
+		5:
+			if session.attacks.force == "grab":
+				return "Grabs dodged  %d / 1" % mini(g.call("dodged_grab"), 1)
+			return "Charges dodged  %d / 2" % mini(g.call("dodged_charge"), 2)
+		6:
+			return "Heavy attacks countered  %d / 2" % mini(g.call("heavy_counters"), 2)
+		7:
+			return "Different drivers hit  %d / 3" % mini((_n.get("struck", []) as Array).size(), 3)
+		8:
+			return "Knockdown  %d / 1      Finisher  %d / 1" % [mini(g.call("knockdowns"), 1), mini(g.call("finishers"), 1)]
+		9:
+			return "Taunt  %d / 1      Counter during it  %d / 1" % [mini(g.call("taunts"), 1), mini(g.call("taunt_counters"), 1)]
+		10:
+			return "Executions  %d / 1" % mini(g.call("executions"), 1)
+		13:
+			return "Power kicks  %d / 1" % mini(g.call("power_kicks"), 1)
+		14:
+			return "Finisher button  %d / 1" % (1 if session.power_l2.button_finishers > 0 else 0)
+		11:
+			return "Backup calls stopped  %d / 1" % mini(g.call("calls_stopped"), 1)
+		12:
+			return "Read, then press OK"
+	return ""
+
+
+## Draft 17: the practice drivers' autos park on a circle at park_radius
+## round the arena centre, facing it, and the navigation is baked again.
+func _autos_to_edge() -> void:
+	var autos: Array = session.reinforcements.autos
+	var r := float(_d("park_radius"))
+	for k in autos.size():
+		var a: Node3D = autos[k]
+		var ang := PI * 0.75 + PI * 0.5 * float(k) / maxf(autos.size() - 1, 1)  # spread behind Driver A's side
+		var at := _centre + Vector3(cos(ang), 0.0, sin(ang)) * r
+		a.global_position = at
+		var to := _centre - at
+		a.rotation.y = atan2(-to.x, -to.z) + PI / 2.0
+	if fight.nav:
+		fight.nav.bake(_centre, autos)

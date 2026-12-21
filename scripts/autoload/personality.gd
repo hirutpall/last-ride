@@ -37,6 +37,7 @@ var _pause_button: Button
 var _pause_panel: PanelContainer
 var _pause_level: Label
 var _guide: Control  # Draft 14 U7: the Combat Guide while open
+var _gore: Control  # Draft 15: the GORE options page while open
 var _banner_tween: Tween
 var _icon: LevelIcon
 
@@ -228,14 +229,20 @@ func _build_ui() -> void:
 	resume.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	resume.pressed.connect(toggle_pause)
 	box.add_child(resume)
+	var items: Array = []
 	if Config.has_value("tutorial", "enabled") and bool(Config.value("tutorial", "enabled")):
 		# Draft 14 U7: the Combat Guide and the tutorial replay.
+		items.append_array([["COMBAT GUIDE", _open_guide], ["REPLAY TUTORIAL", replay_tutorial]])
+	if Config.has_value("gore_menu", "enabled") and bool(Config.value("gore_menu", "enabled")):
+		items.append(["GORE", _open_gore])  # Draft 15: the GORE options
+	if not items.is_empty():
+		var half := 160.0 + 45.0 * items.size()
 		_pause_panel.offset_left = -260.0  # (offsets: it is already on screen)
 		_pause_panel.offset_right = 260.0
-		_pause_panel.offset_top = -250.0
-		_pause_panel.offset_bottom = 250.0
+		_pause_panel.offset_top = -half
+		_pause_panel.offset_bottom = half
 		box.add_theme_constant_override("separation", 18)
-		for item: Array in [["COMBAT GUIDE", _open_guide], ["REPLAY TUTORIAL", replay_tutorial]]:
+		for item: Array in items:
 			var b := Button.new()
 			b.text = item[0]
 			b.focus_mode = Control.FOCUS_NONE
@@ -262,6 +269,9 @@ func _show_banner(text: String) -> void:
 func toggle_pause() -> void:
 	if is_instance_valid(_guide):  # Draft 14 U7: Esc closes the guide first
 		_close_guide()
+		return
+	if is_instance_valid(_gore):  # Draft 15: and the GORE page
+		_close_gore()
 		return
 	var tree := get_tree()
 	tree.paused = not tree.paused
@@ -292,6 +302,34 @@ func _close_guide() -> void:
 		_guide.get_parent().queue_free()  # (its layer)
 	_guide = null
 	_pause_panel.visible = get_tree().paused
+
+
+## Draft 15: the GORE options page over the pause menu.
+func _open_gore() -> void:
+	if is_instance_valid(_gore):
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 110
+	layer.name = "GoreMenuLayer"
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	_gore = load("res://scripts/draft15/gore_menu.gd").new()
+	_gore.name = "GoreMenu"
+	layer.add_child(_gore)
+	_pause_panel.visible = false
+	_gore.back_pressed.connect(_close_gore)
+
+
+func _close_gore() -> void:
+	if is_instance_valid(_gore):
+		_gore.get_parent().queue_free()
+	_gore = null
+	_pause_panel.visible = get_tree().paused
+
+
+## Read by tests: the GORE page is open.
+func gore_open() -> bool:
+	return _gore != null and is_instance_valid(_gore)
 
 
 ## Read by tests: the guide is open.

@@ -54,9 +54,12 @@ const CUE_NAMES := [
 	"stop_tick", "stop_tick_fast", "stop_expire", "honk_car", "honk_bus", "honk_auto",
 	# Draft 15: the power-up taunt Level 2 and its finishers.
 	"l2_ready", "fin_grab", "fin_punch_crunch", "fin_arm_snap", "fin_arm_tear", "fin_slowmo_in", "fin_slowmo_out", "fin_throw_whoosh", "fin_car_horn", "fin_car_pass", "fin_crush", "fin_bone_crack", "fin_joint_crack", "fin_powerup", "fin_pulse", "fin_spell_burst",
+	# Draft 16: the opening cinematic (D16Intro).
+	"intro_ring", "intro_slowmo_in", "intro_slowmo_out", "intro_drone", "intro_heartbeat", "intro_scream_slow", "intro_line",
+	"fight_slowmo_in", "fight_slowmo_out",  # Draft 17: D17SlowSound
 ]
 ## Cues that repeat until stopped.
-const LOOPING_CUES := ["engine_rev", "player_low_health", "police_siren", "rain_loop"]
+const LOOPING_CUES := ["engine_rev", "player_low_health", "police_siren", "rain_loop", "intro_drone", "intro_heartbeat"]
 ## Cues that belong to a conversation (cut off when the snap starts).
 const CONVERSATION_CUES := [
 	"convo_start", "driver_mumble", "choice_tick", "reply_calm", "reply_snappy", "reply_timeout",

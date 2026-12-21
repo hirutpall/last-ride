@@ -66,8 +66,10 @@ var _blend_time := 0.15
 var _limp_dip := 0.025
 var _limp_phase := 0.0
 var _limp_y := 0.0
+var _lean_z := 0.0  # the limp's side lean (the wobble sways on top of it)
 ## Every body box, for keeping the body on top of the ground.
 var _pieces: Array[MeshInstance3D] = []
+var _towel_color := Color(0.92, 0.92, 0.85)  # Draft 17
 var _ground_lift := 0.0
 var _last_position := Vector3.ZERO
 
@@ -92,6 +94,16 @@ func setup(look: Look, shirt: Color, towel := false, trouser_color := Color(0, 0
 		skin = Config.value("d4_look", "driver_skin_color")
 	if trouser_color.a > 0.0:
 		trousers = trouser_color
+	_towel_color = Color(0.92, 0.92, 0.85)
+	if look == Look.DRIVER and _d17_uniform():
+		# Draft 17: every driver in khaki shirt and trousers, each with his own
+		# towel colour (picked by his old trouser colour: A..F).
+		var idx: int = (Config.value("humanoid", "driver_trouser_colors") as Array).find(trousers)
+		var towels: Array = Config.value("d17_drivers", "towel_colors")
+		_towel_color = towels[maxi(idx, 0) % towels.size()]
+		shirt = Config.value("d17_drivers", "shirt")
+		trousers = Config.value("d17_drivers", "trousers")
+		towel = bool(Config.value("d17_drivers", "all_towels")) or towel
 	var s := {"width": 1.0, "torso_width": 1.0, "depth": 1.0, "limbs": 1.0,
 			"leg_length": 1.0, "torso_length": 1.0, "arm_length": 1.0}
 	if look == Look.DRIVER:
@@ -141,10 +153,11 @@ func _process(delta: float) -> void:
 	if injury > 0 and speed > 0.3:
 		_limp_phase += speed * delta * PI  # about one limp per step
 		_limp_y = -_limp_dip * injury * absf(sin(_limp_phase))
-		_posture.rotation.z = deg_to_rad(2.0 * injury) * sin(_limp_phase) * 0.5
+		_lean_z = deg_to_rad(2.0 * injury) * sin(_limp_phase) * 0.5
 	else:
 		_limp_y = lerpf(_limp_y, 0.0, clampf(10.0 * delta, 0.0, 1.0))
-		_posture.rotation.z = lerpf(_posture.rotation.z, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+		_lean_z = lerpf(_lean_z, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+	_posture.rotation.z = _lean_z
 	# Keep the body on top of the ground: lift it by however far the lowest
 	# box has sunk (measured without the lift and the limp dip).
 	var sunk := -(_lowest_point() - _posture.position.y)
@@ -156,7 +169,9 @@ func _process(delta: float) -> void:
 		_wobble_t += delta
 		var ang := deg_to_rad(float(Config.value("d4_cues", "wobble_angle"))) * _wobble_amount
 		var w := TAU * float(Config.value("d4_cues", "wobble_rate")) * _wobble_t
-		_posture.rotation.z += ang * sin(w)
+		# (Draft 17 fix: set on top of the limp lean, not added up every frame,
+		# which grew the sway to about 25 degrees at 60 fps.)
+		_posture.rotation.z = _lean_z + ang * sin(w)
 		_posture.rotation.x = ang * 0.5 * sin(w * 0.5)
 	else:
 		_posture.rotation.x = 0.0
@@ -261,11 +276,11 @@ func _build_body(look: Look, s: Dictionary, skin: Color, shirt: Color, trousers:
 		_box(chest, Vector3(0.24 * tw, 0.05, 0.05), Vector3(0, neck_y - 0.01, front - 0.02), _material(shirt.darkened(0.2)))
 	if towel:
 		# Checked towel over the left shoulder, hanging down the chest.
-		var towel_m := _material(Color(0.92, 0.92, 0.85))
+		var towel_m := _material(_towel_color)
 		var tx := 0.15 * tw
 		_box(chest, Vector3(0.12, 0.04, depth + 0.04), Vector3(tx, neck_y + 0.02, 0), towel_m)
 		_box(chest, Vector3(0.12, 0.3, 0.03), Vector3(tx, neck_y - 0.13, front + 0.015), towel_m)
-		_box(chest, Vector3(0.12, 0.03, 0.035), Vector3(tx, neck_y - 0.21, front + 0.015), _material(Color(0.7, 0.2, 0.2)))
+		_box(chest, Vector3(0.12, 0.03, 0.035), Vector3(tx, neck_y - 0.21, front + 0.015), _material(_towel_color.darkened(0.35) if _d17_uniform() else Color(0.7, 0.2, 0.2)))
 
 	# Neck and head, with the face on the front.
 	var neck := _attach("Neck", "neck")
@@ -468,3 +483,8 @@ func _aim_bone(rot: Dictionary, bone: String, toward: String, aim: Vector3) -> v
 	var now := (bone_basis * skeleton.get_bone_rest(child).origin).normalized()
 	var turn := Quaternion(now, aim)
 	rot[bone] = (parent.inverse() * Basis(turn) * bone_basis).get_rotation_quaternion()
+
+
+## Draft 17 ([d17_drivers]): the khaki uniform and coloured towels.
+static func _d17_uniform() -> bool:
+	return Config.has_value("d17_drivers", "enabled") and bool(Config.value("d17_drivers", "enabled"))

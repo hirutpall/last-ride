@@ -141,6 +141,17 @@ func _initialize() -> void:
 		"fin_powerup": _sweep(110.0, 520.0, 1.6, 0.5, 0.45),  # Draft 15: the Level 2 power-up charge
 		"fin_pulse": _thud(70.0, 6.0, 0.4, 0.7),  # Draft 15: the power-up pulse ring
 		"fin_spell_burst": _whoosh(3000.0, 300.0, 0.4, 0.6),  # Draft 15: the spell punch burst
+		# Draft 16: the opening cinematic (D16Intro).
+		"intro_ring": _ring(),
+		"intro_slowmo_in": _slowmo_engage(),
+		"intro_slowmo_out": _sweep(150.0, 800.0, 0.5, 0.45, 0.4),
+		# Draft 17: the fight slow-mo (D17SlowSound; pitched by how slow).
+		"fight_slowmo_in": _slowmo_engage(),
+		"fight_slowmo_out": _sweep(140.0, 760.0, 0.4, 0.35, 0.35),
+		"intro_drone": _drone(),
+		"intro_heartbeat": _heartbeat(),
+		"intro_scream_slow": _voice(150.0, 95.0, 7.0, 420.0, 760.0, 0.35, 0.7),
+		"intro_line": _thud(48.0, 3.0, 0.2, 1.4),
 	}
 	for cue_name: String in sounds:
 		var path := ProjectSettings.globalize_path(FOLDER + cue_name + ".wav")
@@ -873,3 +884,18 @@ func _joint_crack() -> AudioStreamWAV:
 		var t := float(i) / RATE
 		s[i] += sin(TAU * 140.0 * t * (1.0 - 0.6 * t)) * exp(-t * 22.0) * 0.45
 	return _wav(s)
+
+
+## Draft 16: a low, slow drone for the intro's slow motion; loops (2 s).
+func _drone() -> AudioStreamWAV:
+	var n := RATE * 2
+	var s := PackedFloat32Array()
+	for i in n:
+		var t := float(i) / RATE
+		var wob := 0.75 + 0.25 * sin(TAU * 0.5 * t)
+		s.append((sin(TAU * 55.0 * t) * 0.5 + sin(TAU * 82.5 * t) * 0.25 + sin(TAU * 110.0 * t) * 0.1) * wob * 0.6)
+	var wav := _wav(s)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = n
+	return wav

@@ -99,9 +99,12 @@ func watch(f: D4Fight, e: D4Ending, r: D4Reinforcements = null) -> void:
 	f.driver_pulled_up.connect(func(_d: Node3D) -> void: _cue("driver_pull_up"))
 	f.finisher_started.connect(func(_d: Node3D) -> void:
 		_cue("slowmo_engage")
-		_cue("finisher_slowmo_in"))
+		_cue("finisher_slowmo_in")
+		D17SlowSound.tune(["slowmo_engage", "finisher_slowmo_in"], float(Config.value("d4_finisher", "slow_motion"))))
 	f.finisher_landed.connect(func(_d: Node3D) -> void: _cue("finisher"))
-	f.finisher_ended.connect(func(_d: Node3D, _h: float) -> void: _cue("finisher_slowmo_out"))
+	f.finisher_ended.connect(func(_d: Node3D, _h: float) -> void: 
+		_cue("finisher_slowmo_out")
+		D17SlowSound.tune(["finisher_slowmo_out"], float(Config.value("d4_finisher", "slow_motion"))))
 	f.driver_out.connect(func(d: Node3D) -> void:
 		_cue("driver_out")
 		_voice("driver_death", d))

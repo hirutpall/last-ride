@@ -392,6 +392,7 @@ func _focus_on() -> void:
 	focused = true
 	_speed_before = Engine.time_scale
 	Engine.time_scale = _speed_before * _f("focus_speed")
+	D17SlowSound.enter(_f("focus_speed"))
 	fight.focus_pair = [driver]
 	fight.focus_others_speed = _f("focus_others_speed")
 	if camera:
@@ -409,6 +410,7 @@ func _focus_off() -> void:
 		return
 	focused = false
 	Engine.time_scale = _speed_before
+	D17SlowSound.leave(_f("focus_speed"))
 	if fight:
 		fight.focus_pair = []
 		fight.focus_others_speed = 1.0

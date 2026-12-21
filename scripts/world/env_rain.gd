@@ -242,6 +242,11 @@ func _make_puddles(yard: Node) -> void:
 			continue
 		var s0 := maxf(_f("puddle_side_min"), kerb_out) + w / 2.0
 		var s1 := _f("puddle_side_max") - w / 2.0
+		if _on_road():
+			# Draft 16: on the road itself (puddle_road_side_min..max, the
+			# carriageway), not the footpath.
+			s0 = _f("puddle_road_side_min") + w / 2.0
+			s1 = _f("puddle_road_side_max") - w / 2.0
 		if s1 < s0:
 			s1 = s0
 		var s := rng.randf_range(s0, s1)
@@ -271,3 +276,8 @@ func _make_puddles(yard: Node) -> void:
 	_puddles.material_override = _puddle_mat
 	_puddles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	yard.add_child(_puddles)  # in the yard's own coordinates
+
+
+## Draft 16 ([env_rain] puddles_on_road): the yard puddles lie on the road.
+func _on_road() -> bool:
+	return Config.has_value("env_rain", "puddles_on_road") and bool(Config.value("env_rain", "puddles_on_road"))

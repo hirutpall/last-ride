@@ -37,6 +37,7 @@ const DEBUG_HEALTH_STEP := 25.0
 const DEBUG_TIMER_STEP := 10.0
 
 var ride_time := 0.0
+var intro: D16Intro  # Draft 16: the opening cinematic while it plays
 var arrived_at_end := false
 ## Designer request (Draft 4 Milestone 11): the auto's own sounds.
 var _auto_moving := false
@@ -107,6 +108,19 @@ func _ready() -> void:
 	driver.look_target = player
 	hud.touch_controls.look_dragged.connect(follow_camera.add_look)
 
+	if D16LocationMenu.wanted() and not D16Intro.scripted():
+		# Draft 16: the city menu first ([d16_menu]); the game begins after a pick.
+		var menu := D16LocationMenu.new()
+		menu.name = "LocationMenu"
+		add_child(menu)
+		menu.chosen.connect(func(_city: String) -> void: _begin_game())
+		return
+	_begin_game()
+
+
+## The game proper: the tutorial (if wanted), else the ride, after the Draft 16
+## intro cinematic the first time ([d16_intro]).
+func _begin_game() -> void:
 	if TutorialMode.wanted():  # Draft 14: the combat tutorial first ([tutorial])
 		tutorial = TutorialMode.new()
 		tutorial.name = "Tutorial"
@@ -120,6 +134,12 @@ func _ready() -> void:
 		rain.set_script(load("res://scripts/world/env_rain.gd"))
 		add_child(rain)
 
+	if D16Intro.wanted():
+		intro = D16Intro.new()
+		intro.name = "Intro"
+		add_child(intro)
+		intro.begin(self)  # it pulls the auto out itself at the end
+		return
 	ride.start_ride()
 
 

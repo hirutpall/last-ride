@@ -31,6 +31,8 @@ var reason := ""
 ## Milestone 10: seconds left on the countdown; false once it has stopped.
 var time_left := 180.0
 var counting := false
+## Draft 17: set by the tutorial: no countdown and the police never come.
+var no_police := false
 ## Draft 6 (designer decision): the last driver's finisher ends the fight,
 ## even if hostile NPCs still fight. false: Draft 5 (every enemy out).
 var end_on_last_driver := false
@@ -67,7 +69,7 @@ func begin(f: D4Fight, h: D4Hud, cam: Node3D) -> void:
 
 
 func _call_after_pause(why: String) -> void:
-	if is_over:
+	if is_over or no_police:
 		return
 	await get_tree().create_timer(float(Config.value("defeat", "police_delay")), true, false, true).timeout
 	police_arrive(why)
@@ -76,7 +78,7 @@ func _call_after_pause(why: String) -> void:
 ## The police drive in and the fight ends. `why`: "defeated", "all_out" or
 ## "time_up".
 func police_arrive(why: String) -> void:
-	if is_over:
+	if is_over or no_police:
 		return
 	is_over = true
 	counting = false
@@ -120,7 +122,7 @@ func police_arrive(why: String) -> void:
 
 ## Milestone 10: the countdown. Game time; nothing while a finisher plays.
 func _process(delta: float) -> void:
-	if not counting or fight == null:
+	if not counting or fight == null or no_police:
 		return
 	if fight.finisher_running:
 		return  # paused for the finisher (GDD)

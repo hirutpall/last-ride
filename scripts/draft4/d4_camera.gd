@@ -64,6 +64,9 @@ var _occlusion_smoothing: float
 var _occlusion_height: float
 ## True while a driver blocks the view of Player 1 (for tests).
 var occluded := false
+var _crane := 0.0  # Draft 17: metres risen over a vehicle
+var _vehicles: Array = []  # Draft 17: [transform, half size] of each vehicle box near the fight
+var _vehicles_age := 99.0
 
 
 func _ready() -> void:
@@ -85,6 +88,9 @@ func _ready() -> void:
 	_occlusion_radius = Config.value("d4_camera_crowd", "occlusion_radius")
 	_occlusion_smoothing = Config.value("d4_camera_crowd", "occlusion_smoothing")
 	_occlusion_height = Config.value("d4_camera_crowd", "occlusion_height")
+	if _d17():  # Draft 17: higher, looking down, gentle follow from behind
+		for k: String in ["distance", "height", "side_offset", "focus_toward_target", "turn_smoothing", "follow_smoothing"]:
+			set("_" + ("side" if k == "side_offset" else ("focus_toward" if k == "focus_toward_target" else k)), float(Config.value("d17_camera", k)))
 
 
 ## Starts behind Player 1, looking the way he faces.
@@ -141,6 +147,17 @@ func _update(delta: float, snap: bool) -> void:
 		focus = chest.lerp(target.global_position + Vector3.UP * 1.2, _focus_toward)
 		if to.length() > 0.3:
 			want_yaw = atan2(-to.x, -to.z)
+	if _d17() and not snap:
+		# Draft 17: follow Player 1 from behind (his facing), leaning only a
+		# little towards the target; small turns are ignored (dead zone).
+		var behind := p.rotation.y
+		if target:
+			behind = lerp_angle(behind, want_yaw, float(Config.value("d17_camera", "target_pull")))
+		if absf(angle_difference(_yaw, behind)) > deg_to_rad(float(Config.value("d17_camera", "dead_zone"))):
+			want_yaw = behind
+		else:
+			want_yaw = _yaw
+		focus.y -= 1.2 - float(Config.value("d17_camera", "look_height"))
 	# Milestone 8: the finisher is framed from the side, so neither body hides
 	# the other.
 	var framed: Node3D = fight.finisher_target if fight.finisher_running else (close_up if is_instance_valid(close_up) else null)
@@ -157,7 +174,7 @@ func _update(delta: float, snap: bool) -> void:
 		line.y = 0.0
 		if line.length() > 0.1:
 			want_yaw = atan2(-line.x, -line.z) + deg_to_rad(float(Config.value("d4_finisher", "side_angle")))
-	var k := 1.0 if snap else clampf(_turn_smoothing * delta, 0.0, 1.0)
+	var k := 1.0 if snap else _ease(_turn_smoothing, delta)
 	_yaw = lerp_angle(_yaw, want_yaw, k)
 
 	# Manual turn fades back out ~2 s after the drag ends.
@@ -186,9 +203,9 @@ func _update(delta: float, snap: bool) -> void:
 		focus = chest.lerp(fight.finisher_target.global_position + Vector3.UP * 1.0, float(Config.value("d4_finisher", "zoom_focus")))
 		# Game time runs slowly: zoom at the real pace.
 		delta /= maxf(Engine.time_scale, 0.05)
-	_current_distance = lerpf(_current_distance, want_distance, 1.0 if snap else clampf(3.0 * delta, 0.0, 1.0))
+	_current_distance = lerpf(_current_distance, want_distance, 1.0 if snap else _ease(3.0, delta))
 
-	_focus = _focus.lerp(focus, 1.0 if snap else clampf(_follow_smoothing * delta, 0.0, 1.0))
+	_focus = _focus.lerp(focus, 1.0 if snap else _ease(_follow_smoothing, delta))
 	# Something solid in the way: swing to the nearest clear angle.
 	var base := _yaw + _manual_yaw
 	if snap or not _view_clear(chest, base + _avoid_want):
@@ -216,14 +233,24 @@ func _update(delta: float, snap: bool) -> void:
 				_return_clear_for = 0.0
 		else:
 			_return_clear_for = 0.0
-	_avoid_yaw = lerpf(_avoid_yaw, _avoid_want, 1.0 if snap else clampf(6.0 * delta, 0.0, 1.0))
+	_avoid_yaw = lerpf(_avoid_yaw, _avoid_want, 1.0 if snap else _ease(6.0 if not _d17() else 3.0, delta))
 	var pos := _camera_point(_yaw + _manual_yaw + _avoid_yaw)
 	# Rise over any driver standing between the camera and Player 1. (Checked
 	# from the normal position, so the camera doesn't bob up and down.)
 	occluded = _is_blocked(pos, chest)
 	var want_lift := _occlusion_lift if occluded and not _dodge_on else 0.0
-	_lift = lerpf(_lift, want_lift, 1.0 if snap else clampf(_occlusion_smoothing * delta, 0.0, 1.0))
+	_lift = lerpf(_lift, want_lift, 1.0 if snap else _ease(_occlusion_smoothing, delta))
 	pos.y += _lift
+	# Draft 17: still an auto in the way (no clear angle): rise over its roof
+	# rather than tucking in behind it.
+	var want_crane := 0.0
+	if _vehicles_on() and not snap:
+		var step := 0.0
+		while step <= float(Config.value("d17_vehicles", "max_rise")) and _vehicle_in_way(chest, pos + Vector3.UP * step):
+			step += 0.35
+		want_crane = minf(step, float(Config.value("d17_vehicles", "max_rise")))
+	_crane = lerpf(_crane, want_crane, 1.0 if snap else _ease(float(Config.value("d17_vehicles", "rise_speed")) if _vehicles_on() else 4.0, delta))
+	pos.y += _crane
 	pos = _clear_of_walls(chest, pos)
 	if _shake > 0.0:
 		pos += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake
@@ -249,6 +276,8 @@ func _view_clear(chest: Vector3, yaw: float) -> bool:
 	for offset: Vector3 in [Vector3.ZERO, side, -side]:
 		if _clear_of_walls(chest + offset * 0.3, at + offset) != at + offset:
 			return false
+		if _vehicle_in_way(chest + offset * 0.3, at + offset):
+			return false  # Draft 17: an auto's roof counts too
 	return true
 
 
@@ -310,3 +339,93 @@ func _target() -> Node3D:
 			return _held_target
 	_held_target = near
 	return near
+
+
+## Draft 17 ([d17_camera]): the camera settings for a smoother follow.
+static func _d17() -> bool:
+	return Config.has_value("d17_camera", "enabled") and bool(Config.value("d17_camera", "enabled"))
+
+
+## How far to ease towards a goal this frame at `rate`. With Draft 17 on it is
+## frame-rate independent (1 - e^(-rate * dt)): the same glide at 30 fps on a
+## phone as at 60 on a computer. Off: the old rate * dt.
+func _ease(rate: float, delta: float) -> float:
+	if _d17():
+		return 1.0 - exp(-rate * delta)
+	return clampf(rate * delta, 0.0, 1.0)
+
+
+# --- Draft 17: vehicles in the camera's way ([d17_vehicles]) ---------------------
+
+static func _vehicles_on() -> bool:
+	return Config.has_value("d17_vehicles", "enabled") and bool(Config.value("d17_vehicles", "enabled"))
+
+
+## True if the line from `from` to `to` passes through a vehicle (an auto, a
+## car): any solid box near the fight no longer than long_max m, counted
+## extra_height m taller than its collision box so the roof canopy counts.
+func _vehicle_in_way(from: Vector3, to: Vector3) -> bool:
+	if not _vehicles_on() or not is_inside_tree():
+		return false
+	_vehicles_age += get_process_delta_time()
+	if _vehicles_age > 1.0:
+		_vehicles_age = 0.0
+		_find_vehicles()
+	for v: Array in _vehicles:
+		var t: Transform3D = v[0]
+		var half: Vector3 = v[1]
+		var a := t.affine_inverse() * from
+		var b := t.affine_inverse() * to
+		if _segment_hits_box(a, b, half):
+			return true
+	return false
+
+
+func _find_vehicles() -> void:
+	_vehicles.clear()
+	var root := get_tree().current_scene
+	if root == null or fight == null or fight.player == null:
+		return
+	var p := fight.player.global_position
+	var extra := float(Config.value("d17_vehicles", "extra_height"))
+	var long_max := float(Config.value("d17_vehicles", "long_max"))
+	var near := float(Config.value("d17_vehicles", "search_radius"))
+	for body: Node in root.find_children("*", "StaticBody3D", true, false):
+		var sb := body as StaticBody3D
+		if not sb.is_visible_in_tree() or sb.global_position.distance_to(p) > near:
+			continue
+		for c: Node in sb.get_children():
+			var cs := c as CollisionShape3D
+			if cs == null or cs.disabled or not (cs.shape is BoxShape3D):
+				continue
+			var size := (cs.shape as BoxShape3D).size
+			if maxf(size.x, size.z) > long_max or size.y < 0.8 or size.y > 3.0:
+				continue  # a wall or a building, not a vehicle
+			var t := cs.global_transform
+			var half := size / 2.0 + Vector3(0.1, 0.0, 0.1)
+			half.y += extra / 2.0
+			t.origin += t.basis.y.normalized() * (extra / 2.0)
+			_vehicles.append([t.orthonormalized(), half])
+
+
+## Slab test: does the segment a-b (box space) cross the box of `half` size?
+static func _segment_hits_box(a: Vector3, b: Vector3, half: Vector3) -> bool:
+	var d := b - a
+	var t0 := 0.0
+	var t1 := 1.0
+	for i in 3:
+		if absf(d[i]) < 1e-6:
+			if a[i] < -half[i] or a[i] > half[i]:
+				return false
+		else:
+			var u := (-half[i] - a[i]) / d[i]
+			var w := (half[i] - a[i]) / d[i]
+			if u > w:
+				var s := u
+				u = w
+				w = s
+			t0 = maxf(t0, u)
+			t1 = minf(t1, w)
+			if t0 > t1:
+				return false
+	return true

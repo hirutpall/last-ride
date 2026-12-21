@@ -129,7 +129,7 @@ func _process(delta: float) -> void:
 
 	match step:
 		Step.TO_COUNTER:
-			_hud.set_interact("CONFIRM" if _player_near_counter() else "")
+			_hud.set_interact(Hud._d16s("counter_button", "CONFIRM") if _player_near_counter() else "")
 		Step.RETURNING:
 			_hud.set_interact("GET IN" if _player_near_auto() else "")
 		_:
@@ -147,7 +147,7 @@ func _confirm() -> void:
 		Option.FOR_YOU:
 			Meters.rage.add(_locked_rage if chosen_while_locked else _for_you_rage)
 	if step == Step.RETURNING:
-		_hud.show_message("Cigarettes bought. Walk back to the auto")
+		_hud.show_message(Hud._d16s("bought_message", "Cigarettes bought. Walk back to the auto"))
 
 
 func _get_out() -> void:

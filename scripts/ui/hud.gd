@@ -284,11 +284,11 @@ func _build_shop_wheel(root: Control) -> void:
 	_wheel_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_wheel.add_child(_wheel_title)
 
-	_for_you_button = _make_wheel_button("Buy Cigarettes\nFOR YOU\n[1]", FOR_YOU_COLOR,
+	_for_you_button = _make_wheel_button(_d16s("dont_pay_text", "Buy Cigarettes\nFOR YOU") + "\n[1]", _d16s("dont_pay_color", FOR_YOU_COLOR),
 			Vector2(-WHEEL_BUTTON_SIZE.x - gap / 2.0, -WHEEL_BUTTON_SIZE.y / 2.0))
 	_for_you_button.pressed.connect(
 			func() -> void: shop_option_chosen.emit(ShopSequence.Option.FOR_YOU))
-	_with_driver_button = _make_wheel_button("", WITH_DRIVER_COLOR,
+	_with_driver_button = _make_wheel_button("", _d16s("pay_color", WITH_DRIVER_COLOR),
 			Vector2(gap / 2.0, -WHEEL_BUTTON_SIZE.y / 2.0))
 	_with_driver_button.pressed.connect(
 			func() -> void: shop_option_chosen.emit(ShopSequence.Option.WITH_DRIVER))
@@ -333,14 +333,14 @@ func _build_interact_button(root: Control) -> void:
 ## Shows the two-option wheel. The driver option is greyed out (locked)
 ## when the player can't afford it.
 func show_shop_wheel(shop_number: int, driver_option_unlocked: bool, cost: int) -> void:
-	_wheel_title.text = "SHOP %d: what do you buy?" % shop_number
+	_wheel_title.text = _d16s("wheel_title", "SHOP %d: what do you buy?") % shop_number
 	_with_driver_button.disabled = not driver_option_unlocked
 	if driver_option_unlocked:
-		_with_driver_button.text = "Buy Cigarettes for\nYou and Auto Driver\n(-%d tokens)  [2]" % cost
+		_with_driver_button.text = _d16s("pay_text", "Buy Cigarettes for\nYou and Auto Driver") + "\n(-%d tokens)  [2]" % cost
 	else:
-		_with_driver_button.text = "Buy Cigarettes for\nYou and Auto Driver\nLOCKED: need %d tokens" % cost
+		_with_driver_button.text = _d16s("pay_text", "Buy Cigarettes for\nYou and Auto Driver") + "\nLOCKED: need %d tokens" % cost
 	_style_button(_with_driver_button,
-			WITH_DRIVER_COLOR if driver_option_unlocked else LOCKED_COLOR, 24)
+			_d16s("pay_color", WITH_DRIVER_COLOR) if driver_option_unlocked else LOCKED_COLOR, 24)
 	_wheel.visible = true
 
 
@@ -865,3 +865,11 @@ class StopTimer extends Control:
 			var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			draw_string_outline(font, Vector2(mid.x - tw * 0.5, size.y * 0.86), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color.BLACK)
 			draw_string(font, Vector2(mid.x - tw * 0.5, size.y * 0.86), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+
+
+## Draft 16 ([d16_shop]): a shop text or colour from the data file, or
+## `old` (the earlier one) when the section is off.
+static func _d16s(key: String, old: Variant) -> Variant:
+	if Config.has_value("d16_shop", "enabled") and bool(Config.value("d16_shop", "enabled")):
+		return Config.value("d16_shop", key)
+	return old

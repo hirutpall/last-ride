@@ -337,7 +337,7 @@ func _end() -> void:
 
 
 func _gore() -> bool:
-	return _b("gore")
+	return _b("gore") and GoreSettings.on("blood")  # (Draft 15: the pause menu's GORE page)
 
 
 ## gore = false: the cut-away (a dark silhouette flash over the screen).
@@ -410,12 +410,12 @@ func _explode_head(d: D4Driver) -> void:
 	red.emission = red.albedo_color
 	red.emission_energy_multiplier = _f("head_chunk_glow")
 	var mats: Array = [red]
-	execution._blood(at, _f("head_blood_pool"), int(_f("head_blood_drops")))
+	execution._blood(at, _f("head_blood_pool"), _drops("head_blood_drops"))
 	var away := d.global_position - fight.player.global_position
 	away.y = 0.0
 	away = away.normalized()
 	var ground := d.global_position.y + 0.03
-	for i in int(_f("head_chunks")):
+	for i in (int(_f("head_chunks")) if GoreSettings.on("head_pieces") else 0):
 		var c := MeshInstance3D.new()
 		var box := BoxMesh.new()
 		box.size = Vector3(randf_range(0.04, 0.09), randf_range(0.03, 0.07), randf_range(0.04, 0.09))
@@ -465,14 +465,19 @@ func _bone_slowmo(d: D4Driver, broken: Array, cracks: Array = []) -> void:
 		return
 	AudioCues.play("fin_slowmo_in")
 	_set_slow(_f("slowmo_scale"))
+	D17SlowSound.tune(["fin_slowmo_in"], _f("slowmo_scale"))
 	var t := create_tween().set_ignore_time_scale(true)
 	t.tween_interval(_f("slowmo_time"))
-	t.tween_callback(func() -> void: AudioCues.play("fin_slowmo_out"))
+	t.tween_callback(func() -> void:
+		AudioCues.play("fin_slowmo_out")
+		D17SlowSound.tune(["fin_slowmo_out"], _f("slowmo_scale")))
 	t.tween_method(_set_slow, _f("slowmo_scale"), 1.0, _f("slowmo_ease"))
 	if mode == "high":
-		_xray(d, broken)
-		for jn: String in cracks:
-			_crack(d, jn)
+		if GoreSettings.on("xray"):
+			_xray(d, broken)
+		if GoreSettings.on("cracks"):
+			for jn: String in cracks:
+				_crack(d, jn)
 
 
 ## The slow-mo factor now (1 = none): Engine.time_scale is divided by the old
@@ -573,7 +578,7 @@ func _tear_arms(d: D4Driver) -> void:
 	for lr in ["l_", "r_"]:
 		var elbow: Node3D = d.rig.joints.get(lr + "elbow")
 		if elbow:
-			execution._blood(elbow.global_position, _f("hands_blood_pool"), int(_f("hands_blood_drops")))
+			execution._blood(elbow.global_position, _f("hands_blood_pool"), _drops("hands_blood_drops"))
 		# His right arm ends in Player 1's left hand (they face each other).
 		var holder: Node3D = hands.get(("r_" if lr == "l_" else "l_") + "wrist")
 		var piece := Node3D.new()
@@ -681,7 +686,7 @@ func _exit_tree() -> void:
 ## facing the line of the hit (Player 1 to the victim), and a ring along the
 ## ground at the victim's feet; both grow and fade in game time.
 func _shockwave(d: D4Driver, at: Vector3) -> void:
-	if not _b("shockwave"):
+	if not (_b("shockwave") and GoreSettings.on("shockwave")):
 		return
 	var line := d.global_position - fight.player.global_position
 	line.y = 0.0
@@ -692,12 +697,12 @@ func _shockwave(d: D4Driver, at: Vector3) -> void:
 	_ring(feet, Basis.IDENTITY, _f("shock_ground_radius"))
 
 
-func _ring(at: Vector3, basis: Basis, radius: float) -> void:
+func _ring(at: Vector3, basis: Basis, radius: float, blur := -1.0, time_ := -1.0) -> void:
 	# Designer change (2026-12-21): a BLUR ring (shaders/d15_shockwave.gdshader).
 	var mat := ShaderMaterial.new()
 	mat.shader = SHOCK_SHADER
 	mat.set_shader_parameter("tint", Config.value("power_taunt_l2", "shock_color"))
-	mat.set_shader_parameter("blur", _f("shock_blur"))
+	mat.set_shader_parameter("blur", _f("shock_blur") if blur < 0.0 else blur)
 	mat.set_shader_parameter("bend", _f("shock_bend"))
 	mat.set_shader_parameter("fade", 1.0)
 	var torus := TorusMesh.new()
@@ -713,7 +718,7 @@ func _ring(at: Vector3, basis: Basis, radius: float) -> void:
 	get_tree().current_scene.add_child(r)
 	r.global_transform = Transform3D(basis, at)
 	r.scale = Vector3.ONE * 0.15
-	var time := _f("shock_time")
+	var time := _f("shock_time") if time_ < 0.0 else time_
 	var t := r.create_tween().set_parallel(true)
 	t.tween_property(r, "scale", Vector3(radius, radius * 0.6, radius), time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	t.tween_property(mat, "shader_parameter/fade", 0.0, time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -1075,7 +1080,7 @@ func _crush(d: D4Driver) -> void:
 	_bone_slowmo(d, ["chest", "spine", "hips", "head", "neck"])
 	_shockwave(d, d.global_position + Vector3.UP * 0.3)
 	if _gore():
-		execution._blood(d.global_position + Vector3.UP * 0.15, _f("crush_blood_pool"), int(_f("crush_blood_drops")))
+		execution._blood(d.global_position + Vector3.UP * 0.15, _f("crush_blood_pool"), _drops("crush_blood_drops"))
 		d.rig.scale = Vector3(1.15, _f("crush_flat"), 1.15)
 	else:
 		_silhouette()
@@ -1377,12 +1382,24 @@ func _pulse(at: Vector3, radius: float) -> void:
 	t.tween_property(ring, "scale", Vector3(radius, _f("pulse_thickness"), radius), time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	t.tween_property(m, "albedo_color:a", 0.0, time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.chain().tween_callback(ring.queue_free)
-	if _b("shockwave") and radius >= _f("pulse_blur_from"):
-		_ring(at, Basis(), radius * 0.8)
+	if _b("shockwave") and GoreSettings.on("shockwave"):
+		if Config.has_value("d17_pulse", "enabled") and bool(Config.value("d17_pulse", "enabled")):
+			# Draft 17: every pulse carries its own blur ring, like a shockwave.
+			var c := func(k: String) -> float: return float(Config.value("d17_pulse", k))
+			_ring(at, Basis(), radius * c.call("radius_scale"), c.call("blur"), _f("pulse_time") * c.call("time_scale"))
+			if c.call("upright") > 0.0:  # and a standing ring facing the camera
+				var cam := get_viewport().get_camera_3d()
+				if cam:
+					var look := cam.global_position - at
+					look.y = 0.0
+					if look.length() > 0.1:
+						_ring(at, Basis(Quaternion(Vector3.UP, look.normalized())), radius * c.call("upright"), c.call("blur"), _f("pulse_time") * c.call("time_scale"))
+		elif radius >= _f("pulse_blur_from"):
+			_ring(at, Basis(), radius * 0.8)
 
 
 func _light(on: bool) -> void:
-	if not _b("powerup_light"):
+	if not _b("powerup_light") or (on and not GoreSettings.on("powerup_glow")):
 		return
 	if on and _powerup_light == null:
 		_powerup_light = OmniLight3D.new()
@@ -1496,3 +1513,8 @@ func _crack(d: D4Driver, joint: String) -> void:
 	t.tween_property(m, "albedo_color:a", 0.0, 0.15)
 	t.tween_callback(root.queue_free)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+
+## The blood drops for `key`, or none (the GORE page's "Blood drops" off).
+func _drops(key: String) -> int:
+	return int(_f(key)) if GoreSettings.on("blood_drops") else 0

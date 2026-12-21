@@ -96,6 +96,7 @@ func _start() -> void:
 	_factor = clampf(_c("speed"), 0.05, 1.0)
 	Engine.time_scale *= _factor
 	active = true
+	D17SlowSound.enter(_factor)
 	times_used += 1
 	_since_ms = Time.get_ticks_msec()
 	print("[D7CounterSlow] on: x%.2f, %s after hitting %s (d7_counter_slow.gd; [d7_counter_slow])" % [_factor, target.name, _last_hit.name if is_instance_valid(_last_hit) else "?"])
@@ -106,6 +107,7 @@ func _end(why: String) -> void:
 		return
 	active = false
 	Engine.time_scale /= _factor
+	D17SlowSound.leave(_factor)
 	# Whoever saved the speed while we were slow gets it back unslowed.
 	if impact:
 		if impact.frozen:

@@ -178,7 +178,7 @@ func _start(number: int) -> void:
 	step = Step.CHOOSING
 	time_left = _choice_time
 	calm_on_left = rng.randf() < 0.5  # shuffled every time
-	_hud.show_conversation(number, Config.value("conversations", "driver_line"),
+	_hud.show_conversation(number, _talk("driver_line"),
 			_reply_text(Reply.CALM if calm_on_left else Reply.SNAPPY),
 			_reply_text(Reply.SNAPPY if calm_on_left else Reply.CALM),
 			calm_on_left)
@@ -198,11 +198,23 @@ func _apply(reply: Reply, timed_out: bool) -> void:
 
 
 func _reply_text(reply: Reply) -> String:
-	return Config.value("conversations", "calm_text" if reply == Reply.CALM else "snappy_text")
+	return _talk("calm_text" if reply == Reply.CALM else "snappy_text")
 
 
 ## The driver's answer to the reply ([conversations] calm_answer / snappy_answer);
 ## empty if the data file has none.
 func _answer_text(reply: Reply) -> String:
 	var key := "calm_answer" if reply == Reply.CALM else "snappy_answer"
+	return _talk(key)
+
+
+## Draft 17 ([d17_talks]): a conversation's own line, replies or answers.
+## talks: {"<number>": {key: text}} replaces [conversations] key for that
+## conversation; anything not given there (or the section off) is the usual.
+func _talk(key: String) -> String:
+	if Config.has_value("d17_talks", "enabled") and bool(Config.value("d17_talks", "enabled")):
+		var talks: Dictionary = Config.value("d17_talks", "talks")
+		var own: Dictionary = talks.get(str(current), {})
+		if own.has(key):
+			return str(own[key])
 	return str(Config.value("conversations", key)) if Config.has_value("conversations", key) else ""

@@ -61,8 +61,8 @@ func setup(m: Node, s: Node) -> void:
 
 	# The subtitle box: bottom middle, between the stick and the buttons.
 	_box = PanelContainer.new()
-	_box.anchor_left = 0.29
-	_box.anchor_right = 0.61
+	_box.anchor_left = _z("box_left", 0.29)
+	_box.anchor_right = _z("box_right", 0.61)
 	_box.anchor_top = 1.0
 	_box.anchor_bottom = 1.0
 	_box.offset_top = -150.0
@@ -72,7 +72,11 @@ func setup(m: Node, s: Node) -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.05, 0.05, 0.06, 0.82)
 	style.border_color = Color(1, 0.85, 0.2, 0.9)
-	style.set_border_width_all(2)
+	style.set_border_width_all(int(_z("box_border", 2)))
+	if TutorialMode._d17():
+		style.bg_color = Config.value("d17_tutorial", "box_fill")
+		style.shadow_color = Color(1, 0.8, 0.1, 0.35)
+		style.shadow_size = 14
 	style.set_corner_radius_all(10)
 	style.content_margin_left = 16
 	style.content_margin_right = 16
@@ -85,48 +89,60 @@ func setup(m: Node, s: Node) -> void:
 	_box.add_child(v)
 	_name = Label.new()
 	_name.add_theme_color_override("font_color", Color(1, 0.82, 0.25))
-	_name.add_theme_font_size_override("font_size", 18)
+	_name.add_theme_font_size_override("font_size", int(_z("name_size", 18)))
 	v.add_child(_name)
 	_text = Label.new()
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text.add_theme_font_size_override("font_size", 21)
+	_text.add_theme_font_size_override("font_size", int(_z("text_size", 21)))
 	_text.custom_minimum_size = Vector2(300, 0)
 	v.add_child(_text)
 	_box.visible = false
 
 	_hint = Label.new()
-	_hint.anchor_left = 0.29
-	_hint.anchor_right = 0.61
+	_hint.anchor_left = _z("box_left", 0.29)
+	_hint.anchor_right = _z("box_right", 0.61)
 	_hint.anchor_top = 1.0
 	_hint.anchor_bottom = 1.0
-	_hint.offset_top = -205.0
-	_hint.offset_bottom = -160.0
+	_hint.offset_top = _z("hint_top", -205.0)
+	_hint.offset_bottom = _z("hint_bottom", -160.0)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_hint.add_theme_color_override("font_color", Color(1, 0.9, 0.45))
 	_hint.add_theme_color_override("font_outline_color", Color.BLACK)
 	_hint.add_theme_constant_override("outline_size", 6)
-	_hint.add_theme_font_size_override("font_size", 18)
+	_hint.add_theme_font_size_override("font_size", int(_z("hint_size", 18)))
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_hint)
 
 	_skip = _button("Skip tutorial", root)
 	_skip.anchor_left = 1.0
 	_skip.anchor_right = 1.0
-	_skip.offset_left = -250.0
+	_skip.offset_left = -_z("skip_width", 226.0) - 24.0
 	_skip.offset_right = -24.0
 	_skip.offset_top = 240.0
-	_skip.offset_bottom = 290.0
+	_skip.offset_bottom = 240.0 + _z("skip_height", 50.0)
+	_skip.add_theme_font_size_override("font_size", int(_z("skip_size", 20)))
 	_skip.pressed.connect(_ask_skip)
+	if TutorialMode._d17():
+		for b: Button in [_skip]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(0.08, 0.08, 0.09, 0.85)
+			sb.border_color = Color(1, 1, 1, 0.85)
+			sb.set_border_width_all(3)
+			sb.set_corner_radius_all(10)
+			b.add_theme_stylebox_override("normal", sb)
+			b.add_theme_stylebox_override("hover", sb)
+			b.add_theme_color_override("font_color", Color.WHITE)
 
 	_skip_lesson = _button("Skip this lesson", root)
 	_skip_lesson.anchor_left = 1.0
 	_skip_lesson.anchor_right = 1.0
-	_skip_lesson.offset_left = -250.0
+	_skip_lesson.offset_left = -_z("skip_width", 226.0) - 24.0
 	_skip_lesson.offset_right = -24.0
-	_skip_lesson.offset_top = 300.0
-	_skip_lesson.offset_bottom = 350.0
+	_skip_lesson.offset_top = 250.0 + _z("skip_height", 50.0)
+	_skip_lesson.offset_bottom = 250.0 + 2.0 * _z("skip_height", 50.0)
+	_skip_lesson.add_theme_font_size_override("font_size", int(_z("skip_size", 20)))
 	_skip_lesson.pressed.connect(func() -> void:
 		set_skip_lesson(false)
 		skip_lesson_pressed.emit())
@@ -148,7 +164,7 @@ func setup(m: Node, s: Node) -> void:
 	var q := Label.new()
 	q.text = "Skip the tutorial?"
 	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	q.add_theme_font_size_override("font_size", 26)
+	q.add_theme_font_size_override("font_size", int(_z("skip_size", 26)) + 6)
 	av.add_child(q)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -175,6 +191,9 @@ func setup(m: Node, s: Node) -> void:
 	_ok.add_theme_font_size_override("font_size", 30)
 	_ok.visible = false
 
+	if TutorialMode._d17():
+		_build_banner(root)
+
 	_fade = ColorRect.new()
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.color = Color(0, 0, 0, 0)
@@ -186,7 +205,7 @@ func _button(text: String, parent: Control) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 20)
+	b.add_theme_font_size_override("font_size", int(_z("button_size", 20)))
 	parent.add_child(b)
 	return b
 
@@ -357,3 +376,64 @@ class Ring extends Control:
 		draw_arc(at, radius + 6.0 * pulse, 0.0, TAU, 64, c, 6.0, true)
 		c.a *= 0.35
 		draw_arc(at, radius + 14.0 + 10.0 * pulse, 0.0, TAU, 64, c, 3.0, true)
+
+
+# --- Draft 17: sizes, the phase banner and the goal line --------------------------
+
+## A [d17_tutorial] size when it is on, else the Draft 14 value `old`.
+func _z(key: String, old: float) -> float:
+	if TutorialMode._d17() and Config.has_value("d17_tutorial", key):
+		return float(Config.value("d17_tutorial", key))
+	return old
+
+
+var _banner: Label
+var _goal: Label
+
+
+func _build_banner(root: Control) -> void:
+	_banner = Label.new()
+	_banner.anchor_left = 0.2
+	_banner.anchor_right = 0.8
+	_banner.offset_top = 18.0
+	_banner.offset_bottom = 18.0 + _z("banner_size", 44) + 16.0
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.add_theme_font_size_override("font_size", int(_z("banner_size", 44)))
+	_banner.add_theme_color_override("font_color", Config.value("d17_tutorial", "banner_color"))
+	_banner.add_theme_color_override("font_outline_color", Color.BLACK)
+	_banner.add_theme_constant_override("outline_size", 12)
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_banner)
+	_goal = Label.new()
+	_goal.anchor_left = 0.2
+	_goal.anchor_right = 0.8
+	_goal.offset_top = _banner.offset_bottom + 2.0
+	_goal.offset_bottom = _goal.offset_top + _z("goal_size", 34) + 14.0
+	_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_goal.add_theme_font_size_override("font_size", int(_z("goal_size", 34)))
+	_goal.add_theme_color_override("font_color", Color.WHITE)
+	_goal.add_theme_color_override("font_outline_color", Color.BLACK)
+	_goal.add_theme_constant_override("outline_size", 10)
+	_goal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_goal)
+
+
+## "PHASE 3 / 14 · COUNTER", popped in.
+func set_phase(n: int, total: int, title: String) -> void:
+	if _banner == null:
+		return
+	_banner.text = "PHASE %d / %d  ·  %s" % [n, total, title.to_upper()]
+	_banner.pivot_offset = _banner.size / 2.0
+	_banner.scale = Vector2.ONE * 1.35
+	var t := create_tween().set_ignore_time_scale(true)
+	t.tween_property(_banner, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK)
+
+
+func set_goal(text: String) -> void:
+	if _goal and _goal.text != text:
+		_goal.text = text
+
+
+## Tests and pictures: the banner's text.
+func banner_text() -> String:
+	return _banner.text if _banner else ""
