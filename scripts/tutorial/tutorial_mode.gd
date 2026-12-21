@@ -36,6 +36,10 @@ signal finished(skipped: bool)
 
 const SAVE_PATH := "user://tutorial.cfg"
 const LESSONS := 12
+## Draft 15: the order the lessons run in. 13 (the power-up kick) and 14 (the
+## Level 2 FINISHER button) come after the execution lesson; they are left
+## out when Level 2 has no button ([power_taunt_l2] enabled / finisher_button).
+const ORDER := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14, 11, 12]
 
 ## Set by the pause menu's "Replay tutorial": the next scene load runs it.
 static var replay_next := false
@@ -199,6 +203,7 @@ func _connect_signals() -> void:
 		if _charge_watch.has(d):
 			_charge_watch[d]["dashed"] = true)
 	session.taunt.taunted.connect(func() -> void: _add("taunts"))
+	session.taunt.power_strike.connect(func() -> void: _add("power_kicks"))
 	if session.taunt.has_signal("registered"):
 		session.taunt.registered.connect(func(_d: Node3D) -> void: _add("taunt_counters"))
 	session.execution.executed.connect(func(_d: Node3D) -> void: _add("executions"))
@@ -254,7 +259,7 @@ func _process(delta: float) -> void:
 			_fail()
 		_last_combo = p.combo
 		_n.best_combo = maxi(int(_n.get("best_combo", 0)), p.combo)
-	if lesson >= 1 and lesson <= 11:
+	if lesson >= 1 and lesson != 12:
 		_try_clock += delta
 		if _try_clock >= _f("try_seconds"):
 			_fail()
@@ -328,9 +333,11 @@ func _run() -> void:
 	await _wait(0.6)
 	await _say("intro")
 	await _wait(_f("line_time") * 1.5)
-	for i in range(1, LESSONS + 1):
+	for i: int in ORDER:
 		if ended:
 			return
+		if i >= 13 and not _power_lessons():
+			continue
 		await _lesson(i)
 	if ended:
 		return
@@ -433,6 +440,41 @@ func _lesson(i: int) -> void:
 				await _frame()
 				_check_tries()
 			await _done_line("l10_done")
+		13:
+			# Draft 15: the power-up taunt (the kick). The execution charged it.
+			_set_attack("", 0)
+			await _taunt_free()
+			session.taunt.cooldown_left = 0.0
+			session.taunt.charged = true
+			session.power_l2.executions = 0
+			ui.highlight("taunt")
+			await _say("l13")
+			await _until(func() -> bool: return int(_n.get("power_kicks", 0)) >= 1)
+			await _done_line("l13_done")
+		14:
+			# Draft 15: the Level 2 FINISHER button. The two executions are given
+			# (the count is shown on the Taunt button first).
+			_set_attack("", 0)
+			var l2: D15PowerL2 = session.power_l2
+			if _standing() < 2:
+				_skip_lesson = true  # (the last practice driver must stay)
+			else:
+				await _taunt_free()
+				ui.highlight("taunt")
+				for k in int(Config.value("power_taunt_l2", "level2_executions_needed")):
+					l2.executions = k
+					await _wait(0.6)
+				await _say("l14")
+				while not ended and not _skip_lesson and not _pass_now and l2.button_finishers == 0:
+					# Charged again if he used the kick instead.
+					if l2.running == "" and session.taunt.phase == D5Taunt.Phase.READY and not l2.finisher_shown():
+						session.taunt.cooldown_left = 0.0
+						l2.executions = maxi(l2.executions, int(Config.value("power_taunt_l2", "level2_executions_needed")))
+					ui.highlight("finisher" if l2.finisher_shown() else "taunt")
+					await _frame()
+				while not ended and l2.running != "":
+					await _frame()
+				await _done_line("l14_done")
 		11:
 			_brain_free = true  # the full fight from here
 			(fight.brain as D5Brain)._fill_wait = 0.0
@@ -491,7 +533,7 @@ func _done_line(key: String) -> void:
 
 ## A failed try: the hint after hint_after, "Skip this lesson" after skip_after.
 func _fail() -> void:
-	if lesson < 1 or lesson > 11:
+	if lesson < 1 or lesson == 12:
 		return
 	tries += 1
 	_try_clock = 0.0
@@ -598,3 +640,20 @@ func _keep_one() -> void:
 func _on_dashed() -> void:
 	for d in _charge_watch:
 		_charge_watch[d]["dashed"] = true
+
+
+## Draft 15: lessons 13 and 14 run when Level 2 is on with its own button.
+func _power_lessons() -> bool:
+	var l2: Variant = session.get("power_l2")
+	return l2 != null and l2.button_mode() and bool(Config.value("power_taunt_l2", "unlocked"))
+
+
+## Waits until the taunt is back to READY (its effect over).
+func _taunt_free() -> void:
+	while not ended and session.taunt.phase != D5Taunt.Phase.READY:
+		await _frame()
+
+
+## Practice drivers still standing (not out, not NPCs).
+func _standing() -> int:
+	return fight.drivers.filter(func(d: D4Driver) -> bool: return not d.is_npc and not d.out).size()

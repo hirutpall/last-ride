@@ -100,6 +100,11 @@ func setup(auto: AutoRickshaw, road: Node3D, yard: Node3D) -> void:
 	layer.add_child(_dip)
 
 
+## Draft 15: the end-road bend used as a lane (-1 if the end turn is off).
+func end_lane() -> float:
+	return _end_lane
+
+
 ## The nearest lane at least min_run metres ahead of `from_distance`, or -1.
 func pick_lane(from_distance: float) -> float:
 	var best := -1.0

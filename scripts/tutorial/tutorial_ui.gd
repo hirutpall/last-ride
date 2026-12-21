@@ -22,6 +22,7 @@ const CONTROLS := {
 	"dash": ["DASH", ["dodge"]],
 	"taunt": ["TAUNT", ["taunt"]],
 	"execute": ["EXECUTE", ["execute"]],
+	"finisher": ["FINISHER", ["finisher"]],  # Draft 15: the Level 2 FINISHER button (key: D15PowerL2.add_key)
 	"move": ["the stick", ["move_forward", "move_left", "move_back", "move_right"]],
 }
 
@@ -261,6 +262,8 @@ func fill(text: String) -> String:
 
 
 static func label_for(token: String) -> String:
+	if token == "finisher":
+		D15PowerL2.add_key()
 	var c: Array = CONTROLS[token]
 	if touch_device():
 		return c[0]
@@ -315,6 +318,9 @@ func _target_control(key: String) -> Control:
 			return session.get("taunt_button")
 		"execute":
 			return session.get("execute_button")
+		"finisher":
+			var l2: Variant = session.get("power_l2")
+			return l2.finisher_button if l2 else null
 		"move":
 			var t: Node = hud.get("touch") if hud else null
 			return t.get("_stick_base") if t else null

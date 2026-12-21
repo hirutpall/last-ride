@@ -52,6 +52,8 @@ const CUE_NAMES := [
 	"rain_loop",
 	# Draft 14: the STOP timer, and honks (the jam, the yard cars).
 	"stop_tick", "stop_tick_fast", "stop_expire", "honk_car", "honk_bus", "honk_auto",
+	# Draft 15: the power-up taunt Level 2 and its finishers.
+	"l2_ready", "fin_grab", "fin_punch_crunch", "fin_arm_snap", "fin_arm_tear", "fin_slowmo_in", "fin_slowmo_out", "fin_throw_whoosh", "fin_car_horn", "fin_car_pass", "fin_crush", "fin_bone_crack", "fin_joint_crack", "fin_powerup", "fin_pulse", "fin_spell_burst",
 ]
 ## Cues that repeat until stopped.
 const LOOPING_CUES := ["engine_rev", "player_low_health", "police_siren", "rain_loop"]

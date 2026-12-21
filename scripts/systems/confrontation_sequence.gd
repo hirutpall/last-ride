@@ -34,6 +34,11 @@ signal pending_seated
 ## Draft 10 Y3: the screen dipped inside a side lane; the auto is now in the yard.
 signal lane_swapped
 
+## Draft 15: the reason RideController gives when the auto leaves the last
+## shop's zone without stopping ([skip_rule]): the snap then rides on round
+## the end-road turn into the yard (end_turn_on_last_skip).
+const LAST_SKIP_REASON := "skipped the last stop"
+
 enum Step { IDLE, SHOP_WAIT, SNAP_RUN, DRIVER_OUT, PLAYER_OUT, READY, SNAP_PENDING, GUIDE_BACK }
 
 @export var auto_path: NodePath
@@ -136,6 +141,9 @@ func _begin_snap_run() -> void:
 		if yard != null:
 			_lane_run.setup(_auto, _road, yard)
 			lane = _lane_run.pick_lane(_auto.distance)
+			if reason == LAST_SKIP_REASON and Config.has_value("skip_rule", "enabled") and bool(Config.value("skip_rule", "enabled")) \
+					and bool(Config.value("skip_rule", "end_turn_on_last_skip")) and _lane_run.end_lane() >= 0.0:
+				lane = _lane_run.end_lane()  # Draft 15: on round the end-road turn to the yard
 		if lane >= 0.0:
 			_lane_run.start(lane)
 			return

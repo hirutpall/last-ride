@@ -4274,3 +4274,398 @@ Lesson 10 uses the real execution (blood and head, `[d6_execute] gore`). This is
 - **Open points for the designer:**
   - The taunt line (`[tutorial] l9_done`) says "20 seconds". The game's `[d5_taunt] cooldown` is 23 s.
   - The jam adds about 256 k triangles (see the U3 entry for the knobs).
+
+## 2026-12-21: Draft 15 G0 to G3 + G5/G6 (part): power-up taunt Level 2
+Plan and inspection: `docs/DRAFT15_G0_PROPOSAL.md`.
+
+### What it does
+- Two executions in a fight make the next power-up taunt **Level 2**.
+- When its animation ends, ONE finisher hits ONE enemy (the red-glow target locked at the press, else the nearest standing hostile driver or hostile NPC; never an ally or bystander) and kills him.
+- The count goes back to 0. With no target, or Level 2 not due, the Level 1 leg strike plays exactly as before.
+- During the finisher:
+  - Player 1 is in EXECUTE (can't be hurt);
+  - the countdown holds;
+  - the others react as after an execution (shock, step back, some scared).
+- The kill counts like a finisher (the last driver ends the fight). No execution window. +15 health, +4 personality (placeholders).
+- **HUD:** a red pulsing ring and "II" on the Taunt button when ready; "0/2", "1/2" beside it before that. Cue `l2_ready` when it becomes ready.
+- **Finishers** (random, never the same twice in a row):
+  - **Power Punch:** wind-up, then a STRAIGHT punch to the head (designer change). The head bursts on impact: it is hidden, 12 pieces fly out and land, plus a big blood burst.
+  - **Break Hands:** grab both wrists, struggle, pull apart; both forearms come off at the elbows into Player 1's hands, then drop; blood at each elbow; the victim kneels and falls.
+  - **Throw (G4):** not built yet; it is skipped while missing.
+- **Bone slow-mo** (designer change: on every Level 2 finisher, at the key moment):
+  - x0.25 speed for 1.5 s real time, then eases back over 0.35 s;
+  - an X-ray flash for 0.4 s: the victim's body goes see-through dark, the bones white, the broken ones (head and neck / the elbows) red.
+  - `cinematic` "high" / "low" (slow-mo only) / "off".
+- **Shockwaves** (designer change: BLUR shockwaves). At the punch impact and the arm tear, a blur ring bursts from the hit. It blurs and bends what is behind it (`shaders/d15_shockwave.gdshader`, `shock_blur`, `shock_bend`; `shock_color` is only a faint tint), standing across the line of the hit, and a ring runs out along the ground. They grow over 0.45 s of game time, so they are slow in the slow-mo. `[power_taunt_l2] shockwave`, `shock_radius`, `shock_ground_radius`, `shock_time`, `shock_color`, `shock_thickness`; function `_shockwave` / `_ring`.
+- **Gore switch:** `gore = false` gives no blood, no head burst and no torn arms; a dark silhouette flash over the screen instead.
+- **Combat Guide:** a new card, "Power-up taunt Level 2".
+
+### Files
+- New `scripts/draft15/d15_power_l2.gd` (`D15PowerL2`):
+  - `watch` takes `taunt.power_strike` from `D6LegStrike.start`; `_on_power_strike` decides between Level 2 and Level 1;
+  - choosing: `ready_now`, `pick_target`, `pick_finisher`, `available`;
+  - running: `_start`, `_approach`, `_kill`, `_end`;
+  - Power Punch: `_fin_power_punch` / `_step_power_punch`, `_explode_head`, `_move_chunks`;
+  - Break Hands: `_fin_break_hands` / `_step_break_hands`, `_tear_arms`, `_drop_pieces`;
+  - slow-mo and X-ray: `_bone_slowmo`, `_set_slow`, `_xray`; `_silhouette`;
+  - HUD: `_build_hud` / `_update_hud` / `Badge`.
+- New `scripts/draft15/d15_finisher_anim.gd` (`D15FinisherAnim`): the clips `fin_power_punch`, `fin_break_hands` and `fin_break_hands_victim`, built from the pose sheets with the Draft 7 taunt solver.
+- New preview `scenes/test/finisher_preview.tscn` + `scripts/test/d15_finisher_preview.gd`. F6 keys:
+  - 1 = Power Punch, 2 = Break Hands;
+  - Space = again, P = pause, Tab = camera, G = gore.
+- `scripts/draft5/d5_session.gd`: var `power_l2`, made after `leg_strike` when `[power_taunt_l2] enabled`.
+- `data/draft4.cfg`:
+  - `[power_taunt_l2]` (all numbers; `enabled`, `unlocked`, `level2_executions_needed`, `force_level2`, `force_finisher`, `finishers`, `gore`, `cinematic`, ...);
+  - pose sheets `[fin_power_punch_anim]`, `[fin_break_hands_anim]`, `[fin_break_hands_victim_anim]`;
+  - the Level 2 card in `[combat_guide] cards`.
+- Cues (placeholder sounds made by `make_placeholder_sounds.gd`, listed in `audio_cues.gd`): `l2_ready`, `fin_grab`, `fin_punch_crunch`, `fin_arm_snap`, `fin_arm_tear`, `fin_slowmo_in`, `fin_slowmo_out`.
+
+### Checked (run on the desktop)
+- **Level 1 still first:** 0 executions → power-up taunt → Level 1 kicks; no finisher.
+- **Level 2:**
+  - Two executions → badge on.
+  - Power Punch killed exactly 1 enemy.
+  - Countdown held (168.30 → 168.30).
+  - No execution window; the count reset to 0; Level 2 no longer ready.
+- **Gore off:** Break Hands showed the silhouette (0.85), the arms stayed on, and the victim was out.
+- **Random pick:** 20 picks with no repeat.
+- **Forced finishers:** both built finishers play from `force_finisher`.
+- **Last driver:** forced Level 2 until no drivers were left → the fight ended ("all_out").
+- **Slow-mo:** 0.25 at the key moment; back to 1.00 after.
+- **Pictures:** X-ray, head burst and torn forearms seen in pictures.
+- No new script errors.
+
+### Not run
+- `enabled = false` in a real run (with it off the session never makes the node, so Level 1 is the Draft 14 code).
+- The ride, lane snap and roadside fight again.
+- A phone. G4 (Throw and car) and G7.
+
+### Known
+- One "freed object into a TypedArray" error came up once in a long test, at a taunt press.
+- It comes from `d5_taunt.gd` `press()` (`fight.drivers.filter` with a typed lambda over a freed driver). That is older code, not Draft 15.
+
+### Store rating
+The head burst, the torn arms and the X-ray bones are strong gore: a store age-rating risk. All of it is behind `[power_taunt_l2] gore` (the X-ray bones are behind `cinematic`).
+
+### If it looks wrong, check
+- **Poses:** `[fin_*_anim]` (preview F6).
+- **Hit / pull timing:** `punch_hit`, `hands_pull`, `hands_fall`.
+- **Too close or too far:** `punch_stand`, `hands_stand`.
+- **Head pieces:** `head_chunks`, `chunk_speed`, `chunk_life`.
+- **Slow-mo too long or too slow:** `slowmo_time`, `slowmo_scale`, `slowmo_ease`.
+- **X-ray colours:** `xray_*`.
+- **Shockwave too big, too thick or too white:** `shock_radius`, `shock_thickness`, `shock_color` (its alpha).
+- **Shockwave not blurry enough or too wobbly:** `shock_blur`, `shock_bend`. On a phone the screen blur costs a screen copy per ring; turn `shockwave` off if it is slow.
+- **Slow-mo:** it is a factor on top of the other slow-mos (the counter slow-mo can still come in after the taunt). If the game ever stays slow, check `_set_slow`.
+- **Level 2 never comes:** `unlocked`, `level2_executions_needed`, and `D15PowerL2.executions`.
+- **The game stays slow:** `_set_slow` / `_exit_tree` in `d15_power_l2.gd`.
+
+## 2026-12-21: Draft 15 G4 Throw and the ghost car; Break Hands arm throw
+### What changed
+- **Break Hands (designer changes):** after the tear Player 1 throws the two forearms ONE BY ONE at the two nearest standing enemies (drivers or hostile NPCs, within 9 m).
+  - Before each throw he turns to face that man (0.3 s).
+  - The right-hand piece goes at 2.66 s, the left-hand one at 3.11 s.
+  - The man hit is pushed back 1.5 m and knocked down, then gets up. No strike is counted.
+  - A piece with nobody to throw at drops. The clip has new poses `wind_r`, `throw_r`, `wind_l`, `throw_l`.
+- **G4 Throw** (the third finisher, now in the random pick):
+  - Lunge, grab at the waist, then lift him overhead, lying flat across Player 1's shoulders (1.95 m up).
+  - Throw him in an arc onto the car lane; he lands lying.
+  - A ghost car (dark, no collision; it blocks and hurts nobody else) comes along the lane from 25 m ahead at 12 m/s, with a horn.
+  - When it reaches him: the crush, with the bone slow-mo (chest, spine, hips, head), a blur shockwave, a blood pool and the body flattened. He is killed and removed 1.5 s later.
+  - Bystanders within 2.5 m of the car's path step aside.
+- **Car path** (measured: both places have a free lane 1 m off the centre line, toward the rival autos' side, from 30 m ahead to 30 m behind):
+  - Yard: in from 25 m ahead, stops 15 m past the body (the Draft 14 blockers are 25 m behind), backs out and disappears 60 m ahead.
+  - Roadside fight: straight through, disappears 60 m behind.
+
+### Files
+- `scripts/draft15/d15_power_l2.gd`:
+  - Break Hands throws: `_step_arm_throws`, `_throw_one`, `_start_turn`, `_step_turn`, `_throw_targets`, `_move_thrown`, `_arm_hit`, `_drop`;
+  - Throw: `_fin_throw`, `_step_throw`, `_place_frame`, `_crush`;
+  - the car: `_spawn_car`, `_clear_path`, `_move_cars`.
+  - The lift is set every frame: the driver's own code cut a tween on him short.
+- `scripts/draft15/d15_finisher_anim.gd`: the new clip `fin_throw`.
+- `data/draft4.cfg`:
+  - `[power_taunt_l2]`:
+    - Break Hands throws: `hands_throw_1`, `hands_throw_2`, `hands_turn_time`, `hands_throw_range`, `hands_throw_time`, `hands_throw_arc`, `hands_hit_push`, `hands_hit_down`;
+    - Throw: `throw_*`;
+    - the car: `car_*`, with `car_path_yard` and `car_path_road`;
+    - the crush: `crush_*`.
+  - Pose sheets: `[fin_throw_anim]`, and the new throw poses in `[fin_break_hands_anim]`.
+- New cues: `fin_throw_whoosh`, `fin_car_horn`, `fin_car_pass`, `fin_crush`, `fin_bone_crack` (placeholder sounds).
+
+### Checked (desktop)
+- **Throw in the yard and the roadside fight:**
+  - lifted to 1.95 m and flat;
+  - lands on the lane (1 m off the centre);
+  - the car follows the path and crushes him: killed, flattened to 0.30, hidden after;
+  - the car is gone at the end;
+  - Player 1 at y 0.000 and the speed back to 1.00;
+  - no new script errors.
+- **Break Hands:**
+  - Player 1 faces the first target at the first throw (1° off) and the second target at the second (0° off);
+  - both men are knocked down.
+
+### Not run
+- A man standing on the car's path (none happened to stand there, so the step-aside was not seen).
+- A phone. The close-up camera (G5).
+
+### Known
+- **Warnings from older code** (not Draft 15): many "couldn't resolve track: 'D7Taunt'" from the drivers' animation players. The cigarette taunt clip has a prop track only Player 1 has.
+- **Countdown:** the clock can slip about 0.02 s in the first frame of a finisher.
+- **Speed dip:** at the crush the game speed briefly reads 0.04. The finisher hit-freeze stacks on the slow-mo, then speed returns to normal.
+
+### If it looks wrong, check
+- **Lift or flight:** `throw_lift_height`, `throw_release`, `throw_flight`.
+- **The car comes too late or too early:** `car_speed`, `car_path_*`.
+- **The car drives into something:** `car_lane`, `car_path_yard` / `car_path_road`.
+- **Arm throws miss:** `hands_throw_1` / `hands_throw_2` (they must match `throw_r` / `throw_l` in `[fin_break_hands_anim]`), `hands_turn_time`.
+- **Nobody is hit by an arm:** `hands_throw_range`.
+
+## 2026-12-21: Draft 15 G4 change: the Throw is a hand-grab swing, everyone else in slow motion
+### What changed (designer change)
+- **The swing:** Player 1 grabs the enemy BY THE HAND (0.35 s) and swings him round.
+  - Player 1 spins on the spot one full turn, plus whatever brings him round to face the car lane, speeding up as he goes.
+  - The enemy is lifted off his feet and stretched out flat at hand height, head at Player 1's hands, feet about 2.2 m out.
+  - At 1.75 s he lets go: the man flies onto the car lane and the ghost car runs him over, as before.
+- **Slow motion for everyone else:** from the grab to the landing, everyone except Player 1 and the victim moves at x0.2 (80% slower):
+  - drivers and hostile NPCs through the existing `D4Fight.focus_pair` slow-mo;
+  - bystanders and allies by running their animations slowly and holding them where they stand.
+  - All goes back at the landing (and at the finisher's end, or if the scene is left).
+- **Victim speed:** the victim always moves at full speed during a Level 2 finisher. Before this he stayed at the taunt's slow speed.
+
+### Files
+- `scripts/draft15/d15_power_l2.gd`:
+  - the swing in `_step_throw`;
+  - helpers `_yaw`, `_dir`, `_lay` (the skeleton laid out), `_others_slow`, `_advance_slowed`;
+  - the victim kept at full speed in `_physics_process`; this node now runs after the drivers (`process_physics_priority = 10`);
+  - the victim taken off `fight.taunt_held` in `_start`.
+- `data/draft4.cfg`:
+  - `[power_taunt_l2]`: `throw_grab`, `throw_release`, `throw_flight`, `swing_turns`, `swing_radius`, `swing_height`, `swing_rise`, `throw_others_speed`. `throw_lift_*` is gone.
+  - `[fin_throw_anim]`: poses grab / swing / swing_hold / release.
+
+### A pitfall found
+- Turning the whole rig over made `D4Rig._process`'s ground fix push the body's posture "up", which was now sideways. The body slid away 19 m.
+- The swing therefore turns the skeleton inside the rig (`_lay`). The Draft 4 rig is unchanged.
+
+### Checked (desktop, yard and roadside fight)
+- Mid-swing: head 0.5 to 0.8 m from Player 1 at about 1.35 m; feet 2.2 m out.
+- Victim speed 1.00 and the other drivers 0.20 during the swing; 5 bystanders and allies slowed.
+- After the landing nothing is slowed and the focus slow-mo is back as it was.
+- Lands on the lane; the car crushes him; the car is gone; speed 1.00; Player 1 at y 0.000.
+
+### If it looks wrong, check
+- **Swing size or speed:** `swing_radius`, `swing_height`, `swing_turns`, and `throw_grab` / `throw_release` (also the pose times in `[fin_throw_anim]`).
+- **The others not slow enough:** `throw_others_speed`.
+- **A bystander stays frozen:** `_others_slow(false)` (it saves each one's own animation mode and turns it back).
+
+## 2026-12-21: Draft 15 G5: the finisher close-up camera (+ Player 1 safe through the Throw)
+### What it does
+- At each Level 2 finisher's key moment a close-up camera takes over from the fight camera. The fight camera (`D4Camera`) is not changed.
+- **The shots:**
+  - Power Punch: a side view of the head, 1.9 m away;
+  - Break Hands: the elbows, 2.4 m;
+  - Throw: the body on the lane, 5 m. It starts when the car is 8 m away, so the car is seen coming.
+- **Timing:**
+  - It swoops in over 0.25 s real time. If something solid is in the way of the swoop, it cuts instead.
+  - It holds through the bone slow-mo, then swoops back over 0.5 s to wherever the fight camera is and hands over.
+  - All timing is in real seconds, so the slow-mo does not stretch it.
+- **Never in a wall:**
+  - The shot is tried at the angles in `close_angles` around the point of impact.
+  - An angle with something solid between the point and the camera is passed over; if none is clear, the first is pulled in 0.3 m short of the wall.
+  - Never nearer than 1.2 m; otherwise no close-up, and the fight camera stays.
+  - People are allowed to cross that line, but an angle with someone standing in the line of sight, or by the camera, is also passed over.
+- **`cinematic` levels:** "high" = close-up + slow-mo + X-ray; "low" = close-up + slow-mo; "off" = none. A phone build uses `cinematic_phone` = "low".
+- **Fix:** Player 1 is now safe (EXECUTE) through the whole Throw until the crush. Before this his clip ended before the car came, and he could be hit.
+
+### Files
+- New `scripts/draft15/d15_closeup.gd` (`D15CloseUp`, a Camera3D): `shoot`, `_clear_place`, `_ray_hit`, `_person_in_way`, `stop`.
+- `scripts/draft15/d15_power_l2.gd`:
+  - `cinematic()` and `_close()`;
+  - the three key moments call `_close`;
+  - `_shake` forwards to the close-up;
+  - `_step_throw` / `_crush`: Player 1's `_execute_length` is held until the crush.
+- `data/draft4.cfg` `[power_taunt_l2]`:
+  - `cinematic_phone`;
+  - `close_enabled`, `close_punch`, `close_hands`, `close_throw`, `close_throw_lead`;
+  - `close_swoop_time`, `close_hold_extra`, `close_return_time`;
+  - `close_angles`, `close_wall_margin`, `close_min_distance`, `close_people_radius`, `close_people_skip`;
+  - `throw_free_after`.
+
+### Checked (desktop)
+- **All 3 finishers, yard and roadside fight:**
+  - the close-up came on, was not in a wall, and handed back to the fight camera after 2.7 s (Throw 3.4 s);
+  - Player 1 was in EXECUTE during each shot.
+- **Forced walls:**
+  - a wall where the first shot would be → the next clear angle (35°);
+  - walls all round closer than 1.2 m → no close-up.
+
+### Not run
+- A phone (the "low" default there).
+- A fight right next to a building wall in the real game.
+
+### If it looks wrong, check
+- **Too close or too far, too high or too low:** `close_punch` / `close_hands` / `close_throw` (`[distance, height]`).
+- **Someone in front of the lens:** `close_people_radius`.
+- **The camera jumps instead of swooping:** it cut because the way was blocked (`D15CloseUp.last_cut`).
+- **The close-up is too long:** `close_hold_extra` and the slow-mo times.
+- **The fight camera never comes back:** `D15CloseUp._finish` / `stop`.
+
+## 2026-12-21: Draft 15 phone APK (G7 checks not run yet)
+- `export_presets.cfg` preset 2 ("Android Road Phone"): version/code 150, version/name "Draft 15".
+- Built with `Godot_v4.8-stable_win64_console.exe --headless --path . --export-debug "Android Road Phone" build/last_ride_road_phone.apk` (debug-signed; no release keystore).
+- Output: `build/last_ride_road_phone.apk`, 131 MB. Checked with `jar tf`: it holds `scripts/draft15/*` (power_l2, closeup, finisher_anim), `shaders/d15_shockwave.gdshader` and the new fin_* / l2_ready sounds.
+- `[power_taunt_l2]` is at play values: `force_level2 = false`, `force_finisher = ""`. On the phone `cinematic_phone = "low"` applies: close-up + slow-mo, no X-ray.
+- **Not run on a phone.** The G7 checks (the `enabled = false` regression, the ride/snap regression, the phone cost) were stopped for this build and are still to do.
+- **If the shockwave looks wrong or black on the phone:** it reads the screen texture (`hint_screen_texture`). Set `shockwave = false` to rule it out.
+
+## 2026-12-21: Draft 15 fix: Power Punch head pieces are blood red (were black)
+- **Designer report:** after the Level 2 punch, the head's spill looked black.
+- **Cause:** `D15PowerL2._explode_head` built the flying pieces from the head's own materials (skin and the BLACK hair) plus a very dark red (0.35, 0.02, 0.02), which read as black in the rain's dim light.
+- **Fix:** every piece now uses one blood-red material with a faint glow, so it stays red in shade.
+  - `[power_taunt_l2] head_chunk_color = Color(0.62, 0.04, 0.04, 1)` (the same red as `[d6_blood] stain_color`);
+  - `head_chunk_glow = 0.25` (0 = no glow).
+- The blood pool and drops were already red (`[d6_execute] blood_color`) and are unchanged.
+- **Checked:** picture `docs/draft15/punch_red_chunks.png` (roadside fight).
+- **If the pieces still look dark on the phone:** raise `head_chunk_glow`.
+
+## 2026-12-21: Draft 15 G7: checks and phone cost
+### Checked (desktop)
+- **Level 2 on (yard, all 3 finishers):**
+  - before 2 executions the taunt is Level 1;
+  - at 2/2 the badge is on; Power Punch kills exactly 1;
+  - the countdown is held (168.28 → 168.28); no execution window; the count goes back to 0;
+  - gore off → silhouette 0.85, the arms stay on;
+  - 20 random picks over all 3 finishers, no repeat in a row;
+  - forced Level 2 to the end (punch, hands, hands, throw, punch, throw) → fight over "all_out".
+- **Level 2 off (`enabled = false`):**
+  - no D15PowerL2 node and no close-up camera;
+  - the taunt's power strike is wired to the Level 1 leg strike exactly as before.
+- **Ride and snap:** both runs rode, snapped (`force_snap`) and entered the yard fight normally. The roadside fight was entered in the G4/G5 tests.
+
+### Phone cost (per finisher; all switchable in `[power_taunt_l2]`)
+Heaviest first:
+1. The blur shockwave reads the whole screen texture with mip blur (`shockwave`, `shock_blur`): turn it off first if the finisher stutters.
+2. The Throw's ghost car (one car mesh for a few seconds) and the slowed bystanders' animations (`throw_others_speed`).
+3. The blood: `head_blood_drops` 26, `crush_blood_drops` 30, the pools (`head_blood_pool`, `crush_blood_pool`).
+4. The head pieces (`head_chunks` 12, `chunk_life` 6 s).
+5. The X-ray adds about 15 boxes without depth test for 0.4 s. It is already off on the phone (`cinematic_phone = "low"`).
+6. The close-up camera costs nothing extra: it is one camera in place of the other.
+- Nothing runs between finishers except the HUD badge.
+- **Not measured on a real phone** (the emulator fps isn't meaningful).
+
+## 2026-12-21: Draft 15 designer change: the Level 2 FINISHER button, tutorial lessons, finisher arena, APK 151
+### What it does (`[power_taunt_l2] finisher_button = true`; false = Level 2 through the taunt as before)
+- **The charge-up shows on the Taunt button only:**
+  - the count beside it reads 0/2, 1/2, 2/2 (executions in this fight);
+  - at 2/2, with the taunt ready, the Taunt button is charged (its glow ring).
+- **Then the fiery green FINISHER button appears** above the Taunt button: a green button with flickering green flames round its rim. It is greyed while Player 1 is busy.
+- **FINISHER (or V on a keyboard):**
+  - the Level 2 finisher at once on the red-glow man (else the nearest), with no taunt animation;
+  - it spends everything: the taunt's charge goes, its cooldown restarts and the count goes back to 0/2.
+- **TAUNT instead:** the power-up taunt with its kick (Level 1, which needs only one execution to charge).
+  - It spends the charge and the count too (`kick_keeps_count = false`), so the button goes;
+  - the next taunt is a plain one until it charges again.
+- **Tutorial:** two new lessons after the execution lesson (they run only when the button is on).
+  - 13, the power-up kick: the taunt is charged; press TAUNT; passes on the kick.
+  - 14, the FINISHER button: the count is shown 0/2 → 1/2 and the two executions are given; the ring points at the green button; passes on a button finisher.
+    - If he kicks instead, it recharges.
+    - It is skipped if fewer than 2 practice drivers stand.
+- **Combat Guide:** the old "Power-up taunt Level 2" card is now two cards, "Power-up taunt" and "Finisher button (Level 2)".
+- **Test scene `scenes/test/finisher_arena.tscn` (F6):** the Draft 5 arena with Level 2 always recharged.
+  - V = finisher; E = the taunt kick; 1/2/3 = next finisher punch/hands/throw; 4 = random;
+  - R = restart (automatic 3 s after the fight is over).
+
+### Files
+- New `scripts/draft15/d15_finisher_button.gd` (`D15FinisherButton`, a TouchButton; `_draw_flames`).
+- `scripts/draft15/d15_power_l2.gd`:
+  - `button_mode`, `finisher_shown`, `finisher_ready`, `press_finisher`, `_build_finisher_button`, `add_key` (the input action "finisher"), `_unhandled_input`;
+  - `_physics_process` charges the taunt at 2/2;
+  - `_on_power_strike` gives only the kick in button mode;
+  - `_update_hud` keeps the count until the button shows; no red II ring in button mode.
+- `scripts/tutorial/tutorial_mode.gd`: `ORDER` (13 and 14 after 10), lessons 13 and 14, `_power_lessons`, `_taunt_free`, `_standing`, the `power_kicks` counter.
+- `scripts/tutorial/tutorial_ui.gd`: the `finisher` control (name, key, highlight).
+- New `scripts/test/d15_finisher_arena.gd` + `scenes/test/finisher_arena.tscn`.
+- `data/draft4.cfg`:
+  - `[power_taunt_l2]`: `finisher_button`, `kick_keeps_count`, `finisher_key`, `finisher_button_size`, `finisher_button_offset`, `finisher_button_color`, `finisher_flames`, `finisher_flame_height`, `finisher_flame_color`, `finisher_flame_core`;
+  - `[tutorial]`: `l13*`, `l14*`;
+  - `[combat_guide] cards`.
+- `export_presets.cfg` preset 2: version/code 151, "Draft 15.1".
+
+### Checked (desktop)
+- **Finisher arena:**
+  - at 2/2 the button shows and the taunt is charged;
+  - V ran a finisher (1 out), then the taunt was spent (charge off, cooldown 22.8 s, count 0) and the button went;
+  - after the recharge, TAUNT gave the kick, and the count, charge and button all went.
+- **Game tutorial:** lesson 13 passed on the kick; lesson 14 showed the button with the ring on it and passed on the button finisher; then lesson 11 began.
+- **`finisher_button = false`:** the old Level 2 test passed unchanged (Level 1 first, Level 2 through the taunt, gore off, no repeat, the whole fight to "all_out").
+- **APK:** `build/last_ride_road_phone.apk` (131 MB, debug-signed), with the new scripts inside.
+- Pictures: `docs/draft15/finisher_button_arena.png`, `docs/draft15/finisher_button_tutorial.png`.
+
+### Not run
+- A real phone.
+- A full real fight with two real executions.
+
+### If it looks wrong, check
+- **Button place or size:** `finisher_button_offset` / `finisher_button_size`.
+- **Flames:** `finisher_flame_*`, `finisher_flames`.
+- **The button never shows:** the count must be 2/2 AND the taunt ready (not cooling down). See `D15PowerL2.finisher_shown`.
+- **The kick keeps the Level 2 count:** `kick_keeps_count`.
+
+## 2026-12-21: Draft 15 designer change: Mixamo power-up / spell punch / death clips, red X-ray with joint cracks, shop 5 skip rule
+### The three Mixamo clips (from `C:\game DeV\Lite Magic Pack`), renamed
+- `assets/animations/mixamo/`:
+  - `l2_power_up.fbx` ("Power Up Level 2 Animation", 3.27 s);
+  - `l2_spell_punch.fbx` ("Power up level 2 finisher punch", 2.30 s);
+  - `l2_punch_death.fbx` ("Power up level 2 punch reaction Death", 3.63 s; it slides 0.9 m back).
+- They were added to `assets/animations/d4_mixamo_library.res` by the new `scripts/tools/add_mixamo_clips.gd`. It adds only the named moves, with the same conversion as `import_mixamo.gd`, and leaves the other 44 moves as they were. The old library is backed up in the scratchpad.
+- **Rebuild command:** `Godot_v4.8-stable_win64_console.exe --headless --path . --script res://scripts/tools/add_mixamo_clips.gd -- l2_power_up l2_spell_punch l2_punch_death`
+
+### The power-up
+- When FINISHER is pressed, Player 1 plays `l2_power_up` facing the victim (safe, EXECUTE), with a pulsing green light on him.
+- Three green pulse rings go out at 0.55 s, 1.15 s and 1.7 s (1.2 m, 1.8 m and 4.5 m; the big one with a blur ring) as he pushes out.
+- At 2.6 s the finisher starts. This is for all three finishers.
+- **Code:** `_begin_powerup`, `_step_powerup`, `_pulse`, `_light`; `stage`.
+- **Keys:** `powerup_enabled`, `powerup_clip`, `powerup_cut`, `powerup_pulses`, `pulse_*`, `powerup_light*`.
+- **Cues:** `fin_powerup`, `fin_pulse` (placeholders).
+
+### The Power Punch is a spell throw
+- He bursts in to 1.8 m from the victim (`punch_stand`, was 0.95) and plays `l2_spell_punch` (`punch_clip`, was `fin_power_punch`).
+- A green bolt flies from his hands to the head (`spell_bolt_time` 0.12 s; `_spell_bolt`; cue `fin_spell_burst`) and meets it at `punch_hit` 1.1 s (the arms' throw, measured). The head bursts.
+- The victim falls with `l2_punch_death` (`punch_death_clip`) and slides 0.9 m back from 1.6 s (`death_slide*`, `_death_slide`).
+
+### X-ray changes
+- The body is translucent red: `xray_body` = Color(0.85, 0.08, 0.06, 0.3) (was a dark blue-black).
+- **Joint cracks** (`_crack`, shown with the X-ray only, so "high"): yellow-white jagged lines burst from the broken joint for the X-ray's time.
+  - Power Punch: the head-on-neck joint;
+  - Break Hands: both elbows (forearm on upper arm);
+  - Throw: none.
+  - Keys: `crack_color`, `crack_lines`, `crack_length`, `crack_width`.
+- **Arm-rip crack sound:** a new bone-crack sound, cue `fin_joint_crack` (`make_placeholder_sounds.gd _joint_crack`: a snap, a splintering crackle and a crunch). It plays at the arm rip.
+
+### Shop skip rule (`[skip_rule]`, new section after `[stops]`)
+- **Shops 1-4:** driving past one without stopping no longer costs rage (only the "NO STOP AT SHOP n" message).
+- **Shop 5:** driving past it without stopping, if he hasn't snapped yet:
+  - the rage fills to exactly the fight line (100) and he snaps at the end of its zone (1450 m);
+  - he rides on to the end of the road (1750 m), round the end-road turn (lane 1764 m) and down the yard road, and stops at the yard (75.5 m) for the fight.
+  - Before this he took the nearest side lane (1520 m).
+- `end_turn_on_last_skip = false` gives the side lane again; `enabled = false` = all as before.
+- **Code:** `RideController._skip_zone` / `_skip_rule`, `ConfrontationSequence.LAST_SKIP_REASON` and `_begin_snap_run`, `LaneRun.end_lane`.
+
+### Checked (desktop)
+- **Finisher arena, Power Punch:** power-up clip, 3 pulses, the light; burst from 2.69 m in to 1.80 m; the spell clip; at the hit the victim plays `l2_punch_death`, headless, out; slid 0.90 m; the close-up shows the red X-ray with the green burst.
+- **Break Hands:** power-up, then its own clip; 2 cracks at the elbows; the red X-ray.
+- **Buttons:** the FINISHER and kick test passed again.
+- **Ride from 1095 m at rage 20:** past shop 4 → rage still 20; past shop 5 → snap at 1450 m, rage 100; end-turn lane 1764; arrived in the yard at 75.5 m; the fight began.
+- Pictures in `docs/draft15/`: `powerup_pulse`, `spell_punch_xray_red`, `break_hands_xray_cracks`, `punch_death_fall`, `shop5_skip_yard`.
+
+### Not run
+- A phone; the APK is not rebuilt for this yet.
+
+### If it looks wrong, check
+- **The power-up is too long:** `powerup_cut`.
+- **Pulse rings too big or small:** `powerup_pulses`.
+- **The spell lands early or late:** `punch_hit`, `spell_bolt_time`.
+- **He stands too far or too near:** `punch_stand`.
+- **The body slides wrong after death:** `death_slide*`.
+- **Cracks hard to see:** `crack_*`.
+- **Rage still rises when a shop is passed:** `[skip_rule] enabled`.

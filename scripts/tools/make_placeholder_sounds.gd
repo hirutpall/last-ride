@@ -124,6 +124,23 @@ func _initialize() -> void:
 		"honk_car": _honk(420.0, [0.32], 0.45),
 		"honk_bus": _honk(220.0, [0.7], 0.5),
 		"honk_auto": _honk(640.0, [0.12, 0.12], 0.4),
+		# Draft 15: the power-up taunt Level 2 and its finishers (G1-G3).
+		"l2_ready": _wav(_bell(880.0, 0.25, 0.5, 9.0)),
+		"fin_grab": _whoosh(1800.0, 500.0, 0.18, 0.4),
+		"fin_punch_crunch": _thud(70.0, 14.0, 0.9, 0.45),
+		"fin_arm_snap": _thud(260.0, 40.0, 1.0, 0.18),
+		"fin_arm_tear": _whoosh(900.0, 200.0, 0.35, 0.55),
+		"fin_slowmo_in": _sweep(900.0, 120.0, 0.6, 0.5, 0.4),
+		"fin_slowmo_out": _sweep(150.0, 800.0, 0.45, 0.4, 0.4),
+		"fin_throw_whoosh": _whoosh(2200.0, 400.0, 0.3, 0.55),
+		"fin_car_horn": _honk(380.0, [0.25, 0.4], 0.55),
+		"fin_car_pass": _engine(),
+		"fin_crush": _thud(55.0, 9.0, 1.0, 0.6),
+		"fin_bone_crack": _thud(420.0, 50.0, 1.0, 0.15),
+		"fin_joint_crack": _joint_crack(),  # Draft 15: the X-ray joint crack (arm rip)
+		"fin_powerup": _sweep(110.0, 520.0, 1.6, 0.5, 0.45),  # Draft 15: the Level 2 power-up charge
+		"fin_pulse": _thud(70.0, 6.0, 0.4, 0.7),  # Draft 15: the power-up pulse ring
+		"fin_spell_burst": _whoosh(3000.0, 300.0, 0.4, 0.6),  # Draft 15: the spell punch burst
 	}
 	for cue_name: String in sounds:
 		var path := ProjectSettings.globalize_path(FOLDER + cue_name + ".wav")
@@ -825,4 +842,34 @@ func _honk(freq: float, bursts: Array, volume: float) -> AudioStreamWAV:
 		if b < bursts.size() - 1:
 			for i in int(RATE * 0.08):
 				s.append(0.0)
+	return _wav(s)
+
+
+## Draft 15: a bone breaking at a joint: one sharp snap, then a splintering
+## crackle of small clicks dying out, over a short low crunch.
+func _joint_crack() -> AudioStreamWAV:
+	var seconds := 0.45
+	var n := int(RATE * seconds)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	# The snap.
+	for i in int(RATE * 0.03):
+		var t := float(i) / RATE
+		s[i] += randf_range(-1.0, 1.0) * exp(-t * 180.0) * 1.0
+	# The crackle: clicks, denser and louder at the start.
+	var clicks := 26
+	for c in clicks:
+		var at := int(RATE * (0.01 + pow(randf(), 1.8) * 0.32))
+		var amp := randf_range(0.25, 0.7) * (1.0 - float(at) / n)
+		var prev := 0.0
+		for i in int(RATE * 0.004):
+			if at + i >= n:
+				break
+			var w := randf_range(-1.0, 1.0)
+			s[at + i] += (w - prev) * 0.5 * amp * exp(-float(i) / (RATE * 0.0012))
+			prev = w
+	# The crunch underneath.
+	for i in n:
+		var t := float(i) / RATE
+		s[i] += sin(TAU * 140.0 * t * (1.0 - 0.6 * t)) * exp(-t * 22.0) * 0.45
 	return _wav(s)

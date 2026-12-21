@@ -37,6 +37,8 @@ var charge_aura: D7ChargeAura
 var motion_blur: D7Blur
 var attacks: D6Attacks
 var blood: D6Blood
+## Draft 15: the power-up taunt Level 2 (null when [power_taunt_l2] enabled = false).
+var power_l2: D15PowerL2
 
 
 func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_direction: Vector3) -> void:
@@ -110,6 +112,12 @@ func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_dir
 	leg_strike.name = "LegStrike"
 	add_child(leg_strike)
 	leg_strike.watch(fight, taunt, glow, pulling, execution)
+	# Draft 15: Level 2 takes the power-up hand-over (Level 1 runs from it when not due).
+	if D15PowerL2.wanted():
+		power_l2 = D15PowerL2.new()
+		power_l2.name = "PowerL2"
+		add_child(power_l2)
+		power_l2.watch(self)
 	# Draft 6 Milestone 5: the driver combo and the blue spark.
 	combo = D6Combo.new()
 	combo.name = "Combo"

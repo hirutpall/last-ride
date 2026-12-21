@@ -134,8 +134,19 @@ func _skip_zone(zone: int) -> void:
 	var penalty: float = _skip_penalties[mini(zone, _skip_penalties.size() - 1)]
 	if _is_last_zone(zone):
 		state = State.CONFRONTATION  # first, so the rage jump isn't reported as the cause
-		Meters.rage.add(penalty)
-		_start_confrontation("skipped the last stop")
+		if _skip_rule():
+			# Draft 15: no stop at the last shop and not snapped yet: the rage
+			# fills to the fight line (exactly what is missing) and he snaps;
+			# he rides on round the end-road turn to the yard
+			# (ConfrontationSequence: LAST_SKIP_REASON).
+			Meters.rage.add(maxf(_fight_threshold - Meters.rage.value, 0.0))
+		else:
+			Meters.rage.add(penalty)
+		_start_confrontation(ConfrontationSequence.LAST_SKIP_REASON)
+		return
+	if _skip_rule():
+		# Draft 15 ([skip_rule]): driving past shops 1-4 costs no rage.
+		message_shown.emit("NO STOP AT SHOP %d" % (zone + 1))
 		return
 	message_shown.emit("NO STOP AT SHOP %d: driver annoyed%s" % [zone + 1, _rage_words(penalty)])
 	Meters.rage.add(penalty)  # may start the confrontation (see _on_rage_changed)
@@ -230,3 +241,9 @@ func _rage_words(amount: float) -> String:
 ## ends, or -1 if it is in none (or has used it).
 func stop_zone_end() -> float:
 	return float(_zone_ends[current_zone]) if current_zone >= 0 else -1.0
+
+
+## Draft 15 ([skip_rule] enabled): only the last shop's skip matters (the
+## snap); the others cost no rage. false = every skip adds skip_penalties.
+func _skip_rule() -> bool:
+	return Config.has_value("skip_rule", "enabled") and bool(Config.value("skip_rule", "enabled"))
