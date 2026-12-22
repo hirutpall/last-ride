@@ -220,7 +220,7 @@ func pick_target() -> D4Driver:
 ## The built finishers (those with a _fin_<name> function).
 func available() -> Array:
 	var out: Array = []
-	for n: String in Config.value("power_taunt_l2", "finishers"):
+	for n: String in (Config.value("power_taunt_l2", "finishers") if GoreSettings.gore() else Config.value("d18_age", "gore_off_finishers")):
 		if has_method("_fin_" + n):
 			out.append(n)
 	return out

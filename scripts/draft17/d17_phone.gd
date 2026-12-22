@@ -21,8 +21,12 @@ var _status: Label
 var _pressed := false
 
 
+## Draft 18: words that replace the [d17_phone] ones (D18Opening sets them).
+static var texts := {}
+
+
 func _c(key: String) -> Variant:
-	return Config.value("d17_phone", key)
+	return texts[key] if texts.has(key) else Config.value("d17_phone", key)
 
 
 func _ready() -> void:

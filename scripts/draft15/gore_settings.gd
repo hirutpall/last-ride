@@ -17,7 +17,24 @@ static func options() -> Array:
 	return Config.value("gore_menu", "options")
 
 
+## Draft 18: under 18 (D18Age): gore stays off.
+static func locked() -> bool:
+	return D18Age.minor()
+
+
+## Draft 18: gore at all: the GORE master switch, and never for under 18.
+static func gore() -> bool:
+	return not locked() and on("gore")
+
+
+## Blood on hits, knockouts and executions; heads and limbs coming off.
+static func blood_on() -> bool:
+	return bool(Config.value("d6_execute", "gore")) and gore()
+
+
 static func on(key: String) -> bool:
+	if key in ["blood", "head_pieces", "blood_drops", "xray", "cracks"] and not gore():
+		return false
 	_load()
 	if _values.has(key):
 		return bool(_values[key])

@@ -157,6 +157,13 @@ func _initialize() -> void:
 		"low_npc_hit": _low_hit(125.0, 60.0, 28.0, 0.2, 0.17, 0.6),
 		"low_fin_punch_crunch": _low_hit(90.0, 36.0, 10.0, 0.6, 0.45, 0.95),
 		"low_finisher": _low_hit(80.0, 32.0, 6.0, 0.4, 0.7, 0.95),
+		# Draft 18: the supercars (D18Supercar).
+		"sc_start": _supercar([[0.0, 45.0], [0.18, 150.0], [0.45, 70.0], [0.75, 190.0], [1.3, 62.0], [2.2, 58.0]], 0.5),
+		"sc_launch": _supercar([[0.0, 70.0], [0.15, 230.0], [0.95, 255.0], [1.1, 190.0], [1.9, 330.0], [1.97, 215.0], [2.8, 350.0], [2.87, 235.0], [4.2, 370.0]], 0.7),
+		"sc_tyres": _tyre_squeal(),
+		"sc_arrive": _supercar([[0.0, 300.0], [0.7, 260.0], [0.8, 330.0], [1.4, 190.0], [1.5, 240.0], [2.1, 110.0], [2.8, 60.0], [3.4, 55.0]], 0.6),
+		"sc_loop": _supercar_loop(),
+		"flowers_fall": _whoosh(1500.0, 500.0, 0.45, 0.35),
 		"intro_drone": _drone(),
 		"intro_heartbeat": _heartbeat(),
 		"intro_scream_slow": _voice(150.0, 95.0, 7.0, 420.0, 760.0, 0.35, 0.7),
@@ -925,4 +932,59 @@ func _low_hit(from: float, to: float, decay: float, knock: float, seconds: float
 		var body := tanh(sin(phase) * exp(-t * decay) * 2.4)
 		var end := clampf((seconds - t) / 0.02, 0.0, 1.0)
 		s.append((body * 0.8 + dull * exp(-t * 75.0) * knock * 2.0) * volume * end * minf(t * 1000.0, 1.0))
+	return _wav(s)
+
+
+## Draft 18: a supercar's engine: `keys` = [second, engine note in Hz], the
+## note glides between them (a sudden drop = a gear change).
+func _supercar(keys: Array, volume: float) -> AudioStreamWAV:
+	var seconds: float = keys[keys.size() - 1][0]
+	var n := int(RATE * seconds)
+	var s := PackedFloat32Array()
+	var phase := 0.0
+	var k := 0
+	var smooth := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		while k < keys.size() - 2 and t > float(keys[k + 1][0]):
+			k += 1
+		var a: Array = keys[k]
+		var b: Array = keys[k + 1]
+		var hz := lerpf(a[1], b[1], clampf((t - float(a[0])) / (float(b[0]) - float(a[0])), 0.0, 1.0))
+		phase += hz / RATE
+		var x := 0.0
+		for h: Array in [[0.5, 0.45], [1.0, 0.6], [1.5, 0.3], [2.0, 0.38], [3.0, 0.24], [4.0, 0.14], [6.0, 0.08]]:
+			x += sin(TAU * phase * float(h[0])) * float(h[1])
+		x += randf_range(-1.0, 1.0) * 0.1
+		x = tanh(x * 2.1)  # a hard, raspy edge
+		smooth = lerpf(smooth, x, 0.55)
+		s.append(smooth * volume * minf(1.0, t / 0.02) * minf(1.0, (seconds - t) / 0.35))
+	return _wav(s)
+
+
+func _tyre_squeal() -> AudioStreamWAV:
+	var seconds := 1.9
+	var s := PackedFloat32Array()
+	var p1 := 0.0
+	var p2 := 0.0
+	for i in int(RATE * seconds):
+		var t := float(i) / RATE
+		var wob := randf_range(-60.0, 60.0)
+		p1 += (980.0 + 90.0 * sin(TAU * 7.0 * t) + wob) / RATE
+		p2 += (1460.0 + 120.0 * sin(TAU * 9.3 * t) + wob) / RATE
+		var env := minf(1.0, t / 0.05) * clampf((seconds - t) / 0.7, 0.0, 1.0)
+		s.append((sin(TAU * p1) * 0.24 + sin(TAU * p2) * 0.16 + randf_range(-1.0, 1.0) * 0.2) * env * 0.7)
+	return _wav(s)
+
+
+## Draft 18: one second of steady engine that repeats without a click (whole
+## numbers of waves); the game changes its pitch with the speed.
+func _supercar_loop() -> AudioStreamWAV:
+	var s := PackedFloat32Array()
+	for i in int(RATE):
+		var t := float(i) / RATE
+		var x := 0.0
+		for h: Array in [[60, 0.45], [120, 0.6], [180, 0.3], [240, 0.38], [360, 0.24], [480, 0.14], [720, 0.08]]:
+			x += sin(TAU * t * float(h[0])) * float(h[1])
+		s.append(tanh(x * 2.1) * 0.55)
 	return _wav(s)

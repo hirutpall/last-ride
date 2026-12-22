@@ -58,10 +58,16 @@ const CUE_NAMES := [
 	"intro_ring", "intro_slowmo_in", "intro_slowmo_out", "intro_drone", "intro_heartbeat", "intro_scream_slow", "intro_line",
 	"fight_slowmo_in", "fight_slowmo_out",  # Draft 17: D17SlowSound
 	"fin_spit",
+	"sc_start", "sc_launch", "sc_tyres", "sc_arrive", "sc_loop", "flowers_fall",  # Draft 18: the supercars
+	# Draft 18: driving the supercar (D18Engine).
+	"sc_eng_low", "sc_eng_mid", "sc_eng_high", "sc_eng_off", "sc_turbo", "sc_wind", "sc_road", "sc_skid", "sc_scrape",
+	"sc_nitro_start", "sc_nitro_loop", "sc_nitro_end", "sc_shift_1", "sc_shift_2", "sc_shift_3",
+	"sc_blowoff_1", "sc_blowoff_2", "sc_pop_1", "sc_pop_2", "sc_pop_3", "sc_pass_1", "sc_pass_2", "sc_pass_3", "sc_pass_big", "sc_gust",
+	"shop_door", "cloth_change",  # Draft 18: the clothes store (D18SuitShop)
 	"low_strike_light", "low_strike_heavy", "low_player_punch", "low_player_kick", "low_npc_hit", "low_fin_punch_crunch", "low_finisher",  # Draft 17: [d17_low_hits]
 ]
 ## Cues that repeat until stopped.
-const LOOPING_CUES := ["engine_rev", "player_low_health", "police_siren", "rain_loop", "intro_drone", "intro_heartbeat"]
+const LOOPING_CUES := ["engine_rev", "sc_loop", "sc_eng_low", "sc_eng_mid", "sc_eng_high", "sc_eng_off", "sc_turbo", "sc_wind", "sc_road", "sc_skid", "sc_scrape", "sc_nitro_loop", "sc_gust", "player_low_health", "police_siren", "rain_loop", "intro_drone", "intro_heartbeat"]
 ## Cues that belong to a conversation (cut off when the snap starts).
 const CONVERSATION_CUES := [
 	"convo_start", "driver_mumble", "choice_tick", "reply_calm", "reply_snappy", "reply_timeout",

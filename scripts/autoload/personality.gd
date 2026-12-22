@@ -235,6 +235,10 @@ func _build_ui() -> void:
 		items.append_array([["COMBAT GUIDE", _open_guide], ["REPLAY TUTORIAL", replay_tutorial]])
 	if Config.has_value("gore_menu", "enabled") and bool(Config.value("gore_menu", "enabled")):
 		items.append(["GORE", _open_gore])  # Draft 15: the GORE options
+	if Config.has_value("d18_skip", "enabled") and bool(Config.value("d18_skip", "enabled")):
+		items.append([str(Config.value("d18_skip", "button")), _skip_area])  # Draft 18: for testing
+	if D18StreetLights.on():
+		items.append([D18StreetLights.button_text(), D18StreetLights.next_level])  # Draft 18
 	if not items.is_empty():
 		var half := 160.0 + 45.0 * items.size()
 		_pause_panel.offset_left = -260.0  # (offsets: it is already on screen)
@@ -250,6 +254,10 @@ func _build_ui() -> void:
 			b.add_theme_font_size_override("font_size", 28)
 			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			b.pressed.connect(item[1])
+			if item[1] == D18StreetLights.next_level:
+				b.name = "StreetLights"
+				b.custom_minimum_size.x = 440
+				b.pressed.connect(func() -> void: b.text = D18StreetLights.button_text())
 			box.add_child(b)
 
 
@@ -278,6 +286,15 @@ func toggle_pause() -> void:
 	_pause_panel.visible = tree.paused
 	_pause_level.text = "Personality: %s" % level()
 	_pause_level.visible = not LevelIcon.d14()  # Draft 14: no personality text
+
+
+## Draft 18 (testing): on to the next area (main.gd skip_area).
+func _skip_area() -> void:
+	get_tree().paused = false
+	_pause_panel.visible = false
+	var scene := get_tree().current_scene
+	if scene and scene.has_method("skip_area"):
+		scene.skip_area()
 
 
 ## Draft 14 U7: the Combat Guide over the pause menu.

@@ -174,7 +174,7 @@ func _physics_process(delta: float) -> void:
 func _stomp(d: D4Driver) -> void:
 	if not is_instance_valid(d):
 		return
-	if bool(Config.value("d6_execute", "gore")):
+	if GoreSettings.blood_on():
 		var head := _head(d)
 		_blood(head)
 		var j: Node3D = d.rig.joints.get("head")

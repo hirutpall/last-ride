@@ -26,6 +26,8 @@ signal stopped_at_shop(shop_index: int)
 signal confrontation_triggered(reason: String)
 ## Draft 6 Milestone 7: the player forced a stop the driver refused.
 signal force_stopped
+## Draft 18 ([d18_stops]): stop 5, the toilet: the auto pulls in by itself.
+signal toilet_stop
 
 enum Prompt { NONE, STOP, FORCE_STOP }
 enum State { DRIVING, PULLING_IN, AT_SHOP, CONFRONTATION }
@@ -56,6 +58,7 @@ var _skip_penalties: Array
 var _last_zone_fights: bool
 var _used_zones := {}
 var _refused_in_zone := false
+var _d18 := D18Stops.on()  # Draft 18: the wedding stops; no fight before stop 5
 
 
 func _ready() -> void:
@@ -112,7 +115,7 @@ func _process(_delta: float) -> void:
 		return
 	# Driving past shop 1 without stopping also ends the "capped at 99" stretch
 	# (a shop-1 visit ends it when the player gets back in).
-	if not Meters.first_shop_done and _auto.distance >= float(_shop_positions[0]):
+	if not _d18 and not Meters.first_shop_done and _auto.distance >= float(_shop_positions[0]):
 		Meters.finish_first_shop()
 	var zone := _zone_at(_auto.distance)
 	if zone != current_zone:
@@ -123,8 +126,11 @@ func _process(_delta: float) -> void:
 			_skip_zone(left_zone)  # drove out without stopping
 			if state != State.DRIVING:
 				return
+		if _d18 and zone == D18Stops.TOILET:
+			_pull_in_at_toilet(zone)
+			return
 		if zone >= 0:
-			message_shown.emit("SHOP %d AHEAD" % (zone + 1))
+			message_shown.emit(D18Stops.word("ahead", zone, "SHOP %d AHEAD" % (zone + 1)))
 	_update_prompt()
 
 
@@ -146,14 +152,36 @@ func _skip_zone(zone: int) -> void:
 		return
 	if _skip_rule():
 		# Draft 15 ([skip_rule]): driving past shops 1-4 costs no rage.
-		message_shown.emit("NO STOP AT SHOP %d" % (zone + 1))
+		message_shown.emit(D18Stops.word("passed", zone, "NO STOP AT SHOP %d" % (zone + 1)))
 		return
 	message_shown.emit("NO STOP AT SHOP %d: driver annoyed%s" % [zone + 1, _rage_words(penalty)])
 	Meters.rage.add(penalty)  # may start the confrontation (see _on_rage_changed)
 
 
+## Draft 18: stop 5. No STOP button, no choice, no penalty: he always stops.
+func _pull_in_at_toilet(zone: int) -> void:
+	_used_zones[zone] = true
+	current_zone = -1
+	current_shop = zone
+	state = State.PULLING_IN
+	_update_prompt()
+	toilet_stop.emit()
+	_auto.pull_over(_shop_positions[zone], _road.parking_side())
+
+
+## Draft 18: he is back from the toilet: the rage fills up and the driver
+## snaps, then rides on round the end of the road to the yard.
+func snap_after_toilet() -> void:
+	if state == State.CONFRONTATION:
+		return
+	state = State.CONFRONTATION
+	current_shop = -1
+	Meters.rage.add(maxf(_fight_threshold - Meters.rage.value, 0.0))
+	_start_confrontation(ConfrontationSequence.LAST_SKIP_REASON)
+
+
 func _is_last_zone(zone: int) -> bool:
-	return _last_zone_fights and zone == _zone_starts.size() - 1
+	return not _d18 and _last_zone_fights and zone == _zone_starts.size() - 1
 
 
 func _request_stop() -> void:
@@ -172,7 +200,7 @@ func _accept_stop(extra_rage: float) -> void:
 	_used_zones[zone] = true
 	current_zone = -1
 
-	if stop_count >= _fight_stop_number or _is_last_zone(zone):
+	if (not _d18 and stop_count >= _fight_stop_number) or _is_last_zone(zone):
 		# Mark the fight first, so the rage jump below isn't reported as the cause.
 		state = State.CONFRONTATION
 		Meters.rage.add(penalty + extra_rage)
@@ -188,8 +216,8 @@ func _accept_stop(extra_rage: float) -> void:
 	state = State.PULLING_IN
 	current_shop = zone  # zone N leads to shop N
 	_update_prompt()
-	message_shown.emit("STOP %d: driver pulls in at shop %d%s" % [
-		stop_count, zone + 1, _rage_words(penalty + extra_rage)])
+	message_shown.emit(D18Stops.word("pulls_in", zone, "STOP %d: driver pulls in at shop %d%s" % [
+		stop_count, zone + 1, _rage_words(penalty + extra_rage)]))
 	_auto.pull_over(_shop_positions[zone], _road.parking_side())
 
 

@@ -358,12 +358,14 @@ func _run() -> void:
 	await _wait(0.6)
 	await _say("intro")
 	await _wait(_f("line_time") * 1.5)
-	phases_total = ORDER.filter(func(i: int) -> bool: return i < 13 or _power_lessons()).size()
+	phases_total = ORDER.filter(func(i: int) -> bool: return (i < 13 or _power_lessons()) and not (i == 12 and D18Fight.on())).size()
 	for i: int in ORDER:
 		if ended:
 			return
 		if i >= 13 and not _power_lessons():
 			continue
+		if i == 12 and D18Fight.on():
+			continue  # Draft 18: no countdown in the fight any more
 		await _lesson(i)
 	if ended:
 		return

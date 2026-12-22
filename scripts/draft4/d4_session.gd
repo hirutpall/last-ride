@@ -81,7 +81,7 @@ func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_dir
 	reinforcements = D4Reinforcements.new()
 	add_child(reinforcements)
 	reinforcements.begin(fight, add_driver, road_point, road_direction, builds.slice(1))
-	if Config.has_value("d16_lines", "enabled") and bool(Config.value("d16_lines", "enabled")):
+	if not D18Fight.on() and Config.has_value("d16_lines", "enabled") and bool(Config.value("d16_lines", "enabled")):
 		reinforcements.call_started.connect(_say_oops)  # Draft 16
 	audio = D4Audio.new()
 	add_child(audio)

@@ -33,6 +33,8 @@ var time_left := 180.0
 var counting := false
 ## Draft 17: set by the tutorial: no countdown and the police never come.
 var no_police := false
+## Draft 18 (D18Fight): called with "all_out" or "defeated" instead of the police.
+var story_end: Callable
 ## Draft 6 (designer decision): the last driver's finisher ends the fight,
 ## even if hostile NPCs still fight. false: Draft 5 (every enemy out).
 var end_on_last_driver := false
@@ -72,6 +74,12 @@ func _call_after_pause(why: String) -> void:
 	if is_over or no_police:
 		return
 	await get_tree().create_timer(float(Config.value("defeat", "police_delay")), true, false, true).timeout
+	if story_end.is_valid():
+		is_over = true
+		reason = why
+		story_end.call(why)
+		ended.emit(why)
+		return
 	police_arrive(why)
 
 

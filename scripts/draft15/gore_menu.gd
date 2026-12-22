@@ -38,7 +38,7 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", Color(0.9, 0.15, 0.1))
 	v.add_child(title)
 	var note := Label.new()
-	note.text = str(Config.value("gore_menu", "note"))
+	note.text = str(Config.value("d18_age", "locked_note") if GoreSettings.locked() else Config.value("gore_menu", "note"))
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.add_theme_font_size_override("font_size", 20)
 	note.modulate = Color(1, 1, 1, 0.7)
@@ -49,9 +49,10 @@ func _ready() -> void:
 		c.focus_mode = Control.FOCUS_NONE
 		c.custom_minimum_size = Vector2(0, 62)
 		c.add_theme_font_size_override("font_size", 28)
-		c.button_pressed = GoreSettings.on(String(o[0]))
+		c.button_pressed = GoreSettings.gore() if String(o[0]) == "gore" else GoreSettings.on(String(o[0]))
+		c.disabled = GoreSettings.locked()
 		var key := String(o[0])
-		c.toggled.connect(func(value: bool) -> void: GoreSettings.set_on(key, value))
+		c.toggled.connect(func(value: bool) -> void: GoreSettings.set_on(key, value); _refresh())
 		v.add_child(c)
 		_checks[key] = c
 	var row := HBoxContainer.new()
@@ -68,8 +69,13 @@ func _ready() -> void:
 
 func _defaults() -> void:
 	GoreSettings.reset()
+	_refresh()
+
+
+## Shows what each switch does now (the master GORE switch turns others off).
+func _refresh() -> void:
 	for k: String in _checks:
-		(_checks[k] as CheckButton).set_pressed_no_signal(GoreSettings.on(k))
+		(_checks[k] as CheckButton).set_pressed_no_signal(GoreSettings.gore() if k == "gore" else GoreSettings.on(k))
 
 
 func _button(text: String) -> Button:

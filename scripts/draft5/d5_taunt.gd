@@ -72,6 +72,8 @@ func cooldown() -> float:
 
 ## Ready to taunt now (the button lights up).
 func ready_now() -> bool:
+	if fight and fight.player and fight.player.locked:
+		return false  # Draft 18: the fight opening
 	return phase == Phase.READY and (cooldown_left <= 0.0 or no_cooldown)
 
 

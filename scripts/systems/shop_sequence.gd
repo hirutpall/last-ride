@@ -30,6 +30,7 @@ enum Step { IDLE, CHOOSING, TO_COUNTER, RETURNING }
 @export var hud_path: NodePath
 @export var boarding_path: NodePath
 
+var stops: D18Stops  # Draft 18 (main.gd sets it), else null
 var step := Step.IDLE
 var shop_index := -1
 var chosen := Option.FOR_YOU
@@ -78,6 +79,11 @@ func _ready() -> void:
 ## Step 1-2: the auto has stopped at shop `index`; show the wheel.
 func start(index: int) -> void:
 	shop_index = index
+	if _toilet():
+		waiting_time = 0.0  # Draft 18: no choice, straight out
+		_get_out()
+		step = Step.TO_COUNTER
+		return
 	step = Step.CHOOSING
 	waiting_time = 0.0
 	_hud.show_shop_wheel(index + 1, _driver_option_unlocked(), int(_offer_cost))
@@ -95,7 +101,7 @@ func choose(option: Option) -> void:
 	_hud.hide_shop_wheel()
 	_get_out()
 	step = Step.TO_COUNTER
-	_hud.show_message("Walk to the shop counter")
+	_hud.show_message(D18Stops.word("walk_to", shop_index, "Walk to the shop counter"))
 
 
 ## The context button (CONFIRM / GET IN) or the E key.
@@ -121,7 +127,7 @@ func _process(delta: float) -> void:
 		return
 
 	# The driver waits, getting angrier, until CONFIRM is pressed.
-	if step == Step.CHOOSING or step == Step.TO_COUNTER:
+	if (step == Step.CHOOSING or step == Step.TO_COUNTER) and not _toilet():
 		waiting_time += delta
 		while waiting_time >= _creep_interval and step != Step.IDLE:
 			waiting_time -= _creep_interval
@@ -129,7 +135,7 @@ func _process(delta: float) -> void:
 
 	match step:
 		Step.TO_COUNTER:
-			_hud.set_interact(Hud._d16s("counter_button", "CONFIRM") if _player_near_counter() else "")
+			_hud.set_interact(D18Stops.word("buttons", shop_index, Hud._d16s("counter_button", "CONFIRM")) if _player_near_counter() else "")
 		Step.RETURNING:
 			_hud.set_interact("GET IN" if _player_near_auto() else "")
 		_:
@@ -139,6 +145,9 @@ func _process(delta: float) -> void:
 # Step 4: apply the chosen option's effects.
 func _confirm() -> void:
 	step = Step.RETURNING  # set first: the rage change below may cancel the task
+	if _toilet():
+		stops.bought(shop_index)
+		return
 	bought.emit(chosen, chosen_while_locked)  # (Draft 6: the personality meter)
 	match chosen:
 		Option.WITH_DRIVER:
@@ -147,6 +156,9 @@ func _confirm() -> void:
 		Option.FOR_YOU:
 			Meters.rage.add(_locked_rage if chosen_while_locked else _for_you_rage)
 	if step == Step.RETURNING:
+		if stops:
+			stops.bought(shop_index)
+			return
 		_hud.show_message(Hud._d16s("bought_message", "Cigarettes bought. Walk back to the auto"))
 
 
@@ -158,8 +170,15 @@ func _get_out() -> void:
 # Step 6.
 func _get_in() -> void:
 	_boarding.get_in()
+	if stops:
+		stops.seated()
 	step = Step.IDLE
 	finished.emit(shop_index)
+
+
+## Draft 18: this stop is the public toilet.
+func _toilet() -> bool:
+	return stops != null and shop_index == D18Stops.TOILET
 
 
 func _driver_option_unlocked() -> bool:

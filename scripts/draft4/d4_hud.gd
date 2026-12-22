@@ -247,7 +247,7 @@ func is_end_screen_shown() -> bool:
 
 ## Full-screen end screen (the police arrived): title, text and a Restart
 ## button. The fight buttons and stick are hidden.
-func show_end_screen(title: String, text: String) -> void:
+func show_end_screen(title: String, text: String, button := "RESTART") -> void:
 	for child in _root.get_children():
 		if child is TouchButton or child == touch:
 			child.visible = false
@@ -273,7 +273,7 @@ func show_end_screen(title: String, text: String) -> void:
 	body.add_theme_font_size_override("font_size", 30)
 	box.add_child(body)
 	var again := Button.new()
-	again.text = "  RESTART  "
+	again.text = "  %s  " % button
 	again.add_theme_font_size_override("font_size", 36)
 	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	again.custom_minimum_size = Vector2(300, 90)
@@ -315,3 +315,11 @@ func _glow_health(change: float, max_health: float) -> void:
 		for i in 4:
 			_health_shake_tween.tween_property(_health_back, "position", home + Vector2(amp * (1.0 if i % 2 == 0 else -1.0), 0.0), 0.04)
 		_health_shake_tween.tween_property(_health_back, "position", home, 0.04)
+
+
+## Draft 18: a retry without a new fight (D18Escape): the end screen goes.
+func clear_end_screen() -> void:
+	if _end_screen:
+		_end_screen.queue_free()
+		_end_screen = null
+	touch.visible = true

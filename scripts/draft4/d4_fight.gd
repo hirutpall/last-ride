@@ -87,6 +87,10 @@ var taunt_held: Array = []
 var taunt_held_speed := 1.0
 ## Milestone 9: true once Player 1 is defeated or the police are called.
 var over := false
+## Draft 18 (D18Fight): the opening strike goes to him, however far he is.
+var forced_target: Node3D = null
+## Draft 18 (D18Escape): the fight is over but Player 1 runs for the lane.
+var escaping := false
 ## Milestone 10: the parked autos as obstacles (null: open ground).
 var nav: D4Navigation
 ## Milestone 10: drivers called but not here yet (counted in Drivers left).
@@ -136,6 +140,8 @@ func add_driver(d: D4Driver) -> void:
 ##  - stick untouched: the nearest driver in front of the camera.
 ## lunge_range limits the distance when it is above 0. Null if none.
 func pick_target(from: Node3D, stick_dir: Vector3, view: Node3D) -> Node3D:
+	if is_instance_valid(forced_target) and forced_target.can_be_hit():
+		return forced_target
 	if stick_dir.length() > 0.05:
 		var dir := Vector3(stick_dir.x, 0.0, stick_dir.z).normalized()
 		var start := from.global_position + Vector3.UP * 1.0

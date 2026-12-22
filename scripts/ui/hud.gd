@@ -333,7 +333,7 @@ func _build_interact_button(root: Control) -> void:
 ## Shows the two-option wheel. The driver option is greyed out (locked)
 ## when the player can't afford it.
 func show_shop_wheel(shop_number: int, driver_option_unlocked: bool, cost: int) -> void:
-	_wheel_title.text = _d16s("wheel_title", "SHOP %d: what do you buy?") % shop_number
+	_wheel_title.text = D18Stops.word("wheel_titles", shop_number - 1, _d16s("wheel_title", "SHOP %d: what do you buy?") % shop_number)
 	_with_driver_button.disabled = not driver_option_unlocked
 	if driver_option_unlocked:
 		_with_driver_button.text = _d16s("pay_text", "Buy Cigarettes for\nYou and Auto Driver") + "\n(-%d tokens)  [2]" % cost

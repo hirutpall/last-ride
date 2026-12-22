@@ -41,12 +41,18 @@ var held := false
 ## chain, finisher or execution may start (the taunt may: it calls the
 ## charge off).
 var charge_lock := false
+## Draft 18 (D18Fight): the opening: no stick, no buttons; ATTACK only tells.
+signal locked_attack
+var locked := false
 
 var fight: D4Fight
 ## Camera used to turn stick input into a world direction.
 var view: Node3D
 ## Stick input from the touch controls (x right, y down), added to the keys.
 var stick := Vector2.ZERO
+## Draft 18 (D18Escape): he walks by himself this way (world direction; shorter
+## than run_from_stick = walking). ZERO = the player steers.
+var auto_walk := Vector3.ZERO
 var keyboard_enabled := true
 
 var rig: D4Rig
@@ -151,6 +157,7 @@ func _ready() -> void:
 	add_child(shape)
 	rig = D4Rig.new()
 	rig.setup(HumanoidRig.Look.PLAYER, Config.value("humanoid", "player_shirt_color"))
+	D18Suit.dress(rig)  # Draft 18: the navy suit, if he bought it
 	add_child(rig)
 	rig.play("fight_idle")
 
@@ -163,6 +170,9 @@ func is_invulnerable() -> bool:
 
 ## The Attack button.
 func attack() -> void:
+	if locked:
+		locked_attack.emit()
+		return
 	if held:
 		return  # Draft 6: held in a driver combo (D6Combo)
 	if fight and fight.over:
@@ -187,6 +197,8 @@ func attack() -> void:
 
 ## The Dash button.
 func dash() -> void:
+	if locked:
+		return
 	if held:
 		return  # Draft 6: no dashing out of a driver combo (D6Combo)
 	if fight and fight.over:
@@ -248,6 +260,10 @@ func take_hit(from: Node3D, damage := 0.0, force := false) -> bool:
 
 ## Where the stick (or WASD) points, in the world, relative to the camera.
 func move_direction() -> Vector3:
+	if locked:
+		return Vector3.ZERO
+	if auto_walk != Vector3.ZERO:
+		return auto_walk
 	var input := stick
 	if keyboard_enabled:
 		input += Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -312,7 +328,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process_free(delta: float) -> void:
-	if fight and fight.over:
+	if fight and fight.over and not fight.escaping:
 		velocity = Vector3.ZERO  # the fight has ended: he stands
 		_play_loop("fight_idle")
 		return
@@ -531,6 +547,8 @@ func _process_strike() -> void:
 ## it is auto-dodged too (up to four in all), and each dodge restarts the
 ## window. When it closes he counter-strikes each of them in turn.
 func counter() -> void:
+	if locked:
+		return
 	counter_pressed.emit()  # Draft 6 (D6Combo): heard in any state
 	if held:
 		return

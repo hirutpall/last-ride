@@ -212,6 +212,13 @@ func _answer_text(reply: Reply) -> String:
 ## talks: {"<number>": {key: text}} replaces [conversations] key for that
 ## conversation; anything not given there (or the section off) is the usual.
 func _talk(key: String) -> String:
+	if Config.has_value("d18_talks", "enabled") and bool(Config.value("d18_talks", "enabled")):  # Draft 18 M3
+		var talks18: Dictionary = Config.value("d18_talks", "talks")
+		var own18: Dictionary = talks18.get(str(current), {})
+		if own18.has(key + "_no_flowers") and not D18Story.flowers:
+			return str(own18[key + "_no_flowers"])
+		if own18.has(key):
+			return str(own18[key])
 	if Config.has_value("d17_talks", "enabled") and bool(Config.value("d17_talks", "enabled")):
 		var talks: Dictionary = Config.value("d17_talks", "talks")
 		var own: Dictionary = talks.get(str(current), {})

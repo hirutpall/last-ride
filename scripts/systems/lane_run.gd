@@ -76,6 +76,8 @@ func setup(auto: AutoRickshaw, road: Node3D, yard: Node3D) -> void:
 	_min_run = Config.value("yard", "min_run")
 	_lane_side = Config.value("auto", "lane_side")
 	_park_side = road.parking_side()
+	if ConfrontationSequence.cross_on():  # Draft 18: on the side where the other autos park
+		_park_side = float(Config.value("d18_cross", "stop_side"))
 	_dip_side = Config.value("yard", "dip_at_side")
 	_dip_time = Config.value("yard", "dip_time")
 	_entrance = Config.value("env_yard", "entrance_at")

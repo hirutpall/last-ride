@@ -168,6 +168,7 @@ func _build_shops() -> void:
 		_add_box(tag + "Footpath", Vector3(path_len, 0.04, 1.5),
 				Track.point(d, path_start + path_len / 2.0, 0.0), FOOTPATH_COLOR, true)
 		# Counter and the shop building behind it.
+		var store := D18Stores.kind(i)  # Draft 18: the wedding stops' own fronts
 		var counter := _add_box(tag + "Counter", Vector3(1.0, 1.1, 3.0),
 				Track.point(d, counter_side + 0.5, 0.55), COUNTER_COLOR, true)
 		var building := _add_box(tag + "Building", Vector3(6.0, 4.0, 8.0),
@@ -177,7 +178,19 @@ func _build_shops() -> void:
 				for child in solid.get_children():
 					if child is MeshInstance3D:
 						child.visible = false
-			_build_shop_front(i, d, counter_side)
+			if store == "":
+				_build_shop_front(4 if D18Stops.on() and i == 3 else i, d, counter_side)  # (Draft 18: the pan shop sells the cigarettes)
+			else:
+				if store == "clothes" and D18SuitShop.on():  # Draft 18: the big glass one, own collision
+					var big := D18SuitShop.new()
+					add_child(big)
+					big.build(d, counter_side)
+					counter.queue_free()
+					building.queue_free()
+					continue
+				add_child(D18Stores.build(store, d, counter_side))
+				if store == "toilet":  # no counter there: walk to the door
+					counter.queue_free()
 		if _shops_on() and _hide_debug():
 			continue  # the signboard names the shop
 		_add_label("SHOP %d\n%d m" % [i + 1, int(d)],
@@ -1023,7 +1036,7 @@ func _build_env_props() -> void:
 	if _frontage_on():  # Draft 11 F1: it would stand inside the new buildings
 		shop_tree_side = _frf("shop_tree_side")
 	for s: float in shops:
-		_big_tree(rng, s + 7.5, shop_tree_side)
+		_big_tree(rng, s + maxf(7.5, _shop_clear(s) + 1.5), shop_tree_side)
 
 	# Road signs: the road name (Kannada and English), 40 km/h limits.
 	var name_d := _pf("road_sign_at")
@@ -1404,10 +1417,17 @@ func _frf(key: String) -> float:
 	return float(Config.value("env_frontage", key))
 
 
+## Metres kept free of buildings each side of the shop at `s`.
+func _shop_clear(s: float) -> float:
+	if not yard_mode and D18SuitShop.on() and is_equal_approx(s, float((Config.value("road", "shop_positions") as Array)[0])):
+		return maxf(_frf("shop_clear"), D18SuitShop.half_clear())
+	return _frf("shop_clear")
+
+
 ## True if distance `d` is within a shop's or lane's clear zone (+ extra m).
 func _fr_clear(d: float, extra: float) -> bool:
 	for s in _shops:
-		if absf(d - float(s)) < _frf("shop_clear") + extra:
+		if absf(d - float(s)) < _shop_clear(float(s)) + extra:
 			return true
 	for l in _lanes:
 		if absf(d - float(l)) < _frf("lane_clear") + extra:
@@ -1419,7 +1439,7 @@ func _fr_clear(d: float, extra: float) -> bool:
 func _frontage_runs() -> Array:
 	var cuts: Array = []
 	for s in _shops:
-		cuts.append(Vector2(float(s) - _frf("shop_clear"), float(s) + _frf("shop_clear")))
+		cuts.append(Vector2(float(s) - _shop_clear(float(s)), float(s) + _shop_clear(float(s))))
 	for l in _lanes:
 		cuts.append(Vector2(float(l) - _frf("lane_clear"), float(l) + _frf("lane_clear")))
 	cuts.append_array(_big_sites())  # Draft 11 F2: showrooms and the mall

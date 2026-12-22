@@ -70,7 +70,7 @@ func part_of(who: Node3D, move: String) -> String:
 
 
 func _on_hit(who: Node3D, from: Node3D, move: String, heavy: bool, damage: float) -> void:
-	if not bool(Config.value("d6_execute", "gore")) or not is_instance_valid(who):
+	if not GoreSettings.blood_on() or not is_instance_valid(who):
 		return
 	var rig = who.get("rig")
 	if rig == null:
@@ -211,7 +211,7 @@ func _is_driver(who: Node3D) -> bool:
 
 
 func _process(_delta: float) -> void:
-	if fight == null or not bool(Config.value("d6_execute", "gore")):
+	if fight == null or not GoreSettings.blood_on():
 		return
 	for d in fight.drivers:
 		if not is_instance_valid(d) or not _is_driver(d):

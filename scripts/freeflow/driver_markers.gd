@@ -21,6 +21,7 @@ var _bubble_back: Sprite3D
 var _bubble_words: Label3D
 
 var _halo: MeshInstance3D
+var _soft: ShaderMaterial  # Draft 18: soft edges and glow ([d18_marker]; null = the old ball)
 var _circle_mat: StandardMaterial3D
 var _halo_mat: StandardMaterial3D
 var _colors: Array
@@ -61,6 +62,18 @@ func _ready() -> void:
 	_halo.material_override = _halo_mat
 	_halo.visible = false
 	circle.add_child(_halo)
+	if Config.has_value("d18_marker", "enabled") and bool(Config.value("d18_marker", "enabled")):
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE * size * float(Config.value("d18_marker", "size"))
+		circle.mesh = quad
+		_soft = ShaderMaterial.new()
+		_soft.shader = load("res://shaders/d18_marker.gdshader")
+		_soft.render_priority = 2
+		for k: String in ["size", "blur", "glow"]:
+			_soft.set_shader_parameter(k, float(Config.value("d18_marker", k)))
+		_soft.set_shader_parameter("color", _colors[0])
+		circle.material_override = _soft
+		_halo.mesh = null  # (still says "lit" for is_glowing)
 
 	_build_bubble(str(Config.value("driver_markers", "call_bubble_text")))
 
@@ -75,6 +88,9 @@ func update_stage(stage: int, out: bool, delta: float) -> void:
 		_circle_mat.albedo_color = _colors[stage]
 		_circle_mat.emission = _colors[stage]
 		_circle_mat.emission_energy_multiplier = 0.6
+		if _soft:
+			_soft.set_shader_parameter("color", _colors[stage])
+			_soft.set_shader_parameter("glow", float(Config.value("d18_marker", "glow")))
 		_halo.visible = false
 		circle.scale = Vector3.ONE
 		return
@@ -84,6 +100,9 @@ func update_stage(stage: int, out: bool, delta: float) -> void:
 	_circle_mat.albedo_color = _finisher_color if on else _finisher_color.darkened(0.6)
 	_circle_mat.emission = _finisher_color
 	_circle_mat.emission_energy_multiplier = 3.0 if on else 0.3
+	if _soft:
+		_soft.set_shader_parameter("color", _circle_mat.albedo_color)
+		_soft.set_shader_parameter("glow", float(Config.value("d18_marker", "ready_glow")) if on else 0.2)
 	_halo.visible = on
 	circle.scale = Vector3.ONE * (1.25 if on else 1.0)
 

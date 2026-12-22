@@ -67,6 +67,9 @@ var occluded := false
 var _crane := 0.0  # Draft 17: metres risen over a vehicle
 var _vehicles: Array = []  # Draft 17: [transform, half size] of each vehicle box near the fight
 var _vehicles_age := 99.0
+## Draft 18 (D18Escape): straight behind Player 1, him in the middle, whatever
+## the drivers do; nearer when a wall is behind him, never swinging round.
+var chasing := false
 
 
 func _ready() -> void:
@@ -102,6 +105,17 @@ func begin(f: D4Fight) -> void:
 	_update(1.0, true)
 
 
+## The run to the lane: see `chasing` ([d18_escape] cam_*).
+func chase() -> void:
+	chasing = true
+	_side = 0.0
+	_distance = float(Config.value("d18_escape", "cam_distance"))
+	_height = float(Config.value("d18_escape", "cam_height"))
+	_turn_smoothing = float(Config.value("d18_escape", "cam_turn"))
+	_follow_smoothing = float(Config.value("d18_escape", "cam_follow"))
+	_avoid_want = 0.0
+
+
 ## Manual turn (dragging on the right side of the screen).
 func add_look(relative: Vector2) -> void:
 	_manual_yaw -= relative.x * _drag_sensitivity
@@ -135,12 +149,13 @@ func _update(delta: float, snap: bool) -> void:
 		# Draft 6: the dodge close-up moves at the real pace, focus_ease times faster
 		delta *= float(Config.value("d6_combo", "focus_ease")) / maxf(Engine.time_scale, 0.05)
 	var p := fight.player
-	var target := _target()
+	var target: Node3D = null if chasing else _target()
 	var chest := p.global_position + Vector3.UP * 1.2
 
 	# Aim between Player 1 and his target; swing round to look past him at it.
 	var focus := chest
 	var want_yaw := _yaw
+	var delta_turn := 1.0
 	if target:
 		var to := target.global_position - p.global_position
 		to.y = 0.0
@@ -153,7 +168,11 @@ func _update(delta: float, snap: bool) -> void:
 		var behind := p.rotation.y
 		if target:
 			behind = lerp_angle(behind, want_yaw, float(Config.value("d17_camera", "target_pull")))
-		if absf(angle_difference(_yaw, behind)) > deg_to_rad(float(Config.value("d17_camera", "dead_zone"))):
+		if chasing:
+			want_yaw = behind
+			if absf(angle_difference(_yaw, behind)) > 1.9:  # running towards the camera: turn gently
+				delta_turn = 0.3
+		elif absf(angle_difference(_yaw, behind)) > deg_to_rad(float(Config.value("d17_camera", "dead_zone"))):
 			want_yaw = behind
 		else:
 			want_yaw = _yaw
@@ -174,7 +193,7 @@ func _update(delta: float, snap: bool) -> void:
 		line.y = 0.0
 		if line.length() > 0.1:
 			want_yaw = atan2(-line.x, -line.z) + deg_to_rad(float(Config.value("d4_finisher", "side_angle")))
-	var k := 1.0 if snap else _ease(_turn_smoothing, delta)
+	var k := 1.0 if snap else _ease(_turn_smoothing * delta_turn, delta)
 	_yaw = lerp_angle(_yaw, want_yaw, k)
 
 	# Manual turn fades back out ~2 s after the drag ends.
@@ -185,7 +204,7 @@ func _update(delta: float, snap: bool) -> void:
 		_manual_pitch = lerpf(_manual_pitch, 0.0, r)
 
 	# Distance: pull back for a crowd, push in briefly on counters.
-	var crowd := maxi(fight.drivers_near(_crowd_radius) - 1, 0)
+	var crowd := 0 if chasing else maxi(fight.drivers_near(_crowd_radius) - 1, 0)
 	var want_distance := _distance + crowd * _pull_back
 	if _push_left > 0.0:
 		_push_left -= delta
@@ -208,7 +227,9 @@ func _update(delta: float, snap: bool) -> void:
 	_focus = _focus.lerp(focus, 1.0 if snap else _ease(_follow_smoothing, delta))
 	# Something solid in the way: swing to the nearest clear angle.
 	var base := _yaw + _manual_yaw
-	if snap or not _view_clear(chest, base + _avoid_want):
+	if chasing:
+		_avoid_want = 0.0
+	elif snap or not _view_clear(chest, base + _avoid_want):
 		# Blocked: the clear angle nearest to where the camera is now, so it
 		# never swings through the obstacle.
 		var best := _avoid_want

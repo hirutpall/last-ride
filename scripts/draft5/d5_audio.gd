@@ -143,7 +143,7 @@ func watch_execution(e: D5Execution) -> void:
 			_cue("npc_scared"))
 	e.stomped.connect(func(_d: Node3D) -> void:
 		_cue("execute_crush")
-		if bool(Config.value("d6_execute", "gore")):
+		if GoreSettings.blood_on():
 			_cue("blood_splat"))
 
 
@@ -152,7 +152,7 @@ func watch_execution(e: D5Execution) -> void:
 func watch_leg_strike(l: D6LegStrike) -> void:
 	l.struck.connect(func(_d: Node3D) -> void:
 		_cue("leg_strike_crack")
-		if bool(Config.value("d6_execute", "gore")):
+		if GoreSettings.blood_on():
 			_cue("blood_splat"))
 
 

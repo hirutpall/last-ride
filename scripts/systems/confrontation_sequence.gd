@@ -33,13 +33,15 @@ signal guide_back_started
 signal pending_seated
 ## Draft 10 Y3: the screen dipped inside a side lane; the auto is now in the yard.
 signal lane_swapped
+## Draft 18 ([d18_cross]): the driver leads the player across the yard road.
+signal crossing_started
 
 ## Draft 15: the reason RideController gives when the auto leaves the last
 ## shop's zone without stopping ([skip_rule]): the snap then rides on round
 ## the end-road turn into the yard (end_turn_on_last_skip).
 const LAST_SKIP_REASON := "skipped the last stop"
 
-enum Step { IDLE, SHOP_WAIT, SNAP_RUN, DRIVER_OUT, PLAYER_OUT, READY, SNAP_PENDING, GUIDE_BACK }
+enum Step { IDLE, SHOP_WAIT, SNAP_RUN, DRIVER_OUT, PLAYER_OUT, READY, SNAP_PENDING, GUIDE_BACK, CROSS }
 
 @export var auto_path: NodePath
 @export var driver_path: NodePath
@@ -191,8 +193,13 @@ func _process(delta: float) -> void:
 			_timer -= delta
 			if _timer <= 0.0:
 				_player_gets_out()
+				if in_yard and cross_on():
+					_begin_cross()
+					return
 				step = Step.READY
 				fight_ready.emit()
+		Step.CROSS:
+			_step_cross(delta)
 
 
 func _on_auto_arrived(distance: float) -> void:
@@ -217,6 +224,47 @@ func _player_gets_out() -> void:
 	var exit_local := Vector3(-1.4, 0.1, 0.6)
 	var to_driver := _driver.global_position - _boarding.beside_auto(exit_local)
 	_boarding.get_out(exit_local, atan2(-to_driver.x, -to_driver.z))
+
+
+# --- Draft 18: across the yard road before the fight ([d18_cross]) ------------
+
+
+static func cross_on() -> bool:
+	return Config.has_value("d18_cross", "enabled") and bool(Config.value("d18_cross", "enabled"))
+
+
+## Where they end: `side` metres left of the yard road, `ahead` of the auto.
+func _cross_point(side_key: String, ahead: float) -> Vector3:
+	return _lane_run.yard_point(fight_distance + ahead, float(Config.value("d18_cross", side_key)))
+
+
+func _begin_cross() -> void:
+	step = Step.CROSS
+	_timer = float(Config.value("d18_cross", "max_time"))
+	_player.input_enabled = false
+	_driver.walk_to(_cross_point("driver_side", 1.5))
+	crossing_started.emit()
+
+
+func _step_cross(delta: float) -> void:
+	_timer -= delta
+	var at := _cross_point("player_side", -0.6)
+	var to := at - _player.global_position
+	to.y = 0.0
+	var there := to.length() < 0.3
+	# He follows: never closer than `follow` metres behind the driver.
+	var lead := _driver.global_position - _player.global_position
+	lead.y = 0.0
+	var wait := _driver.is_walking() and lead.length() < float(Config.value("d18_cross", "follow"))
+	_player.guide_direction = Vector3.ZERO if there or wait else to
+	if _timer <= 0.0:  # held up by something: put them there
+		_player.global_position = at + Vector3.UP * 0.1
+		_driver.global_position = _cross_point("driver_side", 1.5) + Vector3.UP * 0.1
+	if (there and not _driver.is_walking()) or _timer <= 0.0:
+		_player.guide_direction = Vector3.ZERO
+		_player.input_enabled = true
+		step = Step.READY
+		fight_ready.emit()
 
 
 # --- Draft 10 Y2: the pending snap -------------------------------------------

@@ -199,7 +199,7 @@ func _kick(d: D4Driver) -> void:
 	strikes += 1
 	kicked.append(d)
 	d.stun(false)
-	if bool(Config.value("d6_execute", "gore")) and execution:
+	if GoreSettings.blood_on() and execution:
 		var knee: Node3D = d.rig.joints.get("l_knee")
 		execution._blood(knee.global_position if knee else d.global_position + Vector3.UP * 0.5,
 				_f("blood_pool"), int(_f("blood_drops")))
@@ -389,7 +389,7 @@ func _finisher_kick(d: D4Driver) -> void:
 	strikes += 1
 	kicked.append(d)
 	d.stun(false)
-	if bool(Config.value("d6_execute", "gore")) and execution:
+	if GoreSettings.blood_on() and execution:
 		var knee: Node3D = d.rig.joints.get("l_knee")
 		execution._blood(knee.global_position if knee else d.global_position + Vector3.UP * 0.5,
 				_f("blood_pool"), int(_f("blood_drops")))

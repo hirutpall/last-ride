@@ -48,6 +48,20 @@ var freeflow: FreeflowSession
 var d4: D4Session  # Draft 4 fight ([draft4] fight = true)
 ## Draft 14: the combat tutorial, while it runs (null otherwise).
 var tutorial: TutorialMode
+## Draft 18: the wedding stops (null when [d18_stops] is off).
+var stops: D18Stops
+## Draft 18: the wedding fight's story (null when [d18_fight] is off).
+var wedding: D18Fight
+var _fight_from: Array = []  # Player 1, Driver A, the personality: for a retry
+## Draft 18 M6-M8: the escape, the alley cinematic and the driving map.
+var escape: D18Escape
+var night: D18Night
+var alley: D18Alley
+var drive: D18Drive
+## SKIP AREA (testing; pause menu, [d18_skip]): what the reloaded scene goes to.
+static var _skip_to := ""
+static var _skip_story: Array = []
+var _skipping := false
 
 @onready var auto: AutoRickshaw = $AutoRickshaw
 @onready var ride: RideController = $RideController
@@ -87,8 +101,17 @@ func _ready() -> void:
 	hud.reply_chosen.connect(conversation.choose_side)
 	auto.arrived.connect(_on_auto_arrived)
 
+	D18Story.reset()
+	if D18Stops.on():  # Draft 18: the wedding stops
+		stops = D18Stops.new()
+		stops.name = "WeddingStops"
+		add_child(stops)
+		stops.setup(self)
+		shop.stops = stops
+
 	confrontation.fight_ready.connect(_on_fight_ready)
 	confrontation.driver_exited.connect(_on_driver_exited)
+	confrontation.crossing_started.connect(_on_crossing)
 	confrontation.snap_pending.connect(_on_snap_pending)  # Draft 10 Y2
 	confrontation.guide_back_started.connect(_on_guide_back)
 	confrontation.pending_seated.connect(_on_pending_seated)
@@ -108,6 +131,15 @@ func _ready() -> void:
 	driver.look_target = player
 	hud.touch_controls.look_dragged.connect(follow_camera.add_look)
 
+	if D18Age.wanted() and not D16Intro.scripted():  # Draft 18: the age question, once
+		var ask := D18Age.new()
+		add_child(ask)
+		ask.answered.connect(_open_menu)
+		return
+	_open_menu()
+
+
+func _open_menu() -> void:
 	if D16LocationMenu.wanted() and not D16Intro.scripted():
 		# Draft 16: the city menu first ([d16_menu]); the game begins after a pick.
 		var menu := D16LocationMenu.new()
@@ -121,6 +153,9 @@ func _ready() -> void:
 ## The game proper: the tutorial (if wanted), else the ride, after the Draft 16
 ## intro cinematic the first time ([d16_intro]).
 func _begin_game() -> void:
+	if _skip_to != "":
+		_begin_at_fight()
+		return
 	if TutorialMode.wanted():  # Draft 14: the combat tutorial first ([tutorial])
 		tutorial = TutorialMode.new()
 		tutorial.name = "Tutorial"
@@ -128,14 +163,10 @@ func _begin_game() -> void:
 		tutorial.begin(self)
 		return
 
-	if Config.has_value("env_rain", "enabled") and bool(Config.value("env_rain", "enabled")):
-		var rain := Node3D.new()  # Draft 12: rain from the snap on ([env_rain])
-		rain.name = "EnvRain"
-		rain.set_script(load("res://scripts/world/env_rain.gd"))
-		add_child(rain)
+	_add_rain()
 
 	if D16Intro.wanted():
-		intro = D16Intro.new()
+		intro = D18Opening.new() if D18Opening.on() else D16Intro.new()  # Draft 18: the hotel
 		intro.name = "Intro"
 		add_child(intro)
 		intro.begin(self)  # it pulls the auto out itself at the end
@@ -143,7 +174,81 @@ func _begin_game() -> void:
 	ride.start_ride()
 
 
+## Draft 12: rain from the snap on ([env_rain]).
+func _add_rain() -> void:
+	if Config.has_value("env_rain", "enabled") and bool(Config.value("env_rain", "enabled")):
+		var rain := Node3D.new()
+		rain.name = "EnvRain"
+		rain.set_script(load("res://scripts/world/env_rain.gd"))
+		add_child(rain)
+
+
+## For testing: on to the next area. Ride (opening, tutorial) -> yard fight ->
+## lane scene -> driving -> its end card.
+func skip_area() -> void:
+	if _skipping:
+		return
+	if alley:
+		alley.skip()
+	elif drive:
+		if not drive.intro and not drive.over:
+			drive.time = 9999.0
+	elif d4 and tutorial == null and get_node_or_null("FightYard"):
+		_skipping = true
+		if not confrontation.in_yard:
+			_free_main_road()
+		var rainy := AudioCues.is_playing("rain_loop")
+		AudioCues.stop_all()
+		if rainy:
+			AudioCues.play("rain_loop")
+		if night == null and D18Night.on():
+			night = D18Night.new()
+			add_child(night)
+			night.begin(self)
+		if night:
+			night.jump(float(D18Night._c("after_escape")))
+		await _start_alley()
+		_skipping = false
+	elif d4 == null or tutorial:
+		_skip_to = "fight"
+		_skip_story = [D18Story.suit, D18Story.flowers, D18Story.drinks]
+		_restart()
+
+
+## The scene was reloaded by SKIP AREA: the snap and the way into the yard run
+## very fast behind a black screen, so the fight starts as it always does.
+func _begin_at_fight() -> void:
+	_skip_to = ""
+	_skipping = true
+	if _skip_story.size() == 3:
+		D18Story.suit = _skip_story[0]
+		D18Story.flowers = _skip_story[1]
+		D18Story.drinks = _skip_story[2]
+	_add_rain()
+	var layer := CanvasLayer.new()
+	layer.layer = 125
+	add_child(layer)
+	var black := ColorRect.new()
+	black.color = Color.BLACK
+	black.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(black)
+	var bus := AudioServer.get_bus_index(AudioCues.BUS)
+	var was := AudioServer.is_bus_mute(bus)
+	AudioServer.set_bus_mute(bus, true)
+	ride.start_ride()
+	await get_tree().process_frame
+	ride.force_snap()
+	Engine.time_scale = float(Config.value("d18_skip", "speed"))
+	while d4 == null:
+		await get_tree().process_frame
+	D17GameSpeed.reset()
+	AudioServer.set_bus_mute(bus, was)
+	layer.queue_free()
+	_skipping = false
+
 func _process(delta: float) -> void:
+	if alley or drive:
+		return  # Draft 18: the ride and the fight are over
 	if not arrived_at_end:
 		ride_time += delta
 	_update_engine_sound(delta)
@@ -185,6 +290,10 @@ func _update_engine_sound(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if alley or drive:  # Draft 18: only the restart key
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R:
+			_restart()
+		return
 	if event.is_action_pressed("stop"):
 		ride.press_stop()
 		return
@@ -297,6 +406,15 @@ func _on_driver_exited() -> void:
 	AudioCues.play("door_slam")
 
 
+## Draft 18: "This is not it Sir !" while they walk to the other side.
+func _on_crossing() -> void:
+	hud.set_on_foot_controls(false)
+	var b := D16Bubble.say(self, driver, str(Config.value("d18_cross", "speaker")), str(Config.value("d18_cross", "line")), 0.0)
+	confrontation.fight_ready.connect(func() -> void:
+		if is_instance_valid(b):
+			b.free_bubble(), CONNECT_ONE_SHOT)
+
+
 func _on_conversation_started(_number: int) -> void:
 	AudioCues.play("convo_start")
 	# The mumble goes with the driver's line, just after the chime.
@@ -323,6 +441,13 @@ func _on_conversation_replied(reply: ConversationSystem.Reply, timed_out: bool, 
 ## Back in the auto after a shop: the first one lifts the "rage capped at 99"
 ## rule, then the ride goes on.
 func _on_shop_finished(_shop_index: int) -> void:
+	if stops:  # Draft 18: rage stays capped at 99 until the toilet stop is over
+		if _shop_index == D18Stops.TOILET:
+			Meters.finish_first_shop()
+			ride.snap_after_toilet()
+		else:
+			ride.resume_ride()
+		return
 	if not Meters.first_shop_done:
 		Meters.finish_first_shop()
 	ride.resume_ride()
@@ -368,12 +493,21 @@ func _start_freeflow_fight() -> void:
 func _start_draft4_fight() -> void:
 	var player_at := player.global_position
 	var driver_at := driver.global_position
+	_fight_from = [player_at, driver_at, Personality.value]
 	for who: Node3D in [player, driver]:
 		who.visible = false
 		who.process_mode = Node.PROCESS_MODE_DISABLED
 		who.global_position += Vector3.DOWN * 100.0  # out of the way of the fight
 	hud.visible = false
 	debug_label.visible = false
+	if confrontation.in_yard and D18Fight.on():
+		_free_main_road()
+	if stops:  # Draft 18: the flowers are in his hand now
+		stops.clear_seat()
+	_make_fight(player_at, driver_at)
+
+
+func _make_fight(player_at: Vector3, driver_at: Vector3) -> void:
 	# Draft 5 ([draft5] fight = true): the Draft 4 fight with every Draft 5
 	# part on top (D5Session).
 	d4 = D5Session.new() if bool(Config.value("draft5", "fight")) else D4Session.new()
@@ -384,7 +518,113 @@ func _start_draft4_fight() -> void:
 		d4.ending.police_route = confrontation.police_route()
 		d4.ending.police_route_time = Config.value("yard", "police_drive_time")
 	d4.keep_clear_of([auto])  # Draft 6: the ride auto is an obstacle too
+	if D18Fight.on() and d4 is D5Session:
+		wedding = D18Fight.new()
+		wedding.name = "WeddingFight"
+		d4.add_child(wedding)
+		wedding.begin(d4)
+		wedding.won.connect(_start_escape)
+		d4.restart_requested.connect(_retry_fight)
+		return
 	d4.restart_requested.connect(_restart)
+
+
+## Draft 18: beaten: the same fight again from its first step, full health,
+## with the same rage, shopping and personality.
+func _retry_fight() -> void:
+	if escape:  # caught by the police: only the run again
+		escape.retry()
+		return
+	D17GameSpeed.reset()
+	AudioCues.stop_all()
+	Personality.value = _fight_from[2]
+	d4.name = "OldFight"
+	d4.queue_free()
+	d4 = null
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_make_fight(_fight_from[0], _fight_from[1])
+
+
+
+## Draft 18: the main road is not needed once the fight in the yard starts:
+## removed for good (the sky and fog node stays; R reloads everything).
+func _free_main_road() -> void:
+	for c in $Road.get_children():
+		if c.name != "EnvAtmosphere":
+			c.queue_free()
+
+
+## Draft 18 M6: all six drivers are dead.
+func _start_escape() -> void:
+	var yard := get_node_or_null("FightYard") as Node3D
+	if not D18Escape.on() or yard == null or not confrontation.in_yard:
+		_restart_after_win()
+		return
+	if D18Night.on():
+		night = D18Night.new()
+		add_child(night)
+		night.begin(self)
+	escape = D18Escape.new()
+	escape.name = "Escape"
+	add_child(escape)
+	escape.begin(self, d4, yard)
+	escape.escaped.connect(_start_alley)
+
+
+## Without the escape (switched off, or a fight outside the yard).
+func _restart_after_win() -> void:
+	d4.hud.show_end_screen(str(Config.value("d18_fight", "won_title")), str(Config.value("d18_fight", "won_text")))
+	d4.restart_requested.disconnect(_retry_fight)
+	d4.restart_requested.connect(_restart)
+
+
+## Draft 18 M7: the alley cinematic; the yard is freed and the driving map is
+## built a bit every frame meanwhile.
+func _start_alley() -> void:
+	alley = D18Alley.new()
+	alley.name = "Alley"
+	add_child(alley)
+	alley.global_position = Config.value("d18_alley", "at")
+	alley.finished.connect(_start_drive)
+	alley.night = night
+	alley.begin()
+	await get_tree().process_frame
+	D17GameSpeed.reset()
+	if escape:
+		escape.queue_free()
+		escape = null
+	d4.queue_free()
+	d4 = null
+	wedding = null
+	get_node("FightYard").queue_free()
+	auto.visible = false
+	auto.process_mode = Node.PROCESS_MODE_DISABLED
+	AudioCues.stop("engine_rev")
+	AudioCues.stop("player_low_health")
+	drive = D18Drive.new()
+	drive.name = "Drive"
+	drive.visible = false
+	add_child(drive)
+	drive.global_position = Config.value("d18_drive", "at")
+	drive.play_again.connect(_restart)
+	drive.build()
+
+
+## Draft 18 M8: the driving map.
+func _start_drive() -> void:
+	if drive == null:
+		await get_tree().process_frame
+		await get_tree().process_frame
+	if not drive.is_built:
+		await drive.built
+	if night:
+		night.jump(1.0)
+		drive.car.headlights()
+		drive.lead.headlights(false)
+	drive.start()
+	alley.queue_free()
+	alley = null
 
 func _restart() -> void:
 	D17GameSpeed.reset()
