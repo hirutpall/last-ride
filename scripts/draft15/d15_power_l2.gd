@@ -34,6 +34,7 @@ signal killed(finisher: String, victim: Node3D)
 signal ended(finisher: String)
 
 const SHOCK_SHADER := preload("res://shaders/d15_shockwave.gdshader")
+const PULSE_SHADER := preload("res://shaders/d17_pulse_wave.gdshader")  # Draft 17
 
 var session: Node
 var fight: D4Fight
@@ -48,6 +49,9 @@ var executions := 0
 var running := ""
 var victim: D4Driver = null
 var last_finisher := ""
+## Draft 17: the finisher to play next, "" = random (the tutorial sets it).
+var next_finisher := ""
+var _finisher_bag := D17FinisherBag.new()  # Draft 17: a new order every playthrough
 ## For tests: every finisher played, in order; Level 1 hand-overs.
 var played: Array = []
 var level1_kicks := 0
@@ -132,6 +136,7 @@ func _physics_process(delta: float) -> void:
 	_move_thrown(delta)
 	_move_cars(delta)
 	_advance_slowed(delta)
+	_step_pulse_waves(delta)
 	if _b("force_level2") and taunt.ready_now() and not taunt.charged and running == "":
 		taunt.charged = true  # (tests: every taunt is a power-up)
 	# Button mode: Level 2 due and the taunt ready: the Taunt button is charged
@@ -224,11 +229,15 @@ func available() -> Array:
 ## Random, never the same one twice in a row; or force_finisher.
 func pick_finisher() -> String:
 	var list := available()
+	if next_finisher != "" and list.has(next_finisher):
+		return next_finisher  # (the tutorial shows them in turn)
 	var forced := _s("force_finisher")
 	if forced != "" and list.has(forced):
 		return forced
 	if list.is_empty():
 		return ""
+	if D17FinisherBag.on():
+		return _finisher_bag.next(list)
 	if list.size() > 1 and list.has(last_finisher):
 		list.erase(last_finisher)
 	return list.pick_random()
@@ -459,7 +468,7 @@ func _move_chunks(delta: float) -> void:
 # (`broken`: joint names) red. The speed is a factor on top of whatever the
 # game speed is (like D7CounterSlow), so nothing else's slow-mo is undone.
 
-func _bone_slowmo(d: D4Driver, broken: Array, cracks: Array = []) -> void:
+func _bone_slowmo(d: D4Driver, broken: Array, cracks: Array = [], xray_time := -1.0) -> void:
 	var mode := cinematic()
 	if mode == "off":
 		return
@@ -474,22 +483,22 @@ func _bone_slowmo(d: D4Driver, broken: Array, cracks: Array = []) -> void:
 	t.tween_method(_set_slow, _f("slowmo_scale"), 1.0, _f("slowmo_ease"))
 	if mode == "high":
 		if GoreSettings.on("xray"):
-			_xray(d, broken)
+			_xray(d, broken, xray_time)
 		if GoreSettings.on("cracks"):
 			for jn: String in cracks:
 				_crack(d, jn)
 
 
-## The slow-mo factor now (1 = none): Engine.time_scale is divided by the old
-## factor and multiplied by the new.
+## The slow-mo factor now (1 = none), kept by D17GameSpeed ("level2").
 func _set_slow(factor: float) -> void:
-	if _slow <= 0.0:
-		_slow = 1.0
-	Engine.time_scale = Engine.time_scale / _slow * factor
 	_slow = factor
+	if factor >= 0.999:
+		D17GameSpeed.clear("level2")
+	else:
+		D17GameSpeed.slow("level2", factor)
 
 
-func _xray(d: D4Driver, broken: Array) -> void:
+func _xray(d: D4Driver, broken: Array, time := -1.0) -> void:
 	var body := StandardMaterial3D.new()
 	body.albedo_color = Config.value("power_taunt_l2", "xray_body")
 	body.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -527,7 +536,7 @@ func _xray(d: D4Driver, broken: Array) -> void:
 		m.add_child(b)
 		bones.append(b)
 	var t := create_tween().set_ignore_time_scale(true)
-	t.tween_interval(_f("xray_time"))
+	t.tween_interval(_f("xray_time") if time < 0.0 else time)
 	t.tween_callback(func() -> void:
 		for m: MeshInstance3D in saved:
 			if is_instance_valid(m):
@@ -678,7 +687,7 @@ func _exit_tree() -> void:
 	if not _slowed.is_empty() and fight:
 		_others_slow(false)
 	if _slow != 1.0 and _slow > 0.0:
-		Engine.time_scale /= _slow
+		D17GameSpeed.clear("level2")
 		_slow = 1.0
 
 
@@ -697,11 +706,11 @@ func _shockwave(d: D4Driver, at: Vector3) -> void:
 	_ring(feet, Basis.IDENTITY, _f("shock_ground_radius"))
 
 
-func _ring(at: Vector3, basis: Basis, radius: float, blur := -1.0, time_ := -1.0) -> void:
+func _ring(at: Vector3, basis: Basis, radius: float, blur := -1.0, time_ := -1.0, tint: Variant = null) -> void:
 	# Designer change (2026-12-21): a BLUR ring (shaders/d15_shockwave.gdshader).
 	var mat := ShaderMaterial.new()
 	mat.shader = SHOCK_SHADER
-	mat.set_shader_parameter("tint", Config.value("power_taunt_l2", "shock_color"))
+	mat.set_shader_parameter("tint", Config.value("power_taunt_l2", "shock_color") if tint == null else tint)
 	mat.set_shader_parameter("blur", _f("shock_blur") if blur < 0.0 else blur)
 	mat.set_shader_parameter("bend", _f("shock_bend"))
 	mat.set_shader_parameter("fade", 1.0)
@@ -1315,6 +1324,7 @@ func _begin_powerup(d: D4Driver) -> void:
 	var p := fight.player
 	stage = "powerup"
 	_pulses_done = 0
+	_pulse_hit.clear()
 	p.start_execute(_s("powerup_clip"))
 	p._execute_length = INF  # (held until the finisher takes over)
 	var to := d.global_position - p.global_position
@@ -1358,6 +1368,7 @@ func _step_powerup(_delta: float) -> void:
 ## and fading over pulse_time (game time), with a blur ring behind it.
 func _pulse(at: Vector3, radius: float) -> void:
 	AudioCues.play("fin_pulse")
+	_pulse_waves.append({"at": at, "radius": radius, "t": 0.0})
 	var ring := MeshInstance3D.new()
 	var tor := TorusMesh.new()
 	tor.inner_radius = 0.92
@@ -1366,7 +1377,7 @@ func _pulse(at: Vector3, radius: float) -> void:
 	tor.ring_segments = 6
 	ring.mesh = tor
 	var m := StandardMaterial3D.new()
-	var col: Color = Config.value("power_taunt_l2", "pulse_color")
+	var col: Color = _pulse_color()
 	m.albedo_color = col
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1386,14 +1397,17 @@ func _pulse(at: Vector3, radius: float) -> void:
 		if Config.has_value("d17_pulse", "enabled") and bool(Config.value("d17_pulse", "enabled")):
 			# Draft 17: every pulse carries its own blur ring, like a shockwave.
 			var c := func(k: String) -> float: return float(Config.value("d17_pulse", k))
-			_ring(at, Basis(), radius * c.call("radius_scale"), c.call("blur"), _f("pulse_time") * c.call("time_scale"))
+			if Config.has_value("d17_pulse", "wave") and bool(Config.value("d17_pulse", "wave")):
+				_pulse_wave(at, radius * c.call("radius_scale"))
+			else:
+				_ring(at, Basis(), radius * c.call("radius_scale"), c.call("blur"), _f("pulse_time") * c.call("time_scale"))
 			if c.call("upright") > 0.0:  # and a standing ring facing the camera
 				var cam := get_viewport().get_camera_3d()
 				if cam:
 					var look := cam.global_position - at
 					look.y = 0.0
 					if look.length() > 0.1:
-						_ring(at, Basis(Quaternion(Vector3.UP, look.normalized())), radius * c.call("upright"), c.call("blur"), _f("pulse_time") * c.call("time_scale"))
+						_ring(at, Basis(Quaternion(Vector3.UP, look.normalized())), radius * c.call("upright"), c.call("blur"), _f("pulse_time") * c.call("time_scale"), Color(_pulse_color(), 0.35))
 		elif radius >= _f("pulse_blur_from"):
 			_ring(at, Basis(), radius * 0.8)
 
@@ -1403,7 +1417,7 @@ func _light(on: bool) -> void:
 		return
 	if on and _powerup_light == null:
 		_powerup_light = OmniLight3D.new()
-		_powerup_light.light_color = Config.value("power_taunt_l2", "pulse_color")
+		_powerup_light.light_color = _pulse_color()
 		_powerup_light.omni_range = 4.0
 		_powerup_light.shadow_enabled = false
 		fight.player.add_child(_powerup_light)
@@ -1518,3 +1532,273 @@ func _crack(d: D4Driver, joint: String) -> void:
 ## The blood drops for `key`, or none (the GORE page's "Blood drops" off).
 func _drops(key: String) -> int:
 	return int(_f(key)) if GoreSettings.on("blood_drops") else 0
+
+
+# --- Draft 17 fix: the aqua pulse wave that knocks people over ([d17_pulse]) ---------
+
+## Pulses on their way out: {at, radius, t}; who this power-up knocked over.
+var _pulse_waves: Array = []
+var _pulse_hit: Array = []
+
+
+func _pulse_color() -> Color:
+	if Config.has_value("d17_pulse", "enabled") and bool(Config.value("d17_pulse", "enabled")) and Config.has_value("d17_pulse", "color"):
+		return Config.value("d17_pulse", "color")
+	return Config.value("power_taunt_l2", "pulse_color")
+
+
+## The wave: a flat disc whose growing edge ripples, blurs and bends the
+## scene (shaders/d17_pulse_wave.gdshader), `radius` m at its largest.
+func _pulse_wave(at: Vector3, radius: float) -> void:
+	var c := func(k: String) -> float: return float(Config.value("d17_pulse", k))
+	var mat := ShaderMaterial.new()
+	mat.shader = PULSE_SHADER
+	mat.set_shader_parameter("tint", _pulse_color())
+	mat.set_shader_parameter("blur", c.call("blur"))
+	mat.set_shader_parameter("bend", c.call("wave_bend"))
+	mat.set_shader_parameter("ripples", c.call("wave_ripples"))
+	mat.set_shader_parameter("tail", c.call("wave_tail"))
+	mat.set_shader_parameter("front", 0.1)  # (set first: a tween needs a start value)
+	mat.set_shader_parameter("fade", 1.0)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * radius * 2.2
+	var disc := MeshInstance3D.new()
+	disc.mesh = plane
+	disc.material_override = mat
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_tree().current_scene.add_child(disc)
+	disc.global_position = at
+	var time: float = _f("pulse_time") * c.call("time_scale")
+	var t := disc.create_tween().set_parallel(true)
+	t.tween_property(mat, "shader_parameter/front", 0.9, time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(mat, "shader_parameter/fade", 0.0, time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.chain().tween_callback(disc.queue_free)
+
+
+## Every enemy the growing ring reaches falls backwards, once per power-up,
+## and gets straight up again. Not the finisher's victim: he has to stand.
+func _step_pulse_waves(delta: float) -> void:
+	for i in range(_pulse_waves.size() - 1, -1, -1):
+		var w: Dictionary = _pulse_waves[i]
+		w.t += delta
+		var k := clampf(float(w.t) / maxf(_f("pulse_time"), 0.01), 0.0, 1.0)
+		var reach := float(w.radius) * (1.0 - (1.0 - k) * (1.0 - k))  # as the ring grows
+		if Config.has_value("d17_pulse", "knock") and bool(Config.value("d17_pulse", "knock")) and bool(Config.value("d17_pulse", "enabled")):
+			for d: Variant in fight.drivers.duplicate():
+				if d is D4Driver and is_instance_valid(d) and d != victim and not _pulse_hit.has(d) \
+						and D4Player.flat_distance(d.global_position, w.at) <= reach:
+					_pulse_knock(d, w.at)
+		if k >= 1.0:
+			_pulse_waves.remove_at(i)
+
+
+func _pulse_knock(d: D4Driver, at: Vector3) -> void:
+	if d.out or d.state == D4Driver.State.DOWN or d.get("fleeing"):
+		return
+	_pulse_hit.append(d)
+	if "calling_backup" in d and d.calling_backup:
+		d._end_backup_call(false)
+	var c := func(k: String) -> float: return float(Config.value("d17_pulse", k))
+	var away := d.global_position - at
+	away.y = 0.0
+	away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
+	d.knock_down(c.call("knock_down") + c.call("knock_getup"), c.call("knock_getup"))
+	d._face(-away)
+	d._tween = d.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	d._tween.tween_property(d, "global_position", d.global_position + away * c.call("knock_push"), 0.3) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	AudioCues.play("knockdown")
+	print("[D15PowerL2] pulse ring knocks %s over (d15_power_l2.gd _pulse_knock; [d17_pulse] knock*)" % d.name)
+
+
+func _xray_on() -> bool:
+	return cinematic() == "high" and GoreSettings.on("xray")
+
+
+# --- Draft 17 finisher 4: Ball Buster ------------------------------------------------
+# A kick up into the crotch (ball_hit). In the X-ray his balls shoot up from
+# the crotch to the mouth (D17Balls, ball_travel real seconds) while he bends
+# forward; as they arrive he spits blood (ball_spit_*); he sinks into a crouch
+# and dies there (ball_fall s, ball_death_clip).
+
+func _fin_ball_buster(d: D4Driver) -> void:
+	d._stop_tween()  # (the shock's step back would swap his clip when it ends)
+	_approach(d, _s("ball_clip"), _f("ball_stand"))
+	d._loop("stunned", float(Config.value("d5_taunt", "stunned_speed")))
+
+
+func _step_ball_buster(_delta: float) -> void:
+	var d := victim
+	if not is_instance_valid(d):
+		_key_done = true
+		return
+	if not _key_done and _t >= _f("ball_hit"):
+		_key_done = true
+		AudioCues.play("fin_punch_crunch")
+		AudioCues.play("fin_joint_crack")
+		_shake(_f("ball_shake"))
+		d._play(_s("ball_victim_clip"), 1.0, 0.0)
+		_bone_slowmo(d, ["hips"], [], _f("ball_travel") + 0.1)
+		_close(d, Vector3.UP * 1.1, d.global_position - fight.player.global_position, "close_ball")
+		_shockwave(d, (d.rig.joints["hips"] as Node3D).global_position)
+		var balls := D17Balls.run(get_tree().current_scene, d.rig, _f("ball_travel"), _f("ball_size"), Config.value("power_taunt_l2", "ball_color"), _xray_on())
+		balls.arrived.connect(_ball_spit.bind(d))
+	if _key_done and not _fall_done and _t >= _f("ball_fall"):
+		_fall_done = true
+		_kill(d, _s("ball_death_clip"))
+
+
+## Blood out of the mouth, forwards and down, and a pool in front of him.
+func _ball_spit(d: D4Driver) -> void:
+	if not is_instance_valid(d):
+		return
+	AudioCues.play("fin_spit")
+	if not _gore():
+		_silhouette()
+		return
+	var head := d.rig.joints["head"] as Node3D
+	var front := d.rig.skeleton.global_basis.z.normalized()
+	var mouth := head.global_position + front * 0.12
+	execution._blood(mouth, _f("ball_spit_pool"), _drops("ball_spit_drops"))
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Config.value("power_taunt_l2", "head_chunk_color")
+	red.emission_enabled = true
+	red.emission = red.albedo_color
+	red.emission_energy_multiplier = _f("head_chunk_glow")
+	for i in _drops("ball_spit_drops"):
+		var c := MeshInstance3D.new()
+		var s := SphereMesh.new()
+		s.radius = randf_range(0.012, 0.03)
+		s.height = s.radius * 2.0
+		s.radial_segments = 6
+		s.rings = 3
+		c.mesh = s
+		c.material_override = red
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		get_tree().current_scene.add_child(c)
+		c.global_position = mouth
+		var dir := (front + Vector3(randf_range(-0.25, 0.25), randf_range(-0.1, 0.45), randf_range(-0.25, 0.25))).normalized()
+		_chunks.append({"node": c, "v": dir * randf_range(1.2, 3.4), "spin": Vector3.ZERO, "ground": d.global_position.y + 0.02, "life": _f("chunk_life")})
+
+
+# --- Draft 17 finisher 5: Spine Remover ----------------------------------------------
+# Player 1 drives his hand into the chest (spine_hit), grips, and rips the
+# whole spine out (spine_pull): a chain of vertebrae (D17Spine) comes out
+# through the hole with the X-ray on, and hangs from his fist. The victim falls
+# backwards dead with the hole in his chest (spine_fall); Player 1 drops the
+# spine (spine_drop).
+
+var _spine: D17Spine = null
+var _spine_in := false
+
+
+func _fin_spine_remover(d: D4Driver) -> void:
+	_spine = null
+	_spine_in = false
+	d._stop_tween()
+	_approach(d, _s("spine_clip"), _f("spine_stand"))
+	d._play(_s("spine_victim_clip"), 1.0, 0.0)
+
+
+func _step_spine_remover(_delta: float) -> void:
+	var d := victim
+	if not is_instance_valid(d):
+		_key_done = true
+	elif not _spine_in and _t >= _f("spine_hit"):
+		_spine_in = true
+		AudioCues.play("fin_punch_crunch")
+		_shake(_f("spine_hit_shake"))
+		if _gore():
+			_chest_hole(d)
+			execution._blood(_chest_front(d), 0.0, _drops("spine_hit_drops"))
+	elif not _key_done and _t >= _f("spine_pull"):
+		_key_done = true
+		AudioCues.play("fin_arm_tear")
+		AudioCues.play("fin_arm_snap")
+		AudioCues.play("fin_joint_crack")
+		_shake(_f("spine_shake"))
+		_bone_slowmo(d, ["chest", "spine", "neck", "hips"], ["chest"], _f("spine_xray"))
+		_close(d, Vector3.UP * 1.2, d.global_position - fight.player.global_position, "close_spine")
+		_shockwave(d, _chest_front(d))
+		if _gore():
+			execution._blood(_chest_front(d), _f("spine_pool"), _drops("spine_drops"))
+			var hand := fight.player.rig.joints.get("r_wrist") as Node3D
+			_spine = D17Spine.pull(get_tree().current_scene, d.rig, hand, int(_f("spine_count")), _f("spine_size"),
+					Config.value("power_taunt_l2", "xray_bone"), Config.value("power_taunt_l2", "head_chunk_color"), d.global_position.y + 0.03)
+			if _xray_on():
+				var s := _spine
+				var t := create_tween().set_ignore_time_scale(true)
+				t.tween_interval(_f("spine_ghost"))
+				t.tween_callback(func() -> void:
+					if is_instance_valid(s):
+						s.through_body(false))
+			else:
+				_spine.through_body(false)
+		else:
+			_silhouette()
+	if _key_done and not _fall_done and _t >= _f("spine_fall"):
+		_fall_done = true
+		if is_instance_valid(d):
+			_kill(d, "knockdown")
+	if is_instance_valid(_spine) and _t >= _f("spine_drop"):
+		_spine.let_go(_f("chunk_life"))
+		_spine = null
+
+
+func _chest_piece(d: D4Driver) -> MeshInstance3D:
+	var best: MeshInstance3D = null
+	for m: Node in (d.rig.joints["chest"] as Node3D).get_children():
+		if m is MeshInstance3D and (best == null or m.get_aabb().get_volume() > best.get_aabb().get_volume()):
+			best = m
+	return best
+
+
+## The middle of the front of his chest (world).
+func _chest_front(d: D4Driver) -> Vector3:
+	var m := _chest_piece(d)
+	if m == null:
+		return d.global_position + Vector3.UP * 1.25
+	var box := m.get_aabb()
+	# (skeleton space: +Z is the front; the chest piece turns with him)
+	return m.global_transform * (box.get_center() + Vector3(0, 0, box.size.z / 2.0))
+
+
+## The hole: a near-black pit with a ragged wet rim, riding on his chest.
+func _chest_hole(d: D4Driver) -> void:
+	var m := _chest_piece(d)
+	if m == null:
+		return
+	var front := m.global_basis.z.normalized()
+	var root := Node3D.new()
+	root.name = "ChestHole"
+	(d.rig.joints["chest"] as Node3D).add_child(root)
+	root.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, front)), _chest_front(d) + front * 0.004)
+	var r := _f("spine_hole")
+	var pit := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = r
+	cyl.bottom_radius = r
+	cyl.height = 0.012
+	cyl.radial_segments = 11
+	pit.mesh = cyl
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color(0.05, 0.0, 0.0)
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pit.material_override = black
+	root.add_child(pit)
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Config.value("power_taunt_l2", "head_chunk_color")
+	red.roughness = 0.3
+	red.emission_enabled = true
+	red.emission = red.albedo_color
+	red.emission_energy_multiplier = _f("head_chunk_glow")
+	for i in 11:
+		var a := TAU * i / 11.0
+		var bit := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(randf_range(0.03, 0.06), randf_range(0.015, 0.035), randf_range(0.05, 0.08))
+		bit.mesh = box
+		bit.material_override = red
+		bit.position = Vector3(cos(a) * r, 0.0, sin(a) * r)
+		bit.rotation = Vector3(randf_range(-0.4, 0.4), -a, randf_range(-0.4, 0.4))
+		root.add_child(bit)

@@ -57,6 +57,8 @@ const CUE_NAMES := [
 	# Draft 16: the opening cinematic (D16Intro).
 	"intro_ring", "intro_slowmo_in", "intro_slowmo_out", "intro_drone", "intro_heartbeat", "intro_scream_slow", "intro_line",
 	"fight_slowmo_in", "fight_slowmo_out",  # Draft 17: D17SlowSound
+	"fin_spit",
+	"low_strike_light", "low_strike_heavy", "low_player_punch", "low_player_kick", "low_npc_hit", "low_fin_punch_crunch", "low_finisher",  # Draft 17: [d17_low_hits]
 ]
 ## Cues that repeat until stopped.
 const LOOPING_CUES := ["engine_rev", "player_low_health", "police_siren", "rain_loop", "intro_drone", "intro_heartbeat"]
@@ -82,6 +84,10 @@ func _ready() -> void:
 
 ## Plays a cue from the start. `pitch` 1.0 = normal.
 func play(cue_name: String, pitch: float = 1.0) -> void:
+	if Config.has_value("d17_low_hits", "enabled") and bool(Config.value("d17_low_hits", "enabled")) \
+			and (Config.value("d17_low_hits", "cues") as Array).has(cue_name) and has_cue("low_" + cue_name):
+		cue_name = "low_" + cue_name  # Draft 17: the lower, tighter hit
+		pitch *= float(Config.value("d17_low_hits", "pitch"))
 	var player: AudioStreamPlayer = _players.get(cue_name)
 	if player == null or player.stream == null:
 		return

@@ -283,9 +283,12 @@ func _blood(at: Vector3, pool_r := -1.0, drops := -1) -> void:
 	burst.gravity = Vector3(0, -9.8, 0)
 	burst.scale_amount_min = 0.5
 	burst.scale_amount_max = 1.3
+	# (Draft 17 fix: placed before it enters the scene and starts; it used to
+	# burst at the centre of the world.)
+	burst.emitting = false
+	burst.position = at
 	add_child(burst)
-	burst.global_position = at
-	burst.emitting = true
+	burst.restart()
 	get_tree().create_timer(2.0).timeout.connect(burst.queue_free)
 	var pool := MeshInstance3D.new()
 	var disc := CylinderMesh.new()

@@ -216,6 +216,7 @@ func _process(delta: float) -> void:
 				_put_yard(_d, _park_side, 0.0)
 				phase = Phase.IDLE
 				_speed = 0.0
+				_auto.current_speed = 0.0  # (IDLE no longer copies it: the engine sound ran on)
 				if not _road_hidden:
 					_road.visible = false
 					_road.process_mode = Node.PROCESS_MODE_DISABLED
@@ -254,6 +255,7 @@ func _process(delta: float) -> void:
 			_put_yard(_d, _park_side, 0.0)
 			if _speed <= 0.0:
 				phase = Phase.IDLE
+				_auto.current_speed = 0.0
 				_auto.distance = _d  # (yard distance; the auto's own rails stay off)
 				_auto.side = _park_side
 				arrived.emit(_d)

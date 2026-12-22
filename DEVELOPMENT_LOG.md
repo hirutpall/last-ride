@@ -4824,3 +4824,27 @@ Heaviest first:
 - `export_presets.cfg` preset 2 ("Android Road Phone"): version/code 170, version/name "Draft 17".
 - Built `build/last_ride_road_phone.apk` (about 139 MB) with no export errors. The new Draft 17 scripts, sounds and config are inside.
 - Not yet installed on a phone.
+
+## 2026-12-22: Draft 17 fixes: stuck slow-mo, auto sound, random finishers, aqua pulse, low hits; two new Level 2 finishers
+- **Game stuck in slow motion** (new `scripts/draft17/d17_game_speed.gd` `D17GameSpeed`):
+  - Cause: the hit freeze (`D4Impact.freeze`) saved the game speed and put it back. Started inside the slow-mo dodge (`D6Combo._focus_on`) and ending after it, it put the SLOW speed back for good.
+  - Now every slow-down owns a named factor (`hit_freeze`, `hit_stop`, `combo_focus`, `counter_slow`, `finisher`, `level2`) and only removes its own. Used by `d4_impact.gd`, `d4_fight.gd`, `d6_combo.gd`, `d7_counter_slow.gd`, `d15_power_l2.gd`; reset in `main.gd` and `d4_session.gd`. No on/off key: the old way was the bug.
+- **Auto sound after the halt** (`scripts/systems/lane_run.gd` `_process`): at the fight stop the last "speed 0" was never written to the auto, so `main.gd _update_engine_sound` kept `engine_rev` looping. Both stops now set `_auto.current_speed = 0`.
+- **Random finishers** (`[d17_random]`; new `scripts/draft17/d17_finisher_bag.gd` `D17FinisherBag`; `D15PowerL2.pick_finisher`): a shuffled bag; never the same twice in a row; the opener of the last playthrough is kept in `user://finishers.cfg` and never opens the next one.
+- **Pulse** (`[d17_pulse]` color, wave*, knock*; `D15PowerL2._pulse_wave`, `_step_pulse_waves`, `_pulse_knock`; new `shaders/d17_pulse_wave.gdshader`): aqua rings and glow, a rippling blur wave; every enemy the ring touches falls backwards and gets up in about 1 s (once per power-up). Not the finisher's victim, bystanders or allies.
+- **Lower hits** (`[d17_low_hits]`; `AudioCues.play`; `make_placeholder_sounds.gd _low_hit`): new files `audio/low_*.wav` replace the 7 cues of hits on enemies. Own recordings: replace the low_ files.
+- **Ball Buster** (`D15PowerL2._fin_ball_buster`, `_step_ball_buster`, `_ball_spit`; new `scripts/draft17/d17_balls.gd`; `[power_taunt_l2] ball_*`, `close_ball`; clips `[fin_ball_buster*_anim]`): kick to the crotch, X-ray with the balls going up to the mouth, he bends, spits blood, crouches, dies, topples and lies flat (`D15FinisherAnim._from_clip` takes the last pose from "knockdown"). New cue `fin_spit`.
+- **Spine Remover** (`_fin_spine_remover`, `_step_spine_remover`, `_chest_hole`; new `scripts/draft17/d17_spine.gd`; `[power_taunt_l2] spine_*`, `close_spine`; clips `[fin_spine_remover*_anim]`): hand into the chest, the spine (a chain of vertebrae) pulled out in the X-ray, held up, dropped; he falls backwards with a hole in the chest.
+- **Old bug found on the way** (`d5_execution.gd _blood`): blood bursts appeared at the centre of the world, not at the wound; executions and the older finishers too.
+- **Finisher arena keys** (`scenes/test/finisher_arena.tscn`): 1 punch, 2 hands, 3 throw, 4 Ball Buster, 5 Spine Remover, 6 random; V = finisher.
+- **Checked (desktop):** speed back to 1.00 in 4 overlap cases; engine silent from the halt into the fight; 30 simulated playthroughs, no repeated opener; the pulse knocked over the enemies in reach, all up 1.6 s later; all 5 finishers run to the end. Pictures in `docs/draft17/`. The sounds were not listened to. Not run on a phone.
+- **If something looks wrong, check:** slow again: print `D17GameSpeed.factors` (it names who is on); pulse: `[d17_pulse]`; the kick or grab missing: `ball_stand` / `spine_stand`; poses: `[fin_ball_buster*_anim]`, `[fin_spine_remover*_anim]`; hits too dull: `[d17_low_hits] pitch`.
+
+## 2026-12-22: Draft 17: tutorial phase "Power-up Level 2" (every finisher shown once)
+- **What:** phase 12 of 14 was "Finisher button" with one random finisher. It now plays like the finisher arena: every Level 2 finisher once, in the order of `[power_taunt_l2] finishers` (Head Burst Punch, Arm Rip, Swing Throw, Ball Buster, Spine Remover). Driver A introduces each one, the goal line shows "2 / 5  ARM RIP", the player presses FINISHER.
+- **Where:** `scripts/tutorial/tutorial_mode.gd`: `_lesson` (14), `_finisher_showcase`, `_top_up`, `_showcase`, `_title`, `_goal_text`; the old phase is `_finisher_once`. `scripts/draft15/d15_power_l2.gd`: `next_finisher` (plays that finisher next, "" = random), used in `pick_finisher`.
+- **Settings:** `[d17_finisher_phase]` enabled, title, drivers, read_time, pause_after, names, lines. `enabled = false` = the old phase.
+- The charge is given before each finisher (also if the kick was used instead). Dead drivers are replaced from the bench, then by new ones (`D5Session.add_driver`). "Skip this lesson" shows after the first finisher. The backup-call phase still gets 2 standing drivers.
+- A finisher added later to `[power_taunt_l2] finishers` appears here by itself; give it a `names` and `lines` entry.
+- **Checked (desktop):** whole tutorial with all 5 finishers, and once skipping after the first: both reached the end, no script errors, no police, speed 1.00. The other lessons were passed by the test, not played. Picture: `docs/draft17/tutorial_level2_phase.png`. Not run on a phone.
+- **If something looks wrong, check:** wrong or random move: `next_finisher`; no enemies: `_top_up` and `drivers`; FINISHER button missing: the charge loop in `_finisher_showcase`; text: `names` / `lines`.

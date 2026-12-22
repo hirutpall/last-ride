@@ -18,11 +18,9 @@ var camera: D4Camera
 var _n := {}
 var _flash_mesh: QuadMesh
 var _spark_mesh: QuadMesh
-var _saved_speed := 1.0
 var _freeze_until := 0
 # Milestone 8: the finisher's hit stops (real-time ms; the speed to go back to).
 var _stop_until := 0
-var _stop_saved := 1.0
 var stopping := false
 
 
@@ -90,30 +88,29 @@ func freeze(time := -1.0) -> void:
 	if time <= 0.0:
 		time = _n.freeze_time
 	if not frozen:
-		_saved_speed = Engine.time_scale
 		frozen = true
 	_freeze_until = maxi(_freeze_until, Time.get_ticks_msec() + int(time * 1000.0))
-	Engine.time_scale = _saved_speed * _n.freeze_speed
+	D17GameSpeed.slow("hit_freeze", _n.freeze_speed)
 
 
 func _process(_delta: float) -> void:
 	if stopping and Time.get_ticks_msec() >= _stop_until:
 		stopping = false
-		Engine.time_scale = _stop_saved
+		D17GameSpeed.clear("hit_stop")
 	if not frozen:
 		return
 	# Real time: the game's own clock is nearly stopped.
 
 	if Time.get_ticks_msec() >= _freeze_until:
 		frozen = false
-		Engine.time_scale = _saved_speed
+		D17GameSpeed.clear("hit_freeze")
 
 
 func _exit_tree() -> void:
 	if stopping:
-		Engine.time_scale = _stop_saved
+		D17GameSpeed.clear("hit_stop")
 	if frozen:
-		Engine.time_scale = _saved_speed
+		D17GameSpeed.clear("hit_freeze")
 
 
 ## A point just in front of `who`'s body part, towards `from`.
@@ -216,7 +213,7 @@ func _on_knocked_down(driver: Node3D, _number: int) -> void:
 func _on_finisher_started(_driver: Node3D) -> void:
 	if frozen:
 		frozen = false
-		Engine.time_scale = _saved_speed
+		D17GameSpeed.clear("hit_freeze")
 
 
 ## The finisher's last blow: the biggest hit of the fight.
@@ -244,16 +241,16 @@ func _finisher_blow(driver: Node3D, last: bool) -> void:
 ## so the finisher still lasts its duration.)
 func _hit_stop(time: float, speed: float) -> void:
 	if not stopping:
-		_stop_saved = Engine.time_scale
 		stopping = true
 	_stop_until = Time.get_ticks_msec() + int(time * 1000.0)
-	Engine.time_scale = _stop_saved * speed
+	D17GameSpeed.slow("hit_stop", speed)
 
 
 ## The finisher has put the game speed back: a hit stop still running just
 ## ends (without putting back the slow-motion speed it saved).
 func _on_finisher_ended(_driver: Node3D, _heal: float) -> void:
 	stopping = false
+	D17GameSpeed.clear("hit_stop")
 
 
 ## Draft 7 designer change ([d7_blur] waves_instead_of_sparks): hits on

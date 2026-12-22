@@ -51,7 +51,6 @@ var camera: D4Camera
 ## Designer change: the blocked combo's slow motion is on; the time scale
 ## before it; bystanders' and allies' animation speeds before it.
 var focused := false
-var _speed_before := 1.0
 var _anim_before := {}
 var _slip: D5Reach
 var _sides: Array = []
@@ -390,8 +389,7 @@ func _focus_on() -> void:
 	if focused or fight == null or fight.finisher_running:
 		return
 	focused = true
-	_speed_before = Engine.time_scale
-	Engine.time_scale = _speed_before * _f("focus_speed")
+	D17GameSpeed.slow("combo_focus", _f("focus_speed"))
 	D17SlowSound.enter(_f("focus_speed"))
 	fight.focus_pair = [driver]
 	fight.focus_others_speed = _f("focus_others_speed")
@@ -409,7 +407,7 @@ func _focus_off() -> void:
 	if not focused:
 		return
 	focused = false
-	Engine.time_scale = _speed_before
+	D17GameSpeed.clear("combo_focus")
 	D17SlowSound.leave(_f("focus_speed"))
 	if fight:
 		fight.focus_pair = []

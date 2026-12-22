@@ -70,7 +70,7 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	Engine.time_scale = 1.0
+	D17GameSpeed.reset()
 	_build_world()
 	fight = D4Fight.new()
 	add_child(fight)
@@ -249,10 +249,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_effects()
 			KEY_Z:
 				_speed = (_speed + 1) % SPEEDS.size()
-				if impact.frozen:
-					impact._saved_speed = SPEEDS[_speed]  # applied when the freeze ends
-				else:
-					Engine.time_scale = SPEEDS[_speed]
+				D17GameSpeed.reset()
+				Engine.time_scale = SPEEDS[_speed]
 			KEY_N:
 				if reinforcements:
 					reinforcements.arrive_now()
@@ -276,7 +274,7 @@ func _rebuild_driver(build: int) -> void:
 
 
 func _exit_tree() -> void:
-	Engine.time_scale = 1.0
+	D17GameSpeed.reset()
 
 
 ## Debug: switch the Milestone 3 effects (flash, sparks, shake, freeze,
@@ -317,7 +315,7 @@ func practice() -> void:
 
 
 func _restart() -> void:
-	Engine.time_scale = 1.0
+	D17GameSpeed.reset()
 	get_tree().reload_current_scene()
 
 

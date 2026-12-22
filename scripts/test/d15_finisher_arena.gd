@@ -7,8 +7,8 @@ extends "res://scripts/test/d5_arena.gd"
 ## button glows (charged) and the fiery green FINISHER button appears.
 ##   V or FINISHER   the Level 2 finisher on the red-glow man, at once
 ##   E or TAUNT      the power-up kick instead (it spends the charge too)
-##   1 / 2 / 3       next finisher: Power Punch / Break Hands / Throw
-##   4               next finisher: random again
+##   1 .. 5          next finisher: Punch / Hands / Throw / Ball Buster / Spine Remover
+##   6               next finisher: random again
 ##   R               restart (also on its own 3 s after the fight is over)
 ## Everything else as in the Draft 5 arena. Nothing here changes the game:
 ## the settings are only overridden in this test scene.
@@ -16,7 +16,7 @@ extends "res://scripts/test/d5_arena.gd"
 var l2: D15PowerL2
 var _recharge := 0.0
 var _over_for := 0.0
-const NAMES := {KEY_1: "power_punch", KEY_2: "break_hands", KEY_3: "throw", KEY_4: ""}
+const NAMES := {KEY_1: "power_punch", KEY_2: "break_hands", KEY_3: "throw", KEY_4: "ball_buster", KEY_5: "spine_remover", KEY_6: ""}
 
 
 func _ready() -> void:
@@ -48,7 +48,7 @@ func _process(delta: float) -> void:
 		if _over_for > 3.0:
 			_restart()
 	var forced := str(Config.value("power_taunt_l2", "force_finisher"))
-	hud.debug_label.text = ("FINISHER ARENA   count %d/%d   FINISHER %s   running %s   played %s   button finishers %d   kicks %d   next: %s   |  V finisher  E taunt kick  1/2/3 punch/hands/throw  4 random  R restart\n" % [
+	hud.debug_label.text = ("FINISHER ARENA   count %d/%d   FINISHER %s   running %s   played %s   button finishers %d   kicks %d   next: %s   |  V finisher  E taunt kick  1-5 punch/hands/throw/balls/spine  6 random  R restart\n" % [
 		l2.executions, int(Config.value("power_taunt_l2", "level2_executions_needed")),
 		"READY" if l2.finisher_ready() else ("shown" if l2.finisher_shown() else "-"),
 		l2.running if l2.running != "" else "-", l2.played, l2.button_finishers, l2.level1_kicks,

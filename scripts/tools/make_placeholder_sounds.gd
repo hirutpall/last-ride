@@ -148,6 +148,15 @@ func _initialize() -> void:
 		# Draft 17: the fight slow-mo (D17SlowSound; pitched by how slow).
 		"fight_slowmo_in": _slowmo_engage(),
 		"fight_slowmo_out": _sweep(140.0, 760.0, 0.4, 0.35, 0.35),
+		# Draft 17: lower, tighter hits on enemies ([d17_low_hits]).
+		"fin_spit": _whoosh(1500.0, 350.0, 0.28, 0.6),  # Draft 17: Ball Buster, blood out of the mouth
+		"low_strike_light": _low_hit(125.0, 62.0, 30.0, 0.16, 0.16, 0.55),
+		"low_strike_heavy": _low_hit(100.0, 42.0, 17.0, 0.2, 0.28, 0.8),
+		"low_player_punch": _low_hit(115.0, 55.0, 24.0, 0.3, 0.2, 0.8),
+		"low_player_kick": _low_hit(95.0, 42.0, 17.0, 0.26, 0.28, 0.9),
+		"low_npc_hit": _low_hit(125.0, 60.0, 28.0, 0.2, 0.17, 0.6),
+		"low_fin_punch_crunch": _low_hit(90.0, 36.0, 10.0, 0.6, 0.45, 0.95),
+		"low_finisher": _low_hit(80.0, 32.0, 6.0, 0.4, 0.7, 0.95),
 		"intro_drone": _drone(),
 		"intro_heartbeat": _heartbeat(),
 		"intro_scream_slow": _voice(150.0, 95.0, 7.0, 420.0, 760.0, 0.35, 0.7),
@@ -899,3 +908,21 @@ func _drone() -> AudioStreamWAV:
 	wav.loop_begin = 0
 	wav.loop_end = n
 	return wav
+
+
+## Draft 17: a tight low hit: a sine dropping fast from `from` to `to` Hz,
+## dying at `decay`, with a short dull knock (`knock`) at the front. Pushed
+## (tanh) so that its overtones still carry on a phone's small speaker.
+func _low_hit(from: float, to: float, decay: float, knock: float, seconds: float, volume: float) -> AudioStreamWAV:
+	var n := int(RATE * seconds)
+	var s := PackedFloat32Array()
+	var phase := 0.0
+	var dull := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		phase += TAU * (to + (from - to) * exp(-t * 45.0)) / RATE
+		dull = lerpf(dull, randf_range(-1.0, 1.0), 0.22)  # noise without the hiss
+		var body := tanh(sin(phase) * exp(-t * decay) * 2.4)
+		var end := clampf((seconds - t) / 0.02, 0.0, 1.0)
+		s.append((body * 0.8 + dull * exp(-t * 75.0) * knock * 2.0) * volume * end * minf(t * 1000.0, 1.0))
+	return _wav(s)

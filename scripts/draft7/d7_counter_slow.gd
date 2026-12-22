@@ -10,10 +10,8 @@ extends Node
 ## inside the taunt chain, during the attackers' combo close-up (D6Combo)
 ## or a finisher.
 ##
-## The speed is applied as a factor (time_scale *= speed, then /= speed),
-## and the hit freeze / hit stop (D4Impact), the combo close-up (D6Combo) and
-## the finisher (D4Fight) have their saved speeds corrected when it ends, so
-## none of them can bring the slow-mo back after it should be over.
+## The speed is a factor in D17GameSpeed ("counter_slow"), so it cannot
+## get mixed up with the other slow-downs.
 ##
 ##   var s := D7CounterSlow.new(); add_child(s); s.watch(fight, impact, combo)
 ##
@@ -94,7 +92,7 @@ func _start() -> void:
 	var target: Node3D = _armed
 	_armed = null
 	_factor = clampf(_c("speed"), 0.05, 1.0)
-	Engine.time_scale *= _factor
+	D17GameSpeed.slow("counter_slow", _factor)
 	active = true
 	D17SlowSound.enter(_factor)
 	times_used += 1
@@ -106,22 +104,12 @@ func _end(why: String) -> void:
 	if not active:
 		return
 	active = false
-	Engine.time_scale /= _factor
+	D17GameSpeed.clear("counter_slow")
 	D17SlowSound.leave(_factor)
-	# Whoever saved the speed while we were slow gets it back unslowed.
-	if impact:
-		if impact.frozen:
-			impact._saved_speed /= _factor
-		if impact.stopping:
-			impact._stop_saved /= _factor
-	if combo and combo.focused:
-		combo._speed_before /= _factor
-	if fight.finisher_running:
-		fight._speed_before_finisher /= _factor
 	print("[D7CounterSlow] off: %s (speed now %.2f)" % [why, Engine.time_scale])
 
 
 func _exit_tree() -> void:
 	if active:
 		active = false
-		Engine.time_scale /= _factor
+		D17GameSpeed.clear("counter_slow")

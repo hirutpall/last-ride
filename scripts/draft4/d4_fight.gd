@@ -260,7 +260,6 @@ func is_last(d: Node3D) -> bool:
 ## in slow motion), on `finisher_target`.
 var finisher_running := false
 var finisher_target: Node3D = null
-var _speed_before_finisher := 1.0
 
 
 ## The finisher begins: the others are stunned and the game slows down.
@@ -268,8 +267,7 @@ func start_finisher(d: Node3D) -> void:
 	finisher_running = true
 	finisher_target = d
 	finisher_started.emit(d)  # (the hit freeze lets go of the game speed first)
-	_speed_before_finisher = Engine.time_scale
-	Engine.time_scale = _speed_before_finisher * float(Config.value("d4_finisher", "slow_motion"))
+	D17GameSpeed.slow("finisher", float(Config.value("d4_finisher", "slow_motion")))
 	for o: Node3D in drivers:
 		if o != d:
 			o.stun(true)
@@ -278,7 +276,7 @@ func start_finisher(d: Node3D) -> void:
 ## The finisher is over: normal speed, the others recover and resume.
 func end_finisher() -> void:
 	var d := finisher_target
-	Engine.time_scale = _speed_before_finisher
+	D17GameSpeed.clear("finisher")
 	finisher_running = false
 	finisher_target = null
 	for o: Node3D in drivers:

@@ -79,6 +79,8 @@ var _call_wait := 0.0
 var _bench: Array = []
 var phase := 0
 var phases_total := 0
+## Draft 17: the finishers shown so far in the Power-up Level 2 phase.
+var shown_finishers: Array = []
 
 
 ## The tutorial should run now: on, and not done yet (or replay asked).
@@ -480,29 +482,10 @@ func _lesson(i: int) -> void:
 			await _until(func() -> bool: return int(_n.get("power_kicks", 0)) >= 1)
 			await _done_line("l13_done")
 		14:
-			# Draft 15: the Level 2 FINISHER button. The two executions are given
-			# (the count is shown on the Taunt button first).
-			_set_attack("", 0)
-			var l2: D15PowerL2 = session.power_l2
-			if _standing() < 2:
-				_skip_lesson = true  # (the last practice driver must stay)
+			if _showcase():
+				await _finisher_showcase()
 			else:
-				await _taunt_free()
-				ui.highlight("taunt")
-				for k in int(Config.value("power_taunt_l2", "level2_executions_needed")):
-					l2.executions = k
-					await _wait(0.6)
-				await _say("l14")
-				while not ended and not _skip_lesson and not _pass_now and l2.button_finishers == 0:
-					# Charged again if he used the kick instead.
-					if l2.running == "" and session.taunt.phase == D5Taunt.Phase.READY and not l2.finisher_shown():
-						session.taunt.cooldown_left = 0.0
-						l2.executions = maxi(l2.executions, int(Config.value("power_taunt_l2", "level2_executions_needed")))
-					ui.highlight("finisher" if l2.finisher_shown() else "taunt")
-					await _frame()
-				while not ended and l2.running != "":
-					await _frame()
-				await _done_line("l14_done")
+				await _finisher_once()
 		11:
 			_brain_free = true  # the full fight from here
 			(fight.brain as D5Brain)._fill_wait = 0.0
@@ -836,6 +819,8 @@ func _short_needs_reset() -> void:
 
 
 func _title(i: int) -> String:
+	if i == 14 and _showcase():
+		return str(Config.value("d17_finisher_phase", "title"))
 	var titles: Dictionary = _d("titles")
 	return str(titles.get(str(i), ""))
 
@@ -869,6 +854,8 @@ func _goal_text() -> String:
 		13:
 			return "Power kicks  %d / 1" % mini(g.call("power_kicks"), 1)
 		14:
+			if _showcase():
+				return _showcase_goal
 			return "Finisher button  %d / 1" % (1 if session.power_l2.button_finishers > 0 else 0)
 		11:
 			return "Backup calls stopped  %d / 1" % mini(g.call("calls_stopped"), 1)
@@ -891,3 +878,113 @@ func _autos_to_edge() -> void:
 		a.rotation.y = atan2(-to.x, -to.z) + PI / 2.0
 	if fight.nav:
 		fight.nav.bake(_centre, autos)
+
+
+## Draft 15: the Level 2 FINISHER button, one random finisher. The two
+## executions are given (the count is shown on the Taunt button first).
+func _finisher_once() -> void:
+	_set_attack("", 0)
+	var l2: D15PowerL2 = session.power_l2
+	if _standing() < 2:
+		_skip_lesson = true  # (the last practice driver must stay)
+	else:
+		await _taunt_free()
+		ui.highlight("taunt")
+		for k in int(Config.value("power_taunt_l2", "level2_executions_needed")):
+			l2.executions = k
+			await _wait(0.6)
+		await _say("l14")
+		while not ended and not _skip_lesson and not _pass_now and l2.button_finishers == 0:
+			# Charged again if he used the kick instead.
+			if l2.running == "" and session.taunt.phase == D5Taunt.Phase.READY and not l2.finisher_shown():
+				session.taunt.cooldown_left = 0.0
+				l2.executions = maxi(l2.executions, int(Config.value("power_taunt_l2", "level2_executions_needed")))
+			ui.highlight("finisher" if l2.finisher_shown() else "taunt")
+			await _frame()
+		while not ended and l2.running != "":
+			await _frame()
+		await _done_line("l14_done")
+
+
+# --- Draft 17: the Power-up Level 2 phase ([d17_finisher_phase]) --------------------
+# Like the finisher arena: every Level 2 finisher once, in the order of
+# [power_taunt_l2] finishers. Before each one the charge is given, the line
+# names the move, and the player presses FINISHER; a fresh driver walks in for
+# every man who dies (D4Session.add_driver), so there is always a target and
+# someone for the pulse and the thrown arms to hit.
+
+var _showcase_goal := ""
+
+
+func _showcase() -> bool:
+	return _d17() and Config.has_value("d17_finisher_phase", "enabled") and bool(Config.value("d17_finisher_phase", "enabled"))
+
+
+func _finisher_showcase() -> void:
+	var c := func(k: String) -> Variant: return Config.value("d17_finisher_phase", k)
+	var l2: D15PowerL2 = session.power_l2
+	var needed := int(Config.value("power_taunt_l2", "level2_executions_needed"))
+	var moves: Array = l2.available()
+	var names: Dictionary = c.call("names")
+	var lines: Dictionary = c.call("lines")
+	shown_finishers.clear()
+	_showcase_goal = "Finishers  0 / %d" % moves.size()
+	_set_attack("", 0)
+	_top_up(int(c.call("drivers")))
+	await _taunt_free()
+	ui.highlight("taunt")
+	for k in needed:
+		l2.executions = k
+		await _wait(0.6)
+	await _say("l14")
+	await _wait(float(c.call("read_time")))
+	for i in moves.size():
+		if ended or _skip_lesson or _pass_now:
+			break
+		var move: String = moves[i]
+		_top_up(int(c.call("drivers")))
+		l2.next_finisher = move
+		_showcase_goal = "%d / %d   %s" % [i + 1, moves.size(), str(names.get(move, move))]
+		if str(lines.get(move, "")) != "":
+			AudioCues.play(_s("line_cue"))
+			ui.show_line(_s("speaker"), ui.fill(str(lines[move])))
+		var before := l2.button_finishers
+		while not ended and not _skip_lesson and not _pass_now and l2.button_finishers == before:
+			if l2.running == "" and session.taunt.phase == D5Taunt.Phase.READY and not l2.finisher_shown():
+				session.taunt.cooldown_left = 0.0  # charged for the next one (or he used the kick)
+				l2.executions = maxi(l2.executions, needed)
+			if _standing() < 2:
+				_top_up(int(c.call("drivers")))
+			ui.highlight("finisher" if l2.finisher_shown() else "taunt")
+			await _frame()
+		ui.highlight("")
+		while not ended and l2.running != "":
+			await _frame()
+		if l2.button_finishers > before:
+			shown_finishers.append(move)
+			tries = 0
+			_try_clock = 0.0
+			ui.set_skip_lesson(true)  # seen one: he may move on
+			await _wait(float(c.call("pause_after")))
+	l2.next_finisher = ""
+	_top_up(2)  # (the backup-call lesson needs men standing)
+	if not _pass_now:
+		await _done_line("l14_done")
+
+
+## Brings practice drivers in until `n` stand: from the bench, else new ones.
+func _top_up(n: int) -> void:
+	while _standing() < n:
+		if not _bench.is_empty():
+			_bring_in(_bench[0])
+			continue
+		var letters := ["B", "C", "D", "E", "F"]
+		var builds := [D4Builds.Build.NORMAL, D4Builds.Build.THIN, D4Builds.Build.FAT]
+		_fresh += 1
+		var d: D4Driver = session.add_driver(letters[_fresh % letters.size()], builds[_fresh % builds.size()], _centre)
+		fight.drivers.erase(d)
+		_bring_in(d)
+	_short_needs_reset()
+
+
+var _fresh := 0

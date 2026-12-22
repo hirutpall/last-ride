@@ -145,7 +145,7 @@ func debug_lines() -> Array[String]:
 
 
 func _exit_tree() -> void:
-	Engine.time_scale = 1.0
+	D17GameSpeed.reset()
 
 
 ## Designer change (Draft 6): other solid vehicles already at the fight (the

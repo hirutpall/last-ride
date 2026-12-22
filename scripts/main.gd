@@ -66,7 +66,7 @@ var tutorial: TutorialMode
 
 
 func _ready() -> void:
-	Engine.time_scale = 1.0
+	D17GameSpeed.reset()
 	Meters.rage.locked = false  # Draft 10 Y2: a restart mid-pending must free rage
 	Meters.reset()
 	Personality.reset()  # Draft 6 Milestone 7: a new game starts as a Civilian
@@ -387,7 +387,7 @@ func _start_draft4_fight() -> void:
 	d4.restart_requested.connect(_restart)
 
 func _restart() -> void:
-	Engine.time_scale = 1.0
+	D17GameSpeed.reset()
 	AudioCues.stop_all()  # AudioCues lives on across restarts
 	get_tree().reload_current_scene()
 
