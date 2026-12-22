@@ -4927,3 +4927,254 @@ Heaviest first:
 - **Run to the lane** (`D4Camera.chase`, called in `D18Escape.begin`; `[d18_escape] cam_distance, cam_height, cam_turn, cam_follow`): straight behind him, him in the middle; before, the fight camera stood to the right and looked at the last driver.
 - **Checked (desktop, 960x540):** both ways into the yard (side lane and end of the road): stop at 3.5 m on the other side, walk 3.6 s, no other auto nearer than 2.18 m to it, also while driving in; beaten + RETRY; store visit from the stop to driving on, 165 fps there; run camera: at most 5% of the screen from the middle, on average 1 degree off his back; the whole ending; SKIP AREA from the ride. Sounds not listened to; not run on a phone. Pictures: `docs/draft18/suit_shop.png`, `yard_cross_glow.png`, `run_camera.png`.
 - **If something looks wrong, check:** they stop short or get stuck: `[d18_cross] max_time`, `player_side`, `driver_side`; glow too strong: `[d18_marker] glow`, `size`; he sticks in the store: points in `D18SuitShop.change` (after 4 s he is put at the next point); camera turns too fast: `cam_turn`.
+
+## 2026-12-22: DRAFT 19 Milestone 1: the 100 s race
+- **Where:** `scripts/draft19/d19_race.gd` `D19Race` (made in `D18Drive.build`, `drive.race`), `[d19_race]`; damage `scripts/draft19/d19_damage.gd` `D19Damage`; detail levels `scripts/draft19/d19_detail.gd` `D19Detail`, `[d19_detail]` (each value [LOW, HIGH]; LOW = STREET LIGHTS on LOW). `[d19_race] enabled = false`: the short drive of Draft 18.
+- **Before anything was added:** drive on HIGH 277,000 triangles, 194 draw calls, 166 fps.
+- **Road** (`D18Drive.build, _w, road_at, put_car`; `D19Race._wrap`): 4.1 km are built (was 2.8); 2.88 km of it repeat. After each lap car, Arjun and traffic are put back 2.88 km to a place that looks the same. The constants `CHUNK, LOOP_FROM, LOOP` belong together (lamp spacings, road joints).
+- **Swerve** (`D19Race.swerve, step`; `swerve`): one press < or > (A / D, arrows) = one of 3 lanes. GAS, BRAKE, NITRO as before.
+- **Traffic** (`_make_rows, _make_row, _add_vehicle, _step_traffic`): cars, autos, buses, lorries come towards him in rows of 1 or 2, one lane always free, closer together towards the end (`gap_start, gap_end, double_*`). A yellow sign over the vehicle in his way, green in the last `near_seconds`; it honks (`_warn`).
+- **Perfect near miss** (`swerve, _perfect`): pressed within 0.4 s before the impact and got past: nitrous full, short slow motion.
+- **Crashes** (`_crash, _bend_car, _total, step_end`): 1 and 2: 30% of the speed left, bent body, dead left tail lamp, smoke from the 2nd. 3: Player 1 flies through the windscreen, GAME OVER, RETRY = only the race again (`retry`; also R; `main.gd _unhandled_input`). Blood only with GORE on (`_make_blood`).
+- **Arjun** (`step_lead`): dodges the same traffic, 24 m ahead at top speed, further when the player is slow (`lead_far`). He never gets away: falling behind is Milestone 2 (chase meter).
+- After 100 s: TO BE CONTINUED as before (Milestone 3 replaces it). SKIP AREA still ends the race.
+- **Sounds:** `car_crash_1`, `car_crash_2`, `car_total`, `near_miss` (`make_supercar_sounds.gd`).
+- **Checked (desktop, 960x540):** a full race driven by a test program on HIGH and on LOW: 100 s, no crash, 30 to 37 near misses, Arjun never hit; three crashes, GAME OVER, RETRY with a click, R; presses 0.70 / 0.36 / 0.12 s before the impact: no bonus / nitrous full / crash; touch buttons; under 18: no blood; race off: as before; the lane scene into the race; SKIP AREA. At most 373,000 triangles and 268 draw calls on HIGH, 214,000 on LOW; 165 fps on HIGH. The test program did not use nitrous for the whole race. Sounds not listened to; not run on a phone. Pictures: `docs/draft19/m1_traffic.png`, `m1_crashes.png`.
+- **If something looks wrong, check:** too hard/easy: `gap_start`, `gap_end`, `double_end`, `traffic_speed`; near miss too hard: `near_seconds`; crash though he seemed past: `forgive`; swerve too slow: `swerve`; the scenery jumps every 40 s or so: `LOOP` no longer fits `[d18_lights] every`; slow on a phone: `[d19_detail]`.
+
+## 2026-12-22: DRAFT 19 Milestone 2: the police chase
+- **Where:** `scripts/draft19/d19_chase.gd` `D19Chase` (made in `D19Race.build`, `race.chase`), `[d19_chase]`; `[d19_detail] chase_light`. `[d19_chase] enabled = false`: the race without police.
+- **Meter** ("COPS", under DAMAGE; `step`, `crashed`): up below `slow_speed` (162 km/h) and by `crash_add` with each crash, down above it, faster with nitrous.
+- **Chase** (`_start_chase, _step_cars, _taken`): two police jeeps after the 2nd crash and being slow, or when the meter is full. They stay in the lanes beside him, dodge the traffic, drop back behind him if there is no room. At 0 on the meter: "YOU LOST THE COPS". While they chase, new traffic comes one vehicle at a time (`D19Race._make_rows`), and the camera moves back (`cam_back, cam_up`; `D18Drive._move_camera`). They fall back `leave_before_end` seconds before the end.
+- **Stopped** (`_block, step_block, _get_out`; `D19Race.caught, _step_caught, _halting_speed`): below `halt_speed` for `halt_seconds`: they wait for vehicles passing him, drive round him, stand across the road; two policemen, "Heavy driver ! Heavy Driver", GAME OVER, RETRY = the race again. Does not count in the first `start_grace` seconds and `crash_grace` after a crash. The traffic ahead brakes.
+- **Third crash during a chase** (`step_wreck`): they stop behind the wreck.
+- **Siren** (`police_siren`; designer change): loud when they arrive, after `siren_loud_seconds` down to `siren_chase_db` for the rest of the chase.
+- **Checked (desktop, 960x540):** two crashes, chase, faster, lost; full meter; third crash with the police; stopping in the first seconds (nothing happens), without and during a chase, in the middle and right lane: the police cars touch neither each other, him nor the traffic; RETRY; a whole race with the police for 81% of it, on HIGH and LOW: police in the picture 96% of that time, never into the traffic, gone at the end; race without police as in M1; touch, R, SKIP AREA. Chase on HIGH: 165 fps, at most 378,000 triangles. Siren level measured: -10 dB on arrival, -24 dB from about 4 s on. Stopping in the left lane was not tried. Sounds not listened to; not run on a phone. Pictures: `docs/draft19/m2_chase.png`, `m2_block.png`.
+- **If something looks wrong, check:** police too soon/late: `slow_speed`, `rise`, `crash_add`; hard to lose: `fall`; siren: `siren_db`, `siren_chase_db`; red/blue at the screen edges too strong: `edge_light`; caught too easily: `halt_seconds`, `crash_grace`.
+
+## 2026-12-22: DRAFT 19 Milestone 3: the blockades
+- **Where:** `scripts/draft19/d19_blockade.gd` `D19Blockade` (`race.blockade`, made in `D19Race.build`), `[d19_blockade]`; `[d19_detail] wreck_shards`. `enabled = false`: the race ends after 100 s with the end card, as before.
+- **The rows** (`place`): `place_before` seconds before the time is up, two rows of 5 autos with blinking lights stand across the road, behind the last oncoming vehicle and where the road is straightest. From then on the road does not go back a lap (`D19Race._wrap`). The clock stands at 0:00 until he reaches them.
+- **Driving there** (`step`): from `ease_from` metres on the car slows to `approach_speed` without nitrous, so there is time to choose; in the last `no_stop` metres it cannot go below `least_speed`. The lanes work until the impact.
+- **Arjun** (`step_lead, _lead_smash`): smashes through `lead_first` seconds earlier at the left or right, on the other side than the player if he is in an outer lane. In Arjun's gap the player still catches the next auto (`_knock`).
+- **Impact** (`_smash, step_scene, _step_autos`): slow motion, the autos fly, roll and slide; his car stops beside Arjun's before the second row. `D19Race.dead` is true during the scene, so R does the race again.
+- **Wrecks** (`_wreck, _loose_parts, _sag`; `D19Damage` level 4, `_dead`): bent much more, dull paint, burst glass, no lamps, a wheel off, bonnet, bumper and glass on the road, grey smoke, no flames.
+- **Out** (`_get_out`): the player, his passenger, Arjun and two more friends (clothes from `[d18_opening] friend_shirts`), limping a little.
+- **Police** (`D19Chase.arrive, step_arrive`): two jeeps and two policemen behind the wrecks, whether or not they chased him. No words yet (M4). With `[d19_chase] enabled = false` none come.
+- **SKIP AREA** (`main.gd skip_area`): in the race = straight to the blockades; in the scene = end card. `D18Drive.show_end_card` was split from `_finish`.
+- **Checked (desktop, 960x540):** the smash in all three lanes, HIGH and LOW: 5 people out, 2 policemen, and at the end no car, auto or person stands in another; whole race with a bot, then the blockades (HIGH, LOW); nitrous all the way; braking all the way (24 m/s, not stopped); chased with 2 crashes (police gone 200 m before the row, back after it); rows at the end of the lap; R in the scene; SKIP AREA twice; blockades off; M1 crash test; the story from the yard to the race. Scene on HIGH: 165 fps, longest frame 7 ms, at most 355,000 triangles, LOW 205,000. Not checked: a third crash between placing the rows and reaching them; LOW frame rate; phone; sounds not listened to. Picture: `docs/draft19/m3_blockade_high.png` (taken again in M4, people the right way round).
+- **If something looks wrong, check:** too little time to choose: `ease_from`, `approach_speed`; row too dark: `row_light`, `lamp_color`; friends too dark: `scene_light`; wrecks not or too bent: `D19Damage._bend` (2.7 = level 4); people or cars in each other: `_get_out` (stands), `_to_side` in `_smash`.
+
+## 2026-12-22: DRAFT 19 Milestone 4: the mafia
+- **Where:** `scripts/draft19/d19_mafia.gd` `D19Mafia` (`race.blockade.mafia`, made in `D19Blockade.build`), `[d19_mafia]`; blockade stage "talk" (`D19Blockade._talk`). `enabled = false`: the end card right after the police have arrived, as in M3.
+- **The talk** is the list `[d19_mafia] script`: [picture, name, words, seconds], plus `["cops_leave"]` and `["choice"]`. Words as in the design document. A tap, Enter or Space goes on sooner (`D18Box`).
+- **People** (`_dress_mafia, MAFIA, OTHERS`): 7 mafia men all in white with gold chains, gold watch and moustache; the leader has dark glasses and more chains and steps forward. 2 auto drivers and 1 local man beside them.
+- **Cops leave** (`D19Chase.step_forward, leave, _step_leave, gone`): siren and lamps off, both get in, the jeeps reverse; hidden once the picture changes.
+- **Choice** (`_show_choice, _choose`): two red buttons "Say Thunne Unnu" / "Say Thunne Unni" (also keys 1 and 2), no time limit. He says it, then the mafia shouts "BEWARSI" in big red letters (`_rage`; cues `driver_yell`, `snap_scream`). Then "TO BE CONTINUED" until M5.
+- **Fix, also in M2 and M3:** the policemen and the five friends were standing and walking back to front (a `D4Rig` looks along its -Z). Fixed in `D19Chase._get_out, step_arrive` and `D19Blockade._step_moves`.
+- **Checked (desktop, 960x540):** whole talk on HIGH and LOW, answer 1 by click and answer 2 by key, both end in BEWARSI and the end card; tapping through; R in the talk; SKIP AREA at the choice; without police; mafia off; nobody stands in anybody, a car or an auto; the M2 road block and M3 scene again after the fix. 155 fps on HIGH and LOW with three tests at once; at most 268,000 triangles (LOW 141,000). Sounds not listened to; not run on a phone. Picture: `docs/draft19/m4_mafia.png`.
+- **If something looks wrong, check:** words or their time: `script`; camera: `_picture`; places: `MAFIA`, `OTHERS`; someone looks the wrong way: `atan2(-to.x, -to.z)`; cops gone too early: `leave_seconds`.
+
+## 2026-12-22: DRAFT 19 Milestone 5: crawling out, the high-rise, the rooftop; and the friends' suits (M6)
+- **Crawl (designer's wish):** `scripts/draft19/d19_crawl.gd` `D19Crawl`, `[d19_crawl]` (enabled, speed, close_seconds). There is no Mixamo crawl, so the poses are made in code (`POSES`, `CLIPS` out / crawl / rise). `D19Blockade._get_out, _crawl_way, _step_moves`; camera shot "crawl", then "out". `_clear_way`: an auto lying beside the wrecks is moved back at the change of picture. Loose parts moved out of the way (`_loose_parts`).
+- **High-rise:** `scripts/draft19/d19_highrise.gd` `D19Highrise` (`race.blockade.highrise`), `[d19_highrise]` (enabled, seconds per picture, speeds, gang_wait, name, colours), `[d19_detail] skyline`. Blockade stage "run". Pictures `SHOTS`: street, lobby, stairs, chase, top, roof, gang, end. Built on Arjun's side by `place()`; `_make_room` hides the houses and trees there (`D18Drive.standing`), `reset()` puts them back. `D19Blockade.place` moves the rows a little so no lamp post stands before the door.
+- **End:** player and 4 friends in fighting stance on the roof, then "TO BE CONTINUED". The mafia, drivers and NPC come out on the roof too. The rooftop fight is Draft 20.
+- **SKIP AREA:** in the crash, crawl, police or mafia scene -> the run into the high-rise; once more -> the end card.
+- **Suits and skin tones (M6, asked for by the designer now):** `D18Suit.friend(rig, i)`, `[d19_friends]` (enabled, suits, ties, skins; Arjun maroon, Vikram green, Sameer grey, Kiran purple; skin from fair to dark). Used in `D18Opening._make_people` (hotel), `D18Alley._friend` (lane), `D19Blockade.build` (wrecks to rooftop). Player 1 still wears his navy suit only if he bought it.
+- **Checked (desktop, 960x540, several tests at once):** whole way from the smash through the mafia talk to the stairs; the run on HIGH and LOW and on both sides of the road; R on the stairs; SKIP AREA while crawling and again in the run; `[d19_mafia]` off; `[d19_highrise]`, `[d19_crawl]` and `[d19_friends]` off; the end of the road lap; hotel and lane scenes. 130 to 165 fps; at most 347,000 triangles on HIGH, 163,000 on LOW in the run. Placing the building: longest frame 11 to 13 ms. Not run on a phone; sounds not listened to.
+- **If something looks wrong, check:** a limb in the crawl: `POSES`; way out of the car: `_crawl_way`; camera or light in the run: `_cut` (`_look`); places on the roof: `LINE`, `GANG`; a gap between houses: `_make_room`; a suit colour: `[d19_friends]`.
+- **APK (2026-12-22):** `build/last_ride_road_phone.apk` "Draft 19" (version 190), 165 MB, no export errors; the new scripts and settings are inside. Not installed on a phone.
+
+## 2026-12-22: DRAFT 19 Milestone 7: graphics; everyone hurt after the crash; the chase into the high-rise
+
+**The graphics upgrade** (`scripts/draft19/d19_look.gd` `D19Look`, `[d19_look]`, off with `enabled = false`; Godot only, Mobile renderer)
+- Surface pictures with bumps, made in the project by `scripts/tools/make_look_textures.gd` → `assets/textures/look/*.res` (8 kinds, 4 MB, nothing downloaded). `D19Look.surface(material, kind)` puts them on in the places that make the materials: `road_builder.gd _material` + `_look_kind` (road, walls, shops, footpath), `vehicle_shapes.gd material`, `auto_look.gd _material`, `d4_rig.gd _material` (clothes), `d18_shapes.gd material`. The basic colours are unchanged. Strength per kind: `[d19_look] kinds`.
+- Houses of the driving map and the high-rise (`shaders/d18_city.gdshader`): window frames, sills, curtains, plaster, shops at street level. Supercar paint (`d18_gloss.gdshader`): street lamps sweep over it, flakes. Cars and autos: lacquer (`paint`).
+- Sky, sun, haze, colour tone, clouds, glow, soft shadows, smooth edges: `D19Look.setup / _apply / _glow`. Night: stars, moon, city glow (`shaders/d19_night_sky.gdshader`); the night stays dark. Soft patch under people and vehicles: `D19Look.shadow`, `scripts/draft19/d19_blob.gd`.
+- LOW (STREET LIGHTS on LOW) switches the costly parts off: `[d19_detail] look_*`. New on LOW: a thinner traffic jam (`look_jam`), the day road's houses only drawn to `look_sight` m (`D19Look._thin`).
+
+| Triangles (limit HIGH 1,000,000 / LOW 350,000) | before | HIGH now | LOW now |
+| --- | --- | --- | --- |
+| start of the ride (the heaviest view) | 990,341 | 962,983 | 209,743 |
+| main road at 380 m | 716,439 | 686,775 | 171,137 |
+| wine shop | 518,019 | 490,443 | 196,171 |
+| night race | 278,454 | 276,189 | 164,883 |
+| high-rise from the street | 169,626 | 277,840 (13 more people in view) | 109,707 |
+
+Frame time on the laptop (960x540, no limit, several tests at once): 2.1 to 7.2 ms on HIGH. The graphics chip's part of it rose by roughly 0.2 to 1 ms in the like-for-like runs. **Not measured on a phone.** On HIGH the start of the ride is only 4 % under its limit.
+
+**Hurt after the crash** (`scripts/draft19/d19_hurt.gd` `D19Hurt`, `[d19_hurt]`): the player and his friends have blood on the head, shirt, sleeve and knee and dust on the suits; each holds what hurts (`holds`), bends, breathes hard, sways and limps (`walk_speed`). On the roof they raise their fists (`D19Highrise._cut "roof"`). Under 18 or GORE off (`GoreSettings.blood_on`): bruises, no blood. `D19Blockade._get_out` starts it, `reset` heals them. Cue: `player_hurt` when each one gets up.
+
+**Into the high-rise** (`d19_highrise.gd`, `[d19_highrise]`): the drivers and the local run after them (`chase_speed`, `gang_wait`), the mafia walks in briskly, leader first (`mafia_speed`, `mafia_wait`; `_walks`, `_row`, `_lane`), on the stairs and the roof too. No more hop: the roadside rail is open before the door (`rail_gap`, `_open_rail`, `shaders/d19_rail.gdshader`, `D18Drive.rail`). SKIP AREA before the talk: the mafia still comes (`D19Mafia.line_up`). Pictures last longer: `seconds`.
+
+**Checked** (desktop only): `hurt` HIGH adult and LOW under 18; `door` (feet between 0.00 and 0.10 m all the way in, no jump); the whole talk, R on the stairs, SKIP twice; `[d19_look]` + `[d19_hurt]` off; restart from night and from rain gives exactly the same day; hotel opening; yard → lane → drive (165 fps). `tutorial.cfg`, `age.cfg` unchanged. Not checked: a phone, sounds by ear. Pictures: `docs/draft19/m7_*.jpg`.
+
+**Found and fixed:** four kinds asked for pictures that did not exist (`SAME` now says whose they use); a colour first used without a kind stayed smooth (`road_builder.gd _material`).
+
+**If something looks wrong:** too bumpy or shiny → `[d19_look] kinds`; day colours → `sun_*`, `tone`, `haze_color`; too much glow → `glow_day / glow_night / glow_from`; dark patches on the ground → `blob`, `D19Blob`; houses pop up on LOW → raise `look_sight`; a hand in the wrong place → `D19Hurt._hold`; runners through each other → `D19Highrise._cut "street" / "lobby"`; rail closed at the door → `_open_rail`.
+
+## BRIEF of the parkour milestone (designer, 2026-12-22; built, see the entry of 2026-12-23 below)
+
+Comes before Street life and Ragdoll. It replaces the end on the first roof. The designer will send parkour videos to learn the moves from.
+1. On the first roof the player and his friends run to the walls at the edge and check if they can jump.
+2. The player plays it: he guides with the direction control and holds the RUN button; climbing, jumping, running, rolling over objects happen by themselves (inspiration: Assassin's Creed). Cool parkour animations. Buildings have ledges and other things to climb.
+3. Short jumps from roof to roof.
+4. A scene: they jump and break through a window of the next building, run through the hallway, go out through another window and land on a roof below.
+5. Run to the edge, climb the next building to its roof.
+6. Jump from its edge to the next roof; that one has obstacles they jump over.
+7. Climb on to the last building, reach the edge, look: nowhere to go. Here the fight begins: this roof is large, with room for the fight.
+8. Who follows: the mafia men (not the leader) stay close behind over every roof and keep up the pressure. The drivers and the local try to keep up but are slow and fall behind.
+9. If the player slows down he is caught and thrown off the roof, down to the street: GAME OVER. He restarts the parkour sequence from its beginning (no restart in the middle).
+10. After the parkour the mafia leader comes on to the last roof by that building's stairs and says: "Enough running, finish them now."
+11. The mafia men pick up sticks and machetes that lie on that last roof, only once the parkour is over; then the fight.
+12. Every time the player has to jump across or into a window, a JUMP button pops up with a short timer (quick time event). Too late = he falls and dies: GAME OVER, the parkour starts again. Otherwise he never falls by himself (no lying on the ground as at the end of two of the videos).
+
+## 2026-12-23: DRAFT 19, the rooftop parkour (approved 2026-12-23)
+
+From the first roof to the last one, about 290 m: run, jump, dive, two windows and a hallway, the brick wall, a roof of obstacles, the last large roof. Moves learned from the designer's videos (five parkour videos, the anime scene, the 3D animation). `[d19_parkour] enabled = false` gives the old end on the first roof.
+
+**Not built yet:** the fight on the last roof. It ends with the stand-off (leader's line, sticks and machetes) and a TO BE CONTINUED card.
+
+**Files** (`scripts/draft19/`)
+- `d19_course.gd` `D19Course`: roofs, ledges (`LEDGES`, `LAST_LEDGE`), and every obstacle and jump with its move (`FEATURES`).
+- `d19_parkour.gd` `D19Parkour`: the game: RUN and JUMP buttons, friends (`_step_friends`, `_own_column`, `_above`), mafia (`_step_pack`), caught, fallen, restart, the end (`_last_roof`), light, side blur (`_blur`).
+- `d19_runner.gd` `D19Runner`: one runner: which move, how long, which path (`_jump`, `_gather`, `_climb`, `_tall`, `_pull`).
+- `d19_moves.gd`: poses and clips. `d19_grip.gd`: hands and feet on the ledges.
+- `d19_body.gd`, `d19_muscles.gd`, `d19_loose.gd`: extra joint pieces, muscles that swell and tremble, the weight in back, head and arms.
+- `d19_run_cam.gd` `D19RunCam`: the camera, `[d19_run_cam]`.
+
+**Weight (3D video):** he crouches before each jump (`gather`), dives on to his hands and rolls (`fly`, `rollout`), hangs, heaves, sinks back and hooks a leg up (`mantle`), lands on three points (`hero`), looks back at the mafia (`_look_back`).
+
+**Sounds** (made by `scripts/tools/make_supercar_sounds.gd`; delete a wav and run the tool to make it anew)
+- Slow motion, `D19Parkour._slow_sound`, `slow_sounds`: `pk_slow_in` (time sinks), `pk_slow_air` (wind, heart beats), `pk_slow_out` (snap back); his own whoosh or the glass plays slowed down.
+- Landings, `D19Parkour._player_landed`, `landing_sounds`: `pk_land_heavy` (with a grunt), `pk_land`, `pk_step` (down from a box), `pk_roll`, `pk_catch` (hands on a ledge).
+
+**Numbers:** `[d19_parkour]`, `[d19_run_cam]`; for slow phones `[d19_detail] parkour_blur, parkour_muscles, parkour_lamps, parkour_glass, parkour_sight`.
+
+**Checked** (laptop, HIGH): the whole course in four parts, no script errors, 103 to 166 fps, most 323,000 triangles; after the landing sounds and the friends' waiting only the parts from 160 m (hallway) and 180 m (brick wall) again. `tutorial.cfg`, `age.cfg` unchanged.
+
+**Not checked with this version:** LOW and the longer HIGH test (skipped at the designer's wish), a missed jump, steering from side to side, the end scene played through, `enabled = false`, a phone, the sounds by ear.
+
+**Fixed afterwards (2026-12-23):** the mafia men climbed the brick wall in one spot, through each other. Now each has his own part of the wall (`D19Parkour._pack_lane`), and who has somebody less than 2.1 m above him waits, on the wall or below it (`_in_the_way`); the same on the last wall. The first man climbs right below the player and is the one who catches him. `D19Runner.wall` = the part the player really took. Checked on HIGH: brick wall, 1,000 frames, never two in one spot; last wall, 400 frames, the same (before the last small change to the first man); RUN let go on the brick wall: caught, GAME OVER, RETRY, SKIP AREA twice to the end card. If the mafia falls too far behind on a wall → the 2.1 and 2.4 in `_step_pack`.
+
+**Found and fixed:** two friends hung in the same spot on the brick wall; now the later one waits (`_above`).
+
+**If something looks wrong:** a move → its clip in `d19_moves.gd`; too long or short a jump → `FEATURES` in `d19_course.gd`, `D19Runner._jump`; hands not on the ledge → `d19_grip.gd`; caught too easily → `pack_gap`, `catch_grace`; JUMP too short → `jump_seconds`; slow motion → `slow`, `slow_seconds`; camera → `[d19_run_cam]`; a sound → the cue in `audio_cues.gd` and the functions above.
+
+## 2026-12-23: DRAFT 19, parkour made faster, with alley, shed and edge run (approved 2026-12-23)
+
+The designer's wishes after playing it. The course is now about 410 m (`FINISH` 408.9). Where this entry differs from the one before, this one is right.
+
+- **Start:** nobody waits on the first roof. Out of the door, straight to the edge, a short look down (`edge_lines`), the run begins. `D19Highrise._cut("roof")`, `step`; `D19Parkour._look_down`, `start_play`; `[d19_parkour] door_seconds, faces_seconds`. He runs by himself until RUN is held or the first jump is over (`_auto`). The first JUMP button stays 1.6 s (`"long"` in `FEATURES`), the others up to 1.1 s (`jump_seconds`).
+- **Alley** (anime video, first four seconds): `D19Course._alley`, moves `D19Runner._alley` and `boxspin`; clips `boxspin, towall, offwall, upwall, toedge, logup, logroll, situp`. The moon (`D19Course.moon`) is only there while the camera looks back.
+- **Shed:** `D19Course._shed`, `PANES` (what breaks), `D19Parkour._break_down`; clips `impact, plunge`; sound `wood_break`. Then hallway 2 (`HALLS`) and out of its window.
+- **Edge run:** `D19Course._edge`, `STRIP` (he is led on to the edge and kept there), cars `_make_cars`; view from above `D19RunCam._above`, `[d19_run_cam] above`.
+- **Taken out:** the turn over the obstacle (`kong` is now a straight vault, no roll after it), the landing with the leg spread (`hero` is no longer used).
+- **Faster:** `run_speed` 7.8 → 9.4, `over_speed` .95 → 1.0, `climb_pace` 1.4 → 1.8, `D19Runner.GRAVITY` 11 → 14, shorter rolls and landings, slow motion .28 for .42 s (was .2 for .6 s).
+- **Blur and effects:** `shaders/d19_speed_blur.gdshader`, `D19Parkour._step_blur`: `blur` (sides), `move_blur` (when the camera swings), `streaks` (speed lines), `trails` (`d19_trail.gd`), dust `D19Course.puff`, `[d19_run_cam] punch`. For slow phones `[d19_detail] parkour_blur, parkour_dust`: **LOW has no blur, lines, wisps or dust.**
+- **Moved buildings:** the builders keep their old numbers; `MID` and `END` shift them (`_shift`, `_at`).
+- **Climbing without overlaps:** two ways up in the alley, one after the other (`_in_alley`, `_wall_taken`, `ALLEY_GAP`).
+
+**Checked** (laptop): HIGH in seven stretches over the whole course, 84 to 166 fps, most 331,000 triangles; start and end scene; JUMP missed at the first jump and before the alley, RETRY; caught in the alley and on the edge, RETRY, SKIP; wild steering over the whole course (one seed stretch by stretch, never stuck longer than 2.7 s); LOW from the vents to the edge, most 146,000 triangles; `[d19_parkour] enabled = false`. No script errors. `tutorial.cfg`, `age.cfg` unchanged.
+
+**Not checked:** a phone, the sounds by ear, LOW on the first jump, the beams, the hallway and the last roofs, a missed jump at the other places. In wild steering friends and mafia still touched for moments on the brick wall.
+
+**Found and fixed:** after the beams he was thrown back into the alley (the `drop` of the scaffold looked at the height only, `D19Runner._things`); a friend fell through the shed in the player's lane; the light beside him stood behind the hallway wall (`_follow_light`).
+
+**If something looks wrong:** too much blur → `blur`, `move_blur`; too fast → `run_speed`; JUMP too short → `jump_seconds`; the view from above → `above`; the shed does not break → `PANES`, `_break_down`; pulled to the edge too early → `STRIP`. Pictures: `docs/draft19/pk_6` to `pk_9`.
+
+**The spin over the crates, made like the video (2026-12-23):** he plants one hand and swings round it, the other arm straight up, until he faces the camera with his head low; he pushes off and ends the full turn in the air under the slanting beam. Before, he turned the wrong way and too fast to be seen. Clip `boxspin` (poses `spinhigh, spinlow, spindrop, spinwrap, spinout`) in `d19_moves.gd`; his way round the hand: `keys` in `D19Runner._over`, `"boxspin"` (new: a phase may have a `way`); time: `[d19_parkour] spin_seconds`; camera: `D19RunCam`, `"boxspin"`; less blur during it: `D19Parkour._step_blur`; the mafia stays 2.6 m further back there (`_step_pack`). The ladder stands closer to the wall, he ran through it. Checked: HIGH with the left and the right hand, LOW, wild steering through the alley; no script errors. If the hand is not on the crate → `hand` and `keys`; too slow or fast → `spin_seconds`. Picture: `docs/draft19/pk_10_crate_spin.jpg`.
+
+**Legs straight in that spin (2026-12-23, the designer's wish):** from the hand on the crate until he lets go, both legs are stretched out level with the ground and sweep round with him; only then he tucks them in to pass the beam and land. Poses `spinflat, spinhigh, spinlow` (`thigh`, `shin`) and clip `boxspin` in `d19_moves.gd`. So that his feet miss the walls he is led to at most 1.15 m from the middle just before the crates (`D19Runner.SPIN_ROOM`, `_step_run`). Checked: HIGH with both hands, LOW, wild steering through the alley; no script errors. If his feet go into a wall → `SPIN_ROOM`.
+
+**The legs shoot out (2026-12-23, the designer's wish):** he pulls the knees in (`boxc`, at 0.09 of the clip) and kicks both legs out straight at once (`spinflat`, at 0.15), feet in line with the legs. Clip `boxspin`; new pose key `"toes": true` points the feet (`D19Moves._pose`). Checked: HIGH with both hands, no script errors; LOW not run again (only the pose changed). Kick too slow or fast → those two times.
+
+**The crate move turns like the hand of a clock (2026-12-23, the designer's wish; replaces the flat spin above):** left hand on the crate, both legs shoot out ahead, straight and level; lying in the air he rolls clockwise (seen from behind) round his own length. The arms are one line: the upper hand comes down on the crate while the lower one goes up. Then the feet come down and he runs on.
+- `d19_moves.gd`: new pose `clock`, clip `boxspin` (the 4th turn number is the roll, 82 to -360 degrees; smaller = clockwise). The poses of the flat spin are still there.
+- `d19_runner.gd` `_over`, case `"boxspin"`: `keys` = his way (part, up, on), `low`/`high` = where the left and right hand hold the crate. It is the same move wherever he runs, no left/right version any more.
+- `d19_run_cam.gd` (boxspin): camera higher and to one side, so the legs show. `[d19_parkour] spin_seconds` 1.1 -> 1.2.
+- Checked on the laptop: HIGH in the middle and steered to the right, LOW, wild steering. Not on a phone.
+- Too fast or slow -> `spin_seconds`; turns the wrong way -> signs of the 4th number; a hand misses the crate -> `low`/`high` and the times in `m.hands`.
+
+**Arms, turning blur and warp (2026-12-23, the designer's wishes):**
+- Arms in the clock roll: elbows a little bent, both arms stretched up past the head (`d19_moves.gd`, pose `clock`: `arm`, `fore`; y = towards the head).
+- Turning blur: during the roll the picture round him smears clockwise. `D19Parkour._step_blur` (`roll`), shader `d19_speed_blur.gdshader` (`roll, roll_at, roll_size`), `[d19_parkour] roll_blur` 0.15 (0.3 hid his arms). The normal blur is also a bit stronger in the roll (`move` 0.45 -> 0.7).
+- Warp: in every parkour move the sides of the picture stretch like a wide lens, `[d19_parkour] warp` 0.1; at a landing a small ring runs outwards, `warp_hit` 0.014. Same function and shader (`warp, ripple, ripple_power`). 0 = off.
+- All three only with `[d19_detail] parkour_blur` = 1, so on HIGH; LOW has none.
+- Checked on the laptop: HIGH start roofs to alley, crates, shed; LOW crates; no script or shader errors. Crates on the right side and wild steering were run before the warp was added. Not on a phone.
+
+**Blur and warp at 65 % (2026-12-23, the designer's wish: half was too little):** `[d19_parkour] roll_blur` 0.15 -> 0.195 (65 % of the first 0.3), and by the same step `warp` 0.1 -> 0.13, `warp_hit` 0.014 -> 0.018. Checked on the laptop, HIGH: crates, brick wall, second window + building edge, last roofs; no script or shader errors, 95 fps or more. Not on a phone.
+
+## 2026-12-23: DRAFT 19, parkour: the hotel pool, wet clothes, suits of real cloth (approved 2026-12-23)
+
+**The pool (designer's wishes):** out of the window of the second hallway they fall 44 m on to the roof of a hotel and into its swimming pool: feet first, straight and pointed; big splash; they sink deep, swim to the far side under water and are at the top when they reach the edge; out with both hands. Guests shout "Woah!". Then over a row of sun loungers and with a normal JUMP on to the narrow house.
+- `scripts/draft19/d19_pool.gd` (new): roof, water, splash (`splash`, `_column`), bubbles, guests (`GUESTS`, `react`, `step`). Water: `shaders/d19_pool.gdshader`.
+- `d19_course.gd`: the jump with `"pool": true` (s 290.8), floor `hotel` (`rim` = its left edge, for being thrown off), everything after it moved 44 m on and 41.5 m down (`END`, `AFTER`, `STRIP`, `LAST`, `LAST_LEDGE`, `FINISH`, `DOOR`, `WEAPONS`). `DIG` 30: the street is that much lower there; the ground of the map (`D18Drive.ground`) sinks while he is in the second hallway (`D19Parkour._dig`). Houses stay clear further on (`d19_highrise.gd`, z -500 / -510).
+- `d19_runner.gd` `_dive_in`: fall, sink, swim, climb; `pool_x` = lane of each friend and mafia man. `_miss`: a missed jump there falls to the lower street. Clips in `d19_moves.gd`: `crashout, pencil, pencilflip, dunk, swim, woah`.
+- `d19_run_cam.gd`: `dive` (behind him, looking down), `_pool` (high outside over the whole pool while he is under water, back to normal at the edge), `wet`, `crashed()` (the blow).
+- Blur and warp of the fall: `D19Parkour._step_blur` (`fall`, 40 % of it just before the water; `_crash` = the blow). While he is under water the picture is sharp.
+- `[d19_parkour]`: `pool_blur, pool_warp, pool_slow, pool_slow_seconds, pool_sink, swim_speed, pool_hotel, pool_words, pool_shirts, pool_shorts`. `[d19_detail]`: `parkour_guests, parkour_splash`.
+- Sounds (made by `make_supercar_sounds.gd`): `pool_fall, pool_boom, pool_splash, pool_splash_2, pool_stroke, pool_up, pool_woah, pool_woah_2`.
+
+**Wet (designer's wish):** in the water the blood and the dust of the crash are gone (`D19Hurt.wash`), clothes and hair are darker and shine, and they drip, up to the last roof, after SKIP too. RETRY = dry again, blood back. The six mafia men get wet too. `scripts/draft19/d19_wet.gd` (new), `[d19_wet]`.
+- Drops made fewer and clear (designer's wish): on HIGH each one only bends the picture behind it, in the shape of a drop (`shaders/d19_drop.gdshader`, `drop_warp, drop_size, gush_seconds`, `[d19_detail] parkour_drips, parkour_drop_warp`); on LOW a faint shine, because reading the picture is costly on a phone.
+
+**Suits of real cloth (designer's wish):** the player and his four friends wear one smooth suit instead of boxes, everywhere they wear a suit. The muscles are not seen any more; they push the cloth from inside. Elbows and knees crease, the jacket blows up behind.
+- `scripts/draft19/d19_clothes.gd` (new), `[d19_clothes]` (`player_pattern, patterns, muscles, creases, tail, sheen`; `enabled = false` = the boxes as before). Called by `D18Suit.wear`.
+- The suit: `assets/models/suit.res`, blood and dust in the cloth `suit_blood_*.res, suit_dust_*.res`; made by `scripts/tools/make_suit_mesh.gd` (run it again after a change of the body's measures).
+- The cloth: `assets/textures/look/wool_*, cotton, silk`, made by `scripts/tools/make_cloth_textures.gd`; `[d19_look] kinds`.
+- The boxes under the cloth are still there (`layers = 0`: not drawn), because they keep him on the ground. `D19Body` makes no extra joints for him, `D19Muscles` calls `D19Clothes.flex`.
+
+**Checked** (laptop, no script or shader errors): pool HIGH and LOW; the jump to the pool missed, RETRY; caught on the hotel, RETRY, SKIP; wild steering through the pool (one seed); brick wall, crates, edge run, last roofs and end scene HIGH; end scene LOW; the crawl after the crash; sitting; suits switched off (in a test scene). Pool about 80 fps HIGH, 120 LOW; most triangles 377,000 HIGH, 329,000 LOW (the limit of LOW is 350,000).
+
+**Not checked:** a phone, the sounds by ear, the missed JUMP from the hotel to the narrow house, the lane scene and the wedding ride with the new suits, the whole course in one go.
+
+**If something looks wrong:** too much blur in the fall → `pool_blur`, `pool_warp`; fall too long → `secs` of the pool jump; ground or street missing after the hotel → `DIG`, `_dig`; cloth torn or body seen → `make_suit_mesh.gd` (`_sleeve`, `_leg`, `_jacket`); suit too bright → the lift in `D19Clothes.wear`; wet too shiny → `[d19_wet] rough`. Pictures: `docs/draft19/pk_12` to `pk_15`.
+
+## 2026-12-23: DRAFT 19 Milestone 8: street life; race hints; race buildings; cloth clothes for everybody (approved 2026-12-23)
+
+**Street life (main road and yard road):**
+- `scripts/draft19/d19_street.gd` (new, `D19Street`, made by `_add_street()` in `main.gd`): people walk on both footpaths round the auto; some wave at the player's auto (`show_word`; no effect on the game). In the fight yard a few walk within `yard_reach` metres of the ride auto; `_go_to`, `_auto_was` (they come along when the auto is put into the yard).
+- `scripts/draft19/d19_reckless.gd` (new, `D19Reckless`): a pedestrian hails a passing auto, it swerves over; every second time or so it crashes (`[d19_reckless]`), else it parks and the pedestrian gets in. The pedestrian always jumps clear. One event at a time, never in the player's lane. `clear_way()` and `_closed()` in `d19_street.gd` keep walkers out of its place.
+- Poses and clips `st/*` in `d19_moves.gd` (`give_street`). `[d19_street]`, `[d19_reckless]`, `[d19_detail]` `street_people, street_yard, street_bits, street_shadows`.
+
+**Race hints (designer's wish):** 3rd try after two losses in a row: the "Arjun" text; 4th try: "Its not everybody, just you"; 5th try on: the usual hint. Getting to the blockade sets the count back. `d19_race.gd` `fails`, `_try_hint()`; `[d19_race] fail_hints, fail_hint_seconds`. Also mended: RETRY pressed at once left the screen dark (`_dim`).
+
+**Buildings along the race (designer's wish):** 69 big ones: bike showrooms, MRP stores (red, vertical M R P), malls, hotels, cinemas, petrol pumps, darshinis; small upright signs, tanks and other windows and tints on the ordinary houses. `scripts/draft19/d19_shops.gd` (new), `d18_drive.gd` (`shops`, `_big_shop`), `shaders/d18_city.gdshader` (`styles`, `tint`), `[d19_shops]` (names, how many), `[d19_detail] shop_sight, shop_far, shop_bikes`.
+
+**Cloth clothes for everybody (designer's wish):** drivers of every build (shirt, trousers, towel), Player 1 without the suit, police (tucked in, belt), mafia (long white kurta), people in the street (three kinds), pool guests (shorts). Bare arms and shins are round.
+- Meshes: `assets/models/shirt, tucked, kurta, shorts, towel` and `*_low.res`, made by `scripts/tools/make_clothes_meshes.gd` (new; uses the tubes of `make_suit_mesh.gd`).
+- `d19_clothes.gd`: `outfit(rig, kind, colors, few)` puts them on, `_fit` stretches one mesh to every build, `bare` rounds the arms, `_new` takes old clothes off. Called at the end of `D4Rig.setup`; other clothes in `d19_mafia.gd _dress_mafia`, `d19_chase.gd _make_cop`, `d19_pool.gd _guest`, `d19_street.gd body`.
+- X-ray finishers: `d15_power_l2.gd` makes the cloth see-through and hides the towel.
+- `[d19_clothes] everybody` (false = the boxes as before; suits stay), `belly, wrinkles`; `[d19_detail] cloth_fine` (0 = light meshes without creases, used on LOW and for crowds).
+
+**Checked** (laptop, 960x540, no script or shader errors): street ride to 1330 m HIGH 141 fps, 1,110,631 triangles; LOW 164 fps, 346,653 (limit 350,000; 336,281 without the walkers); 9 events in three rides, the pedestrian never hit, the auto never over the middle line; yard HIGH and LOW; hints tries 1 to 5; race LOW 415 fps, 206,539 triangles, built in 5.1 s, longest frame 252 ms; race driven by a test driver LOW; way into the high-rise HIGH, SKIP twice LOW; fall to the pool HIGH; roofs after the pool and the last roof LOW; finishers break_hands, spine_remover, power_punch, ball_buster; all clothes standing, walking, fighting, sitting; `everybody`, `[d19_street]` and `[d19_shops]` switched off.
+
+**Not checked:** a phone; sounds by ear; the pool guests' new clothes at the pool itself (only in the line-up); the other finishers; the lane scene and the wedding ride with the new clothes. HIGH in the street is heavy (over a million triangles; not measured without the walkers).
+
+**If something looks wrong:** cloth cuts through a body -> `make_clothes_meshes.gd` (`_body`, `_tube`, `_hang`), then run it again; one build only -> `D19Clothes._fit`; wrong colour of skin -> `bare` (takes the hand's); towel -> `_towel`; street too slow -> `street_people`, `cloth_fine`; walkers in the wrong place -> `_go_to`. Pictures: `docs/draft19/m8_*`.
+
+**APK (2026-12-23):** `build/last_ride_road_phone.apk` "Draft 19.1" (version 191), 90 MB, signature good, no export errors; every script, model, sound and setting of the game is inside. Smaller than version 190 (165 MB) because the progress pictures in `docs/` are left out now (`export_presets.cfg`, preset "Android Road Phone", `exclude_filter="docs/*"`). Not installed on a phone or emulator.
+
+## 2026-12-23: DRAFT 19 Milestone 9: ragdoll, bodies fall loosely (approved 2026-12-23; APK later, at the designer's wish)
+
+**What is new.** Bodies no longer play one fixed falling clip: they go over with the push of the blow, land, settle and then lie dead still. Used for: big knock-downs, deaths (Break Hands, Spine Remover, ordinary finisher), the leg kick flight, the arm hit of the Level 2 finishers, a knocked-out friend, the player's own defeat, and the third crash of the race (through the windscreen).
+
+**Files and functions**
+- `scripts/draft19/d19_ragdoll.gd` (new, `D19Ragdoll`): 18 points joined by sticks, 60 steps a second, own small physics (not Godot's bodies). `fall()` starts it, `stop()` ends it, `keeps()` decides which clip may take over, `_roll_over()` turns someone who gets up again off his face, `_step_back()` leads into the getting up, `_fit_body()` puts the driver's node where he lies so that he is dragged and gets up there, `brake()` is the blow on the ground.
+- `scripts/draft4/d4_rig.gd`: `ragdoll`, `play()`, `_process()` (no ground lift while loose, eased for 0.3 s after getting up).
+- `scripts/draft4/d4_driver.gd`: `_fall_loose()`, called in `put_out()` and `_knocked_down()`; group `d19_people` (whom a flying body can meet).
+- `scripts/draft4/d4_player.gd` `_defeat()`, `scripts/draft5/d5_ally.gd` `take_hit()`, `scripts/draft15/d15_power_l2.gd` `_arm_hit()` and `_pulse_knock()`.
+- `scripts/draft5/d6_leg_strike.gd` `_launch()`, `_fly_step()`: the kicked man flies as a loose body.
+- `scripts/draft19/d19_race.gd` `_total()`, `_step_body()`, `_grow_pool()`, `retry()`: through the windscreen.
+
+**Settings** (`data/draft4.cfg`): `[d19_ragdoll]` (`enabled`, `seconds`, `push_hit`, `push_death`, `push_up`, `push_feet`, `tone`, `roll_over`, `least_down`, `back_seconds` ...); `[d19_detail] ragdolls = [3.0, 4.0]` how many at once on LOW and HIGH (more fall with the old clip), `ragdoll_firm`; the kick's tipping over: `fly_spin` beside `fly_distance`. Sound cue: `knockdown`, as before.
+
+**Left as clips on purpose:** Power Punch, Ball Buster (he must lie flat), the throw, the pulse ring (`least_down`: he is up again before he could fall), the falls in the parkour, the reckless driver thrown out of his vehicle.
+
+**Checked:** six bodies of all three builds on HIGH and LOW: still after 1.2 to 3.1 s, 0.00000 m movement a frame while lying; one step of one body 0.07 to 0.13 ms on the laptop. In the arenas: knock-down and getting up HIGH and LOW, death LOW, dragging HIGH, leg kick HIGH, defeat HIGH and LOW, five down at once in slow motion (HIGH 4 loose, LOW 3), all five finishers without script errors; race: third crash and RETRY on HIGH and LOW; with `enabled = false`: race LOW, knock-down, kick and defeat HIGH. `tutorial.cfg` and `age.cfg` unchanged.
+**Not checked:** a phone; a whole fight played by hand; a knocked-out friend; walls behind a falling man; sounds by ear.
+
+**If something looks wrong:** folds up on the spot: `tone`, `push_feet`. Flies too far: `push_hit`, `push_death`. Through the windscreen he now lies 6 to 7 m past the car (the old clip: about 19 m): to slide further, raise the 0.75 at `brake()` in `d19_race.gd` `_step_body()`. Jerk when he gets up: `back_seconds`, `_step_back()`. Dragged from the wrong place: `_fit_body()`. Too heavy on the phone: `[d19_detail] ragdolls`, `ragdoll_firm`. Everything as before: `[d19_ragdoll] enabled = false`.
+
+Pictures: `docs/draft19/m9_windscreen.jpg`, `m9_kick.jpg`, `m9_knockdown.jpg`, `m9_drag.jpg`.

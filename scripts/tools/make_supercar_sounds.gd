@@ -31,6 +31,28 @@ func _initialize() -> void:
 		"sc_gust": _noise_loop.bind([[420, 160, 1.0], [980, 300, 0.7], [2600, 700, 0.35]], 0.5, [2, 7]),
 		"shop_door": _shop_door,  # the clothes store
 		"cloth_change": _cloth,
+		"car_crash_1": _car_crash.bind(0.9, 62.0, 0.5),  # Draft 19: the race
+		"car_crash_2": _car_crash.bind(1.2, 52.0, 0.8),
+		"car_total": _car_crash.bind(2.4, 40.0, 1.3),
+		"near_miss": _near_miss,
+		"glass_break": _glass_break,
+		"pk_land_heavy": _pk_hits.bind(0.95, [[0.0, 1.0, 36.0]], 1.0, 0.7),
+		"pk_land": _pk_hits.bind(0.6, [[0.0, 0.75, 50.0]], 0.8, 0.4),
+		"pk_step": _pk_hits.bind(0.35, [[0.0, 0.42, 66.0]], 0.7, 0.2),
+		"pk_roll": _pk_hits.bind(0.8, [[0.0, 0.75, 52.0], [0.17, 0.6, 44.0], [0.36, 0.45, 58.0]], 0.45, 0.6),
+		"pk_catch": _pk_hits.bind(0.45, [[0.0, 0.5, 105.0], [0.09, 0.35, 70.0]], 1.2, 0.3),
+		"wood_break": _pk_hits.bind(1.1, [[0.0, 1.0, 58.0], [0.03, 0.6, 190.0], [0.07, 0.75, 120.0], [0.12, 0.5, 240.0], [0.19, 0.6, 90.0], [0.27, 0.4, 210.0], [0.36, 0.35, 150.0], [0.5, 0.25, 260.0]], 1.7, 0.9),
+		"pool_splash": _pool_splash.bind(2.2, 1.0),
+		"pool_splash_2": _pool_splash.bind(1.2, 0.55),
+		"pool_fall": _pool_fall,
+		"pool_boom": _pool_boom,
+		"pool_stroke": _pool_stroke,
+		"pool_up": _pool_up,
+		"pool_woah": _woah.bind(7, 1.35),
+		"pool_woah_2": _woah.bind(2, 0.95),
+		"pk_slow_in": _pk_slow_in,
+		"pk_slow_air": _pk_slow_air,
+		"pk_slow_out": _pk_slow_out,
 		"sc_scrape": _noise_loop.bind([[340, 120, 0.7], [1250, 160, 0.9], [2750, 300, 0.8], [4300, 500, 0.5]], 0.6, [37, 53]),
 		"sc_nitro_loop": _nitro_loop,
 		"sc_nitro_start": _nitro_start,
@@ -320,4 +342,269 @@ func _pass(hz: float, seconds: float) -> PackedFloat32Array:
 		var u := float(i) / n
 		var swell := exp(-pow((u - 0.35) / 0.17, 2.0))
 		s[i] = tanh(lerpf(near[i], gone[i], smoothstep(0.25, 0.5, u)) * 4.0 * swell) * 0.7 * minf(u / 0.05, 1.0) * minf((1.0 - u) / 0.1, 1.0)
+	return s
+
+
+## A crash: a deep thump, bending metal (a few ringing tones) and falling glass.
+func _car_crash(seconds: float, thump: float, glass: float) -> PackedFloat32Array:
+	var n := int(RATE * seconds)
+	var body := _bands(_noise(n), [[180, 140, 1.0], [620, 420, 0.8], [1700, 900, 0.5]], false)
+	var high := _bands(_noise(n), [[4200, 900, 1.0], [6800, 1500, 0.8]], false)
+	var tones := []
+	for k in 6:
+		tones.append([_rng.randf_range(210.0, 1500.0), _rng.randf_range(0.0, 0.18) * seconds, _rng.randf_range(7.0, 14.0)])
+	var chips := []
+	for k in int(26 * seconds):
+		chips.append([_rng.randf_range(0.05, 0.8) * seconds, _rng.randf_range(0.3, 1.0)])
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var x := body[i] * 6.0 * exp(-t * 5.5 / seconds) * (0.7 + 0.3 * sin(TAU * 23.0 * t))
+		x += sin(TAU * thump * t * (1.0 - 0.25 * t)) * exp(-t * 9.0) * 1.4
+		for q: Array in tones:
+			var u: float = t - q[1]
+			if u > 0.0:
+				x += sin(TAU * float(q[0]) * u) * exp(-u * float(q[2])) * 0.22
+		s[i] = x
+	for c: Array in chips:
+		var from := int(float(c[0]) * RATE)
+		for i in range(from, mini(from + int(0.05 * RATE), n)):
+			s[i] += high[i] * 5.0 * glass * float(c[1]) * exp(-float(i - from) / RATE * 90.0)
+	for i in n:
+		s[i] = tanh(s[i]) * 0.85 * minf(1.0, float(n - i) / RATE / 0.12)
+	return s
+
+
+## A window pane bursts: a sharp crack, ringing splinters, pieces on the floor.
+func _glass_break() -> PackedFloat32Array:
+	return _car_crash(1.1, 95.0, 2.6)
+
+
+## Draft 19 parkour: his weight comes down on concrete. `hits` = [when, how hard, how
+## deep in Hz]; slap = shoes or hands on it; grit = what grinds under them afterwards.
+func _pk_hits(seconds: float, hits: Array, slap: float, grit: float) -> PackedFloat32Array:
+	var n := int(RATE * seconds)
+	var hand := _level(_bands(_noise(n), [[750, 600, 1.0], [2300, 1500, 0.6]], false), 0.3)
+	var sand := _level(_bands(_noise(n), [[3600, 1800, 1.0], [5600, 2000, 0.5]], false), 0.2)
+	var room := _level(_bands(_noise(n), [[150, 110, 1.0], [330, 160, 0.4]], false), 0.25)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var grain := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		if i % 90 == 0:
+			grain = randf() * randf()
+		var x := 0.0
+		for h: Array in hits:
+			var u: float = t - float(h[0])
+			if u <= 0.0:
+				continue
+			var w: float = h[1]
+			var turns := float(h[2]) * u + 3.2 * (1.0 - exp(-u * 26.0))  # it sinks from a knock to a boom
+			x += sin(TAU * turns) * exp(-u * lerpf(20.0, 8.0, w)) * 1.5 * w * minf(u / 0.002, 1.0)
+			x += hand[i] * exp(-u * 48.0) * slap * 2.0 * w
+			x += room[i] * exp(-u * 11.0) * 0.9 * w
+			x += sand[i] * grain * grit * 3.0 * w * exp(-maxf(u - 0.03, 0.0) * 9.0) * minf(u / 0.03, 1.0)
+		s[i] = tanh(x * 1.3) * 0.88 * minf(1.0, (seconds - t) / 0.08)
+	return s
+
+
+## Draft 19 parkour, time slows down: a deep tone that sinks, air sucked away.
+func _pk_slow_in() -> PackedFloat32Array:
+	var n := int(RATE * 0.8)
+	var air := _bands(_noise(n), [[260, 160, 1.0], [900, 400, 0.35]], false)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		phase += TAU * (38.0 + 150.0 * exp(-t * 6.5)) / RATE
+		var body := (sin(phase) + 0.35 * sin(phase * 2.0) + 0.15 * sin(phase * 3.0)) * exp(-t * 3.4) * minf(t / 0.012, 1.0)
+		s[i] = tanh(body * 1.3 + air[i] * 5.0 * exp(-t * 7.0)) * 0.85 * minf(1.0, (0.8 - t) / 0.1)
+	return s
+
+
+## ... while he hangs in the air: muffled wind and two heart beats.
+func _pk_slow_air() -> PackedFloat32Array:
+	var n := int(RATE * 0.95)
+	var air := _level(_bands(_noise(n), [[180, 90, 1.0], [420, 160, 0.5]], false), 0.16)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var x := air[i] * sin(PI * t / 0.95)
+		for beat: Array in [[0.16, 1.0], [0.3, 0.65], [0.62, 0.9]]:
+			var u: float = t - beat[0]
+			if u > 0.0:
+				x += sin(TAU * (48.0 * u + 1.6 * (1.0 - exp(-u * 30.0)))) * exp(-u * 17.0) * 0.8 * float(beat[1]) * minf(u / 0.006, 1.0)
+		s[i] = tanh(x * 1.2) * 0.85 * minf(1.0, (0.95 - t) / 0.08)
+	return s
+
+
+## ... and back: it swells, rises and snaps.
+func _pk_slow_out() -> PackedFloat32Array:
+	var n := int(RATE * 0.5)
+	var low := _level(_bands(_noise(n), [[500, 260, 1.0]], false), 0.3)
+	var high := _level(_bands(_noise(n), [[2300, 1100, 1.0]], false), 0.3)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var k := clampf(t / 0.24, 0.0, 1.0)
+		var swell := k * k * k if t < 0.24 else exp(-(t - 0.24) * 13.0)
+		phase += TAU * (55.0 + 240.0 * k * k) / RATE
+		s[i] = tanh((lerpf(low[i], high[i], k) * 1.5 + sin(phase) * 0.4) * swell) * 0.8 * minf(1.0, (0.5 - t) / 0.06)
+	return s
+
+
+## A whoosh with two rising notes: the perfect near miss.
+func _near_miss() -> PackedFloat32Array:
+	var s := _pass(620.0, 0.7)
+	for i in s.size():
+		var t := float(i) / RATE
+		for k: Array in [[880.0, 0.12], [1318.5, 0.22]]:
+			var u: float = t - k[1]
+			if u > 0.0:
+				s[i] += sin(TAU * float(k[0]) * u) * exp(-u * 9.0) * 0.3 * minf(u / 0.004, 1.0)
+		s[i] = tanh(s[i]) * 0.85 * minf(1.0, (0.7 - t) / 0.08)
+	return s
+
+
+## Bubbles: short notes that rise, `rate` of them a second.
+func _add_bubbles(s: PackedFloat32Array, from: float, to: float, rate: float, loud: float, low := 260.0, high := 900.0) -> void:
+	for k in int((to - from) * rate):
+		var start := _rng.randf_range(from, to)
+		var hz := _rng.randf_range(low, high)
+		var long := _rng.randf_range(0.03, 0.09)
+		var v := loud * _rng.randf_range(0.3, 1.0)
+		var phase := 0.0
+		for i in int(long * RATE):
+			var at := int(start * RATE) + i
+			if at >= s.size():
+				break
+			var u := float(i) / (long * RATE)
+			phase += TAU * hz * (1.0 + 0.7 * u) / RATE
+			s[at] += sin(phase) * v * sin(PI * u) * (1.0 - u)
+
+
+## Draft 19 parkour: a body falls into a pool: the slap, the hole that closes with a deep
+## thump, the water that comes down again, bubbles.
+func _pool_splash(seconds: float, size: float) -> PackedFloat32Array:
+	var n := int(RATE * seconds)
+	var slap := _level(_bands(_noise(n), [[1500, 1300, 1.0], [3800, 2500, 0.6]], false), 0.3)
+	var body := _level(_bands(_noise(n), [[260, 200, 1.0], [620, 380, 0.7]], false), 0.3)
+	var rain := _level(_bands(_noise(n), [[2600, 1600, 1.0], [5200, 2600, 0.7]], false), 0.25)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var grain := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		if i % 130 == 0:
+			grain = 0.35 + _rng.randf() * 0.9
+		var x := slap[i] * exp(-t * 15.0) * 2.4 * size
+		x += body[i] * exp(-t * 4.6) * 2.0 * minf(t / 0.015, 1.0)
+		x += sin(TAU * (44.0 * t + 2.4 * (1.0 - exp(-t * 18.0)))) * exp(-t * 7.0) * 1.3 * size
+		var u := t - 0.14
+		if u > 0.0:  # the second, deeper thump
+			x += sin(TAU * (58.0 * u + 1.5 * (1.0 - exp(-u * 20.0)))) * exp(-u * 9.0) * 0.8 * size * minf(u / 0.02, 1.0)
+		x += rain[i] * grain * smoothstep(0.1, 0.45, t) * exp(-maxf(t - 0.45, 0.0) * 2.6) * 1.1
+		s[i] = x
+	_add_bubbles(s, 0.25, seconds - 0.2, 26.0, 0.16)
+	for i in n:
+		s[i] = tanh(s[i] * 1.1) * 0.88 * minf(1.0, (seconds - float(i) / RATE) / 0.25)
+	return s
+
+
+## One stroke: the water is pushed back.
+func _pool_stroke() -> PackedFloat32Array:
+	var n := int(RATE * 0.75)
+	var low := _level(_bands(_noise(n), [[300, 200, 1.0], [700, 350, 0.45]], false), 0.3)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		s[i] = low[i] * pow(sin(PI * minf(t / 0.7, 1.0)), 2.0) * 1.5
+	_add_bubbles(s, 0.2, 0.65, 26.0, 0.16, 220.0, 700.0)
+	for i in n:
+		s[i] = tanh(s[i]) * 0.8
+	return s
+
+
+## His head comes up: water runs off, a deep breath in.
+func _pool_up() -> PackedFloat32Array:
+	var n := int(RATE * 1.3)
+	var water := _level(_bands(_noise(n), [[1100, 900, 1.0], [3400, 2200, 0.7]], false), 0.28)
+	var air := _level(_bands(_noise(n), [[950, 260, 1.0], [1900, 420, 0.8], [3100, 700, 0.35]], false), 0.28)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var breath := smoothstep(0.22, 0.42, t) * smoothstep(0.72, 0.58, t)
+		s[i] = water[i] * minf(t / 0.02, 1.0) * exp(-t * 4.0) * 1.7 + air[i] * breath * 1.0
+	_add_bubbles(s, 0.3, 1.1, 18.0, 0.12, 700.0, 1900.0)
+	for i in n:
+		s[i] = tanh(s[i]) * 0.85 * minf(1.0, (1.3 - float(i) / RATE) / 0.15)
+	return s
+
+
+## People shout "woah!": `voices` throats, the mouth goes from "oo" over "oh" to "ah".
+func _woah(voices: int, seconds: float) -> PackedFloat32Array:
+	var n := int(RATE * seconds)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for k in voices:
+		var tone := _rng.randf_range(125.0, 175.0) if k % 2 == 0 else _rng.randf_range(210.0, 290.0)
+		var size := 1.0 if k % 2 == 0 else 1.16
+		var late := 0.0 if k == 0 else _rng.randf_range(0.0, 0.16)
+		var long := (seconds - late - 0.05) * _rng.randf_range(0.8, 1.0)
+		var phase := 0.0
+		var st := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+		for i in range(int(late * RATE), n):
+			var u := (float(i) / RATE - late) / long
+			if u >= 1.0:
+				break
+			var hz := tone * (1.0 + 0.42 * sin(PI * minf(u * 1.25, 1.0)) - 0.2 * u) * (1.0 + 0.012 * sin(u * 34.0 + k))
+			phase = fposmod(phase + hz / RATE, 1.0)
+			var x := (1.0 - phase * 2.0) * 0.5 + (0.5 if phase < 0.08 else 0.0) + _rng.randf_range(-0.05, 0.05)
+			var open := smoothstep(0.06, 0.5, u)
+			var sum := 0.0
+			for b in 3:
+				var f: float = [lerpf(310.0, 640.0, open), lerpf(640.0, 1050.0, open), 2500.0][b] * size
+				var r := exp(-PI * [80.0, 110.0, 180.0][b] / RATE)
+				var y: float = (1.0 - r) * x * 2.0 + 2.0 * r * cos(TAU * f / RATE) * st[b * 2] - r * r * st[b * 2 + 1]
+				st[b * 2 + 1] = st[b * 2]
+				st[b * 2] = y
+				sum += y * [1.0, 0.7, 0.18][b]
+			out[i] += sum * smoothstep(0.0, 0.1, u) * smoothstep(1.0, 0.65, u)
+	out = _level(out, 0.24)
+	return out
+
+
+## Falling: the wind gets louder and higher.
+func _pool_fall() -> PackedFloat32Array:
+	var seconds := 2.6
+	var n := int(RATE * seconds)
+	var low := _level(_bands(_noise(n), [[280, 180, 1.0], [620, 260, 0.5]], false), 0.3)
+	var high := _level(_bands(_noise(n), [[1150, 500, 1.0], [2400, 900, 0.5]], false), 0.3)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var k := clampf(t / 1.7, 0.0, 1.0)
+		s[i] = tanh((low[i] * (0.4 + k) + high[i] * k * k * 1.2) * (0.25 + 0.95 * k) * (1.0 + 0.2 * sin(TAU * 7.0 * t))) * 0.8 * minf(t / 0.08, 1.0) * minf(1.0, (seconds - t) / 0.3)
+	return s
+
+
+## The blow of the water: a boom so deep that one feels it.
+func _pool_boom() -> PackedFloat32Array:
+	var n := int(RATE * 1.4)
+	var room := _level(_bands(_noise(n), [[80, 60, 1.0], [170, 90, 0.5]], false), 0.3)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var turns := 34.0 * t + 4.5 * (1.0 - exp(-t * 14.0))
+		s[i] = tanh((sin(TAU * turns) + 0.35 * sin(TAU * turns * 2.0)) * exp(-t * 3.6) * 1.9 * minf(t / 0.003, 1.0) + room[i] * exp(-t * 5.0) * 1.6) * 0.92 * minf(1.0, (1.4 - t) / 0.2)
 	return s

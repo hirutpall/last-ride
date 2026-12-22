@@ -39,6 +39,7 @@ var _rs_from := -10.0  # where the roadside starts and how far past the end it r
 var _rs_past_end := 10.0
 
 var _materials := {}
+var street_things: Array[Vector2] = []  # Draft 19 M8: (distance, side) of what stands on the footpaths (D19Street)
 
 
 func _ready() -> void:
@@ -272,7 +273,7 @@ func _add_tree(distance: float, side: float) -> void:
 	trunk_mesh.bottom_radius = 0.3
 	trunk_mesh.height = 3.0
 	trunk.mesh = trunk_mesh
-	trunk.material_override = _material(TRUNK_COLOR)
+	trunk.material_override = _material(TRUNK_COLOR, "plaster")
 	trunk.position = Track.point(distance, side, 1.5)
 	add_child(trunk)
 
@@ -281,7 +282,7 @@ func _add_tree(distance: float, side: float) -> void:
 	leaf_mesh.radius = 1.8
 	leaf_mesh.height = 3.6
 	leaves.mesh = leaf_mesh
-	leaves.material_override = _material(LEAF_COLOR)
+	leaves.material_override = _material(LEAF_COLOR, "leaf")
 	leaves.position = Track.point(distance, side, 4.2)
 	add_child(leaves)
 
@@ -296,7 +297,7 @@ func _add_box(node_name: String, size: Vector3, pos: Vector3, color: Color,
 	var box := BoxMesh.new()
 	box.size = size
 	mesh_instance.mesh = box
-	mesh_instance.material_override = _material(color)
+	mesh_instance.material_override = _material(color, {"Road": "asphalt", "Shoulder": "dirt", "Ground": "dirt"}.get(node_name, ""))
 	if size.y < 0.15:
 		# Flat things (paint, road) don't need to cast shadows.
 		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -334,16 +335,27 @@ func _add_label(text: String, pos: Vector3, color: Color, pixel_size: float = 0.
 
 
 ## Reuses one material per colour (cheaper on phones).
-func _material(color: Color) -> StandardMaterial3D:
+func _material(color: Color, kind := "") -> StandardMaterial3D:
 	if _materials.has(color):
-		return _materials[color]
+		return D19Look.surface(_materials[color], kind)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	if color.a < 1.0:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_materials[color] = mat
+	D19Look.surface(mat, kind)  # Draft 19 M7
 	return mat
+
+
+## Draft 19 M7: what a colour key of the road and its houses is made of.
+func _look_kind(key: String) -> String:
+	for k: Array in [["asphalt", "asphalt"], ["patch", "asphalt"], ["wear", "asphalt"], ["road", "asphalt"], ["drain", "dirt"], ["paint", ""], ["line", ""], ["puddle", ""], ["glass", ""], ["window", ""], ["wire", ""], ["sign", ""],
+			["footpath", "paving"], ["paver", "paving"], ["forecourt", "paving"], ["grass", "dirt"], ["dust", "dirt"], ["shoulder", "dirt"], ["leaf", "leaf"], ["leaves", "leaf"], ["canopy", "leaf"],
+			["shutter", "metal"], ["pole", "metal"], ["tower", "metal"], ["tank", "metal"], ["rail", "metal"], ["m3_ac", "metal"], ["antenna", "metal"], ["transformer", "metal"], ["pipe", "metal"], ["mullion", "metal"]]:
+		if key.contains(k[0]):
+			return k[1]
+	return "brick" if key == "wall" else "plaster"
 
 
 # --- Draft 9 Milestone 1: the road surface ([env_road]) -----------------------
@@ -487,7 +499,7 @@ func _build_env_road() -> void:
 		var mi := MeshInstance3D.new()
 		mi.name = "Env_" + key
 		mi.mesh = mesh
-		mi.material_override = _material(_env_color(key))
+		mi.material_override = _material(_env_color(key), _look_kind(key))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(mi)
 	_env_tris.clear()
@@ -701,7 +713,7 @@ func _flush_roadside(holder_name := "EnvRoadside") -> void:
 		var mi := MeshInstance3D.new()
 		mi.name = "Rs_" + id.replace("|", "_")
 		mi.mesh = mesh
-		mi.material_override = _material(_rs_color(id.get_slice("|", 0)))
+		mi.material_override = _material(_rs_color(id.get_slice("|", 0)), _look_kind(id.get_slice("|", 0)))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(mi)
 	_rs.clear()
@@ -845,7 +857,7 @@ func _build_shop_front(i: int, d: float, cs: float) -> void:
 	tm.height = 1.2
 	tm.radial_segments = 14
 	tank.mesh = tm
-	tank.material_override = _material(Config.value("env_shops", "tank"))
+	tank.material_override = _material(Config.value("env_shops", "tank"), "metal")
 	tank.position = Track.point(d + 1.9, f1 - 1.5, top + 0.5 + 0.6)
 	add_child(tank)
 
@@ -976,6 +988,7 @@ func _build_env_props() -> void:
 	# A few autos parked nose-in at an auto stand on the right footpath.
 	var auto_mesh: ArrayMesh = load("res://scripts/vehicle/auto_look.gd").prop_mesh()
 	for k in int(_pf("stand_autos")):
+		street_things.append(Vector2(_pf("stand_at") + k * 1.8, right_fp - 0.4))
 		var xf := _place(_pf("stand_at") + k * 1.8, right_fp - 0.4, PI / 2.0 + rng.randf_range(-0.1, 0.1))
 		_rs_parts(VehicleShapes.auto_wheels(), xf, _pf("stand_at"))
 		for si in auto_mesh.get_surface_count():
@@ -1067,6 +1080,7 @@ func _build_env_props() -> void:
 func _parked_bike(rng: RandomNumberGenerator, colors: Array, d: float, s: float, yaw: float) -> void:
 	var body: Color = colors[rng.randi() % colors.size()]
 	var parts := VehicleShapes.scooter(body) if rng.randf() < _pf("scooter_share") else VehicleShapes.motorbike(body)
+	street_things.append(Vector2(d, s))  # Draft 19 M8: people walk round it
 	# Leaning a little on its stand.
 	var xf := _place(d, s, yaw + rng.randf_range(-0.35, 0.35)) * Transform3D(Basis(Vector3.BACK, rng.randf_range(0.06, 0.12)), Vector3.ZERO)
 	_rs_parts(parts, xf, d)

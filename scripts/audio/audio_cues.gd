@@ -64,6 +64,12 @@ const CUE_NAMES := [
 	"sc_nitro_start", "sc_nitro_loop", "sc_nitro_end", "sc_shift_1", "sc_shift_2", "sc_shift_3",
 	"sc_blowoff_1", "sc_blowoff_2", "sc_pop_1", "sc_pop_2", "sc_pop_3", "sc_pass_1", "sc_pass_2", "sc_pass_3", "sc_pass_big", "sc_gust",
 	"shop_door", "cloth_change",  # Draft 18: the clothes store (D18SuitShop)
+	"car_crash_1", "car_crash_2", "car_total", "near_miss",  # Draft 19: the race (D19Race)
+	"glass_break",  # Draft 19: the windows of the parkour (D19Parkour)
+	"pk_slow_in", "pk_slow_air", "pk_slow_out",  # Draft 19: slow motion of the parkour (D19Parkour._slow_sound)
+	"pk_land_heavy", "pk_land", "pk_step", "pk_roll", "pk_catch",  # Draft 19: landings of the parkour (D19Parkour._player_landed)
+	"wood_break",  # Draft 19: the shed gives way (D19Parkour._break_down)
+	"pool_splash", "pool_splash_2", "pool_stroke", "pool_up", "pool_woah", "pool_woah_2", "pool_fall", "pool_boom",  # Draft 19: the hotel's pool (D19Parkour._in_pool, D19Pool.react)
 	"low_strike_light", "low_strike_heavy", "low_player_punch", "low_player_kick", "low_npc_hit", "low_fin_punch_crunch", "low_finisher",  # Draft 17: [d17_low_hits]
 ]
 ## Cues that repeat until stopped.

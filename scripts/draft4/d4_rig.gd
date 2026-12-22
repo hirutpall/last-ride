@@ -69,6 +69,13 @@ var _limp_y := 0.0
 var _lean_z := 0.0  # the limp's side lean (the wobble sways on top of it)
 ## Every body box, for keeping the body on top of the ground.
 var _pieces: Array[MeshInstance3D] = []
+## Draft 19 parkour: he jumps or climbs (nothing keeps him on top of the ground,
+## no shadow under his feet).
+var in_air := false
+## Draft 19 M9: his loose falls (D19Ragdoll), once he has had one.
+var ragdoll: D19Ragdoll
+## His size next to a normal body (D4Builds.shape); all 1 for Player 1.
+var size := {}
 var _towel_color := Color(0.92, 0.92, 0.85)  # Draft 17
 var _ground_lift := 0.0
 var _last_position := Vector3.ZERO
@@ -108,8 +115,14 @@ func setup(look: Look, shirt: Color, towel := false, trouser_color := Color(0, 0
 			"leg_length": 1.0, "torso_length": 1.0, "arm_length": 1.0}
 	if look == Look.DRIVER:
 		s = D4Builds.shape(build)
+	size = s
 	_build_skeleton(s)
 	_build_body(look, s, skin, shirt, trousers, feet, towel)
+	if D19Clothes.on():  # Draft 19: cloth over the boxes, for everybody
+		var worn := {"shirt": shirt, "trousers": trousers}
+		if towel:
+			worn.towel = _towel_color
+		D19Clothes.outfit(self, "shirt", worn)
 	_build_animations()
 
 
@@ -120,6 +133,8 @@ func play(anim_name: String, speed := 1.0, from := -1.0) -> void:
 	if not anim.has_animation(anim_name):
 		push_warning("D4Rig: no animation '%s'" % anim_name)
 		return
+	if ragdoll and ragdoll.keeps(anim_name):
+		return  # he lies as he fell
 	anim.play(anim_name, _blend_time, speed)
 	if from >= 0.0:
 		anim.seek(from, true)
@@ -136,6 +151,7 @@ func current() -> String:
 
 
 func _ready() -> void:
+	D19Look.shadow(self, Vector2(0.42, 0.42))  # Draft 19 M7
 	if anim and anim.current_animation == "":
 		play("idle")
 
@@ -149,6 +165,11 @@ func _process(delta: float) -> void:
 	var moved := global_position - _last_position
 	moved.y = 0.0
 	_last_position = global_position
+	if ragdoll and (ragdoll.holds() or ragdoll.state == "back"):
+		_limp_y = 0.0
+		_ground_lift = 0.0
+		_posture.transform = Transform3D.IDENTITY
+		return
 	var speed := moved.length() / delta if delta > 0.0 else 0.0
 	if injury > 0 and speed > 0.3:
 		_limp_phase += speed * delta * PI  # about one limp per step
@@ -161,7 +182,10 @@ func _process(delta: float) -> void:
 	# Keep the body on top of the ground: lift it by however far the lowest
 	# box has sunk (measured without the lift and the limp dip).
 	var sunk := -(_lowest_point() - _posture.position.y)
-	_ground_lift = maxf(sunk, 0.0)
+	_ground_lift = 0.0 if in_air else maxf(sunk, 0.0)
+	if ragdoll and ragdoll.settle > 0.0:  # (he has just got up: no jump in height)
+		ragdoll.settle -= delta
+		_ground_lift *= 1.0 - clampf(ragdoll.settle / 0.3, 0.0, 1.0)
 	_posture.position.y = _limp_y + _ground_lift
 	# The wobble (Milestone 7): a slow sway, eased in and out.
 	_wobble_amount = move_toward(_wobble_amount, 1.0 if wobble else 0.0, delta * 3.0)
@@ -374,6 +398,8 @@ func _material(color: Color) -> StandardMaterial3D:
 	if not _material_cache.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = color
+		if not color.is_equal_approx(Config.value("humanoid", "skin_color")):
+			D19Look.surface(m, "cloth")  # Draft 19 M7
 		_material_cache[key] = m
 	return _material_cache[key]
 

@@ -161,6 +161,7 @@ static func _material(key: String) -> StandardMaterial3D:
 		mat.emission_enabled = true
 		mat.emission = color
 		mat.emission_energy_multiplier = 0.4
+	D19Look.surface(mat, {"yellow": "canvas", "black": "rubber", "seat": "rubber", "chassis": "rubber", "green": "paint", "chrome": "paint"}.get(key, ""))  # Draft 19 M7
 	_materials[key] = mat
 	return mat
 

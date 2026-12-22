@@ -79,8 +79,16 @@ var _skipping := false
 @onready var debug_meter_panel: PanelContainer = $DebugOverlay/DebugMeterPanel
 
 
+var look: D19Look  # Draft 19 M7: the graphics (null = off)
+
+
 func _ready() -> void:
 	D17GameSpeed.reset()
+	if D19Look.on():
+		look = D19Look.new()
+		look.name = "Look"
+		add_child(look)
+		look.setup(self)
 	Meters.rage.locked = false  # Draft 10 Y2: a restart mid-pending must free rage
 	Meters.reset()
 	Personality.reset()  # Draft 6 Milestone 7: a new game starts as a Civilian
@@ -164,6 +172,7 @@ func _begin_game() -> void:
 		return
 
 	_add_rain()
+	_add_street()
 
 	if D16Intro.wanted():
 		intro = D18Opening.new() if D18Opening.on() else D16Intro.new()  # Draft 18: the hotel
@@ -172,6 +181,15 @@ func _begin_game() -> void:
 		intro.begin(self)  # it pulls the auto out itself at the end
 		return
 	ride.start_ride()
+
+
+## Draft 19 M8: people in the street ([d19_street]).
+func _add_street() -> void:
+	if D19Street.on():
+		var street := D19Street.new()
+		street.name = "Street"
+		add_child(street)
+		street.setup(self)
 
 
 ## Draft 12: rain from the snap on ([env_rain]).
@@ -191,8 +209,10 @@ func skip_area() -> void:
 	if alley:
 		alley.skip()
 	elif drive:
-		if not drive.intro and not drive.over:
-			drive.time = 9999.0
+		if drive.race and drive.race.blockade and drive.race.blockade.stage != "":
+			drive.race.blockade.skip()  # Draft 19 M3: the scene -> the end card
+		elif not drive.intro and not drive.over and not (drive.race and drive.race.dead):
+			drive.time = 9999.0  # (with a race: straight to its blockades)
 	elif d4 and tutorial == null and get_node_or_null("FightYard"):
 		_skipping = true
 		if not confrontation.in_yard:
@@ -225,6 +245,7 @@ func _begin_at_fight() -> void:
 		D18Story.flowers = _skip_story[1]
 		D18Story.drinks = _skip_story[2]
 	_add_rain()
+	_add_street()
 	var layer := CanvasLayer.new()
 	layer.layer = 125
 	add_child(layer)
@@ -292,6 +313,8 @@ func _update_engine_sound(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if alley or drive:  # Draft 18: only the restart key
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R:
+			if drive and drive.race and drive.race.retry():
+				return  # Draft 19: only the race again
 			_restart()
 		return
 	if event.is_action_pressed("stop"):

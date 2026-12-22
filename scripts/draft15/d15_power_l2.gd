@@ -535,12 +535,21 @@ func _xray(d: D4Driver, broken: Array, time := -1.0) -> void:
 		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.add_child(b)
 		bones.append(b)
+	var cloth := D19Clothes.of(d.rig)  # Draft 19: his clothes are see-through as well
+	if cloth:
+		cloth.suit.material_override = body
+		if cloth.towel:
+			cloth.towel.visible = false
 	var t := create_tween().set_ignore_time_scale(true)
 	t.tween_interval(_f("xray_time") if time < 0.0 else time)
 	t.tween_callback(func() -> void:
 		for m: MeshInstance3D in saved:
 			if is_instance_valid(m):
 				m.material_override = saved[m]
+		if is_instance_valid(cloth):
+			cloth.suit.material_override = null
+			if cloth.towel:
+				cloth.towel.visible = true
 		for b: MeshInstance3D in bones:
 			if is_instance_valid(b):
 				b.queue_free())
@@ -876,6 +885,7 @@ func _arm_hit(who: D4Driver) -> void:
 	who._tween = who.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	who._tween.tween_property(who, "global_position", who.global_position + away * _f("hands_hit_push"), 0.3) \
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	who._fall_loose("knockdown", away)
 	print("[D15PowerL2] Break Hands: a thrown arm knocks %s back (d15_power_l2.gd _arm_hit; [power_taunt_l2] hands_hit_*)" % who.name)
 
 
@@ -1607,6 +1617,7 @@ func _pulse_knock(d: D4Driver, at: Vector3) -> void:
 	d._tween = d.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	d._tween.tween_property(d, "global_position", d.global_position + away * c.call("knock_push"), 0.3) \
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	d._fall_loose("knockdown", away)
 	AudioCues.play("knockdown")
 	print("[D15PowerL2] pulse ring knocks %s over (d15_power_l2.gd _pulse_knock; [d17_pulse] knock*)" % d.name)
 

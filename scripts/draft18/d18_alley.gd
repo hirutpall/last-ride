@@ -81,6 +81,7 @@ func _friend(i: int) -> D4Rig:
 	var r := D4Rig.new()
 	r.setup(HumanoidRig.Look.PLAYER, Config.value("d18_opening", "friend_shirts")[i], false, Config.value("d18_opening", "friend_trousers")[i])
 	add_child(r)
+	D18Suit.friend(r, i)
 	r.visible = false
 	return r
 

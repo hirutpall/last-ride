@@ -175,6 +175,7 @@ func _make_people() -> void:
 		r.setup(HumanoidRig.Look.PLAYER, shirts[i], false, trousers[i])
 		r.name = "Friend%d" % (i + 1)
 		main.add_child(r)
+		D18Suit.friend(r, i)
 		var st: Vector2 = stands[i]
 		r.global_position = Track.point(at + st.x * 0.45, door + 0.9 + 0.8 * (i % 2))
 		_add_walk(r, Track.point(at + st.x, st.y), _f("walk_speed"), 0.2 + 0.15 * i)

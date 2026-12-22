@@ -16,18 +16,42 @@ static func dress(rig: Object) -> void:
 		wear(rig as D4Rig)
 
 
-static func wear(rig: D4Rig) -> void:
+## Draft 19 M6: friend `i` (0 Arjun, 1 Vikram, 2 Sameer, 3 Kiran) in his own suit
+## and skin tone ([d19_friends]), in every scene where the friends are.
+static func friend(rig: D4Rig, i: int) -> void:
+	if not (Config.has_value("d19_friends", "enabled") and bool(Config.value("d19_friends", "enabled"))):
+		return
+	var skin := D18Shapes.material((Config.value("d19_friends", "skins") as Array)[i], 0.8)
+	for piece: MeshInstance3D in rig._pieces:
+		var m := piece.material_override as StandardMaterial3D
+		if m and m.albedo_color.is_equal_approx(Config.value("humanoid", "skin_color")):
+			piece.material_override = skin
+	wear(rig, (Config.value("d19_friends", "suits") as Array)[i], (Config.value("d19_friends", "ties") as Array)[i],
+			(Config.value("d18_opening", "friend_shirts") as Array)[i], (Config.value("d18_opening", "friend_trousers") as Array)[i],
+			str((Config.value("d19_clothes", "patterns") as Array)[i]) if D19Clothes.on() else "")
+
+
+## `suit` and `tie`: the colours; `from_shirt`, `from_trousers`: what he had on.
+static func wear(rig: D4Rig, suit: Color = _c("navy"), tie_color: Color = _c("tie"), from_shirt: Color = Config.value("humanoid", "player_shirt_color"),
+		from_trousers: Color = Config.value("humanoid", "player_trouser_color"), pattern := str(Config.value("d19_clothes", "player_pattern")) if Config.has_value("d19_clothes", "player_pattern") else "") -> void:
 	if rig.has_meta("suit"):
 		return
 	rig.set_meta("suit", true)
-	var navy := D18Shapes.material(_c("navy"), 0.65)
-	var trousers := D18Shapes.material((_c("navy") as Color).darkened(0.18), 0.7)
+	var navy := D18Shapes.material(suit, 0.65)
+	var trousers := D18Shapes.material(suit.darkened(0.18), 0.7)
 	var shoes := D18Shapes.material(_c("shoes"), 0.25)
 	var white := D18Shapes.material(_c("shirt"), 0.8)
-	var tie := D18Shapes.material(_c("tie"), 0.45)
-	var lapel := D18Shapes.material((_c("navy") as Color).darkened(0.45), 0.4)
-	var old_shirt: Color = Config.value("humanoid", "player_shirt_color")
-	var old_trousers: Color = Config.value("humanoid", "player_trouser_color")
+	var tie := D18Shapes.material(tie_color, 0.45)
+	var lapel := D18Shapes.material(suit.darkened(0.45), 0.4)
+	if D19Clothes.on():  # Draft 19: real cloth over the body; only the shoes stay boxes
+		for piece: MeshInstance3D in rig._pieces:
+			var m := piece.material_override as StandardMaterial3D
+			if m and m.albedo_color.is_equal_approx(Config.value("humanoid", "player_shoe_color")):
+				piece.material_override = shoes
+		D19Clothes.wear(rig, suit, _c("shirt"), tie_color, pattern)
+		return
+	var old_shirt := from_shirt
+	var old_trousers := from_trousers
 	var old_shoes: Color = Config.value("humanoid", "player_shoe_color")
 	for piece: MeshInstance3D in rig._pieces:
 		var m := piece.material_override as StandardMaterial3D

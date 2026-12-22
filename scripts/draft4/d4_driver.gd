@@ -167,6 +167,7 @@ func setup(driver_letter: String, driver_build: int, trousers: Color, towel: boo
 
 
 func _ready() -> void:
+	add_to_group("d19_people")  # (whom a flying body can meet: D6LegStrike)
 	for key: String in ["reaction_speed", "knockback", "heavy_knockback", "knockback_time", "driver_punch_reach"]:
 		_n[key] = float(Config.value("d4_reactions", key))
 	for key: String in ["circle_distance", "wait_distance", "circle_speed", "step_in_out", "step_period",
@@ -292,6 +293,7 @@ func put_out(clip := "knockdown") -> void:
 		knock_down()
 		if clip != "knockdown":
 			_play(clip, 1.0, 0.0)  # the finisher's own fall
+		_fall_loose(clip, Vector3.ZERO, true)
 	elif clip != "knockdown":
 		_play(clip, 1.0, rig.length_of(clip))  # already lying: stays down
 	_state_length = INF
@@ -425,8 +427,30 @@ func _knocked_down(from: Node3D) -> void:
 		_face(-away)
 		_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		_tween.tween_property(self, "global_position", global_position + away.normalized() * _n.heavy_knockback, _n.knockback_time * 2.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_fall_loose("knockdown", away)
 	if fight:
 		fight.driver_knocked_down.emit(self, knockdowns)
+
+
+## Draft 19 M9: he falls loosely (D19Ragdoll) instead of to the end of `clip`; the ones
+## that are not in [d19_ragdoll] clips are staged finishers and stay as they are.
+## `away` = where the blow sends him (zero: away from Player 1).
+func _fall_loose(clip: String, away: Vector3, dies := false) -> void:
+	if not D19Ragdoll.on():
+		return
+	var clips: Dictionary = Config.value("d19_ragdoll", "clips")
+	if not clips.has(clip) or rig.scale != Vector3.ONE:
+		return
+	if not dies and _state_length - _getup_len < float(Config.value("d19_ragdoll", "least_down")):
+		return  # (up again before he could fall)
+	if away.length() < 0.01 and fight and fight.player:
+		away = global_position - fight.player.global_position
+	away.y = 0.0
+	away = away.normalized() if away.length() > 0.01 else global_transform.basis.z
+	var push := float(Config.value("d19_ragdoll", "push_death" if dies else "push_hit"))
+	if D19Ragdoll.fall(rig, self, away * push + Vector3.UP * float(Config.value("d19_ragdoll", "push_up")), float(clips[clip])):
+		rig.ragdoll.gets_up = not dies
+		_stop_tween()  # (the push takes him along instead)
 
 
 ## Strikes still needed for his next knockdown (0 once he needs the

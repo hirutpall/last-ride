@@ -3,7 +3,7 @@ extends Node3D
 ## Draft 18 M8: the first bit of the driving map ([d18_drive] in
 ## data/draft4.cfg): a winding main road out of the city, Player 1 in the red
 ## supercar, Arjun ahead. Steer, gas and brake for about 20 s, then "TO BE
-## CONTINUED". No traffic, no racing.
+## CONTINUED". With [d19_race] enabled (Draft 19 M1) it is the 100 s race: D19Race.
 ##   var d := D18Drive.new(); add_child(d); d.build()  # a bit every frame
 ##   await d.built (or d.is_built); d.start()
 ## build() spreads the work over many frames, so the cinematic before it
@@ -66,6 +66,12 @@ var _buttons := {}
 var _speed_label: Label
 var _black: ColorRect
 var _voice := false
+## Draft 19 M1: the 100 s race (null = the short drive of Draft 18). The road
+## then repeats: the points from _loop_from on for _loop points come again after
+## them, so the car is put back a lap unseen (D19Race._wrap).
+var race: D19Race
+var _loop_from := 0
+var _loop := 0
 
 
 static func _c(key: String) -> Variant:
@@ -78,29 +84,41 @@ static func _f(key: String) -> float:
 
 # --- the map ----------------------------------------------------------------------
 
+var ground: MeshInstance3D  # (Draft 19: it sinks for the deep part of the parkour)
+
 func build() -> void:
 	var p := Vector3.ZERO
-	var n := int(_f("length") / STEP)
+	var racing := D19Race.on()
+	var n := int((D19Race.road_length() if racing else _f("length")) / STEP)
+	if racing:
+		_loop_from = int(D19Race.LOOP_FROM / STEP)
+		_loop = int(D19Race.LOOP / STEP)
 	for i in n:
 		var s := i * STEP
 		var ease_in := smoothstep(60.0, 220.0, s)
 		var a := ease_in * (0.42 * sin(s / 105.0) + 0.24 * sin(s / 47.0 + 1.0))
+		if racing:  # (the same bends, whole waves in a lap)
+			a = ease_in * (0.42 * sin(s * TAU * 4.0 / D19Race.LOOP) + 0.24 * sin(s * TAU * 10.0 / D19Race.LOOP + 1.0))
 		var dir := Vector3(sin(a), 0, -cos(a))
 		_points.append(p)
 		_dirs.append(dir)
 		p += dir * STEP
-	var ground := MeshInstance3D.new()
+	ground = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(5000, 5000)
+	pm.size = Vector2(5000, 5000) if not racing else Vector2(1, 1) * (n * STEP + 2400.0)
 	ground.mesh = pm
 	ground.material_override = D18Shapes.material(_c("ground"), 1.0)
 	ground.position = _points[n / 2] + Vector3(0, -0.06, 0)
 	add_child(ground)
+	if D19Shops.on():
+		await D19Shops.prepare(get_tree())
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 88
-	var chunk := int(_f("chunk") / STEP)
+	var chunk := int(chunk_length() / STEP)
 	var from := 0
 	while from < n - 1:
+		if racing:
+			rng.seed = 88 + _w(from)
 		await _build_road(from, mini(from + chunk, n - 1))
 		await get_tree().process_frame
 		_build_sides(from, mini(from + chunk, n - 1), rng)
@@ -125,8 +143,21 @@ func build() -> void:
 	cam.far = 900.0
 	add_child(cam)
 	_place(0.0)
+	if racing:
+		race = D19Race.new()
+		add_child(race)
+		await race.build(self)
 	is_built = true
 	built.emit()
+
+
+## A road point's number in the first lap (the same place in the pattern).
+func _w(i: int) -> int:
+	return i - _loop if _loop > 0 and i >= _loop_from + _loop else i
+
+
+static func chunk_length() -> float:
+	return D19Race.CHUNK if D19Race.on() else _f("chunk")
 
 
 ## A point on the road, `side` metres right of its centre.
@@ -191,7 +222,7 @@ func _asphalt(st: SurfaceTool, i: int) -> void:
 		var j := i if k < 2 else i + 1
 		st.set_normal(Vector3.UP)
 		st.set_tangent(Plane(_dirs[j].cross(Vector3.UP), 1.0))
-		st.set_uv(Vector2(-half if k == 0 or k == 3 else half, j * STEP))
+		st.set_uv(Vector2(-half if k == 0 or k == 3 else half, (_w(i) + j - i) * STEP))
 		st.add_vertex(q[k])
 
 
@@ -221,7 +252,14 @@ func _build_road(from: int, to: int) -> void:
 		(parts[k] as SurfaceTool).commit(mesh)
 		var m := D18Shapes.material((_c("colors") as Dictionary)[k], 0.35 if k == "asphalt" else 0.8)
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mesh.surface_set_material(mesh.get_surface_count() - 1, _road_material() if k == "asphalt" and detailed_road() else m)
+		var use: Material = _road_material() if k == "asphalt" and detailed_road() else m
+		if k == "rail":
+			if rail == null:
+				rail = ShaderMaterial.new()
+				rail.shader = load("res://shaders/d19_rail.gdshader")
+				rail.set_shader_parameter("color", (_c("colors") as Dictionary).rail)
+			use = rail
+		mesh.surface_set_material(mesh.get_surface_count() - 1, use)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	add_child(mi)
@@ -230,7 +268,15 @@ func _build_road(from: int, to: int) -> void:
 		_road_details(from, to)
 
 
-func _many(mesh: Mesh, spots: Array, colors: Array, material: Material) -> void:
+var standing := []  # Draft 19 M5: [MultiMeshInstance3D, its places]; D19Highrise makes room with it
+var rail: ShaderMaterial  # Draft 19: the rail; D19Highrise opens it before its door
+
+
+var shops := []  # Draft 19: [node, its place (as big as the building)]; D19Highrise makes room with it
+
+
+## `on`: the houses these things stand on (they go together, D19Highrise).
+func _many(mesh: Mesh, spots: Array, colors: Array, material: Material, on := []) -> void:
 	if spots.is_empty():
 		return
 	var mm := MultiMesh.new()
@@ -245,6 +291,7 @@ func _many(mesh: Mesh, spots: Array, colors: Array, material: Material) -> void:
 	node.multimesh = mm
 	node.material_override = material
 	add_child(node)
+	standing.append([node, spots, on if not on.is_empty() else spots])
 
 
 func _build_sides(from: int, to: int, rng: RandomNumberGenerator) -> void:
@@ -257,10 +304,22 @@ func _build_sides(from: int, to: int, rng: RandomNumberGenerator) -> void:
 	var greens := []
 	var poles := []
 	var arms := []
+	var big := D19Shops.on()
+	var tanks := []
+	var tank_on := []
+	var small := {}  # which sign -> [places, houses]
 	for e: float in [-1.0, 1.0]:
+		var shop := Vector2i(-1, -1)  # the big building: from .. to
+		if big and not (from == 0 and e < 0.0):
+			shop = _big_shop(from, to, e, rng, houses, tints)
 		var i := from
 		while i < to:
 			var w := rng.randf_range(12.0, 22.0)
+			if shop.x >= 0 and i < shop.y and i + int(ceilf(w / STEP)) > shop.x:
+				if i >= shop.x - 2:
+					i = shop.y
+					continue
+				w = (shop.x - i) * STEP
 			var deep := rng.randf_range(10.0, 16.0)
 			var h := rng.randf_range(6.5, 26.0)
 			var j := mini(i + int(w / STEP / 2.0), to)
@@ -269,8 +328,24 @@ func _build_sides(from: int, to: int, rng: RandomNumberGenerator) -> void:
 				var b := Basis.looking_at(_dirs[j], Vector3.UP)
 				houses.append(Transform3D(b.scaled_local(Vector3(deep, h, w - 1.0)), _at(j, e * (half + 5.5 + deep / 2.0 + rng.randf_range(0, 2.5)), h / 2.0 - 0.05)))
 				tints.append(walls[rng.randi() % walls.size()])
+				if big:
+					tints[-1] = (tints[-1] as Color) * rng.randf_range(0.8, 1.12)
+					tints[-1].a = 1.0
+					var house: Transform3D = houses[-1]
+					if rng.randf() < D19Shops._f("tanks"):
+						tanks.append(Transform3D(b, house.origin + b * Vector3(rng.randf_range(-2.5, 2.5), h / 2.0 + 0.9, rng.randf_range(-0.3, 0.3) * w)))
+						tank_on.append(house)
+					if rng.randf() < D19Shops._f("small_share"):
+						var which := rng.randi() % (D19Shops._c("small_signs") as Array).size()
+						var out := -e * _dirs[j].cross(Vector3.UP)
+						if not small.has(which):
+							small[which] = [[], []]
+						small[which][0].append(Transform3D(Basis(Vector3.UP.cross(out), Vector3.UP, out), house.origin + out * deep / 2.0 + _dirs[j] * (w / 2.0 - 1.6) * (1.0 if rng.randf() < 0.5 else -1.0) + Vector3.UP * (4.1 - house.origin.y)))
+						small[which][1].append(house)
 			i += maxi(int(w / STEP), 1)
 		for k in range(from, to, 5):
+			if k >= shop.x and k <= shop.y and shop.x >= 0:
+				continue
 			if (k / 5) % 2 == 0:
 				var t := _at(k, e * (half + 2.6))
 				var size := rng.randf_range(0.8, 1.25)
@@ -301,7 +376,20 @@ func _build_sides(from: int, to: int, rng: RandomNumberGenerator) -> void:
 			tints.append(walls[int(absf(x)) % walls.size()])
 	var city := ShaderMaterial.new()
 	city.shader = load("res://shaders/d18_city.gdshader")
+	D19Look.city(city)
 	_many(BoxMesh.new(), houses, tints, city)
+	if big:
+		city.set_shader_parameter("styles", D19Shops._f("styles"))
+		var tank := CylinderMesh.new()
+		tank.top_radius = 0.75
+		tank.bottom_radius = 0.85
+		tank.height = 1.8
+		tank.radial_segments = 10
+		tank.rings = 1
+		_many(tank, tanks, [], D18Shapes.material(Color(0.05, 0.05, 0.06), 0.5), tank_on)
+		for which: int in small:
+			_many(D19Shops.small_sign(which), small[which][0], [], null, small[which][1])
+			(standing[-1][0] as MultiMeshInstance3D).visibility_range_end = D19Detail.value("shop_far")
 	var trunk := CylinderMesh.new()
 	trunk.top_radius = 0.14
 	trunk.bottom_radius = 0.2
@@ -328,6 +416,10 @@ func _build_sides(from: int, to: int, rng: RandomNumberGenerator) -> void:
 	# A road sign over the road.
 	var signs: Array = _c("signs")
 	var no := from / maxi(to - from, 1)
+	if _loop > 0:  # one in every few pieces, all along
+		signs = D19Race._c("signs")
+		var piece := _w(from) / int(chunk_length() / STEP)
+		no = (piece / D19Race.SIGN_EVERY) % signs.size() if piece % D19Race.SIGN_EVERY == 0 else signs.size()
 	if no < signs.size() and from + 14 < to:
 		var g := from + 14
 		var frame := Node3D.new()
@@ -350,6 +442,30 @@ func _build_sides(from: int, to: int, rng: RandomNumberGenerator) -> void:
 		frame.add_child(l)
 
 
+## One big building of D19Shops in this piece of road: the road points it takes.
+func _big_shop(from: int, to: int, e: float, rng: RandomNumberGenerator, houses: Array, tints: Array) -> Vector2i:
+	var what := D19Shops.kind_at(_w(from) / int(chunk_length() / STEP), e)
+	var kind: String = what[0]
+	var size: Vector3 = D19Shops.SIZE[kind]
+	var r := int(ceilf(size.x / STEP / 2.0))
+	var low := from + r + (4 if from == 0 else 0)
+	if low > to - r:
+		return Vector2i(-1, -1)
+	var j := rng.randi_range(low, to - r)
+	var out := -e * _dirs[j].cross(Vector3.UP)  # from it to the road
+	var b := Basis(Vector3.UP.cross(out), Vector3.UP, out)
+	var place := Transform3D(b, _at(j, e * (_f("half_width") + 5.5 + size.z)))
+	var node := D19Shops.make(kind, what[1])
+	node.transform = place
+	add_child(node)
+	shops.append([node, size])
+	if kind == "hotel":  # its tower has the windows of the houses
+		var h := D19Shops.TOWER
+		houses.append(Transform3D(Basis.looking_at(_dirs[j], Vector3.UP).scaled_local(Vector3(13.0, h, 25.0)), place * Vector3(0, h / 2.0, -8.0)))
+		tints.append(Color(0.7, 0.66, 0.6, 0.0) if int(what[1]) % 2 else Color(0.62, 0.66, 0.7, 0.0))
+	return Vector2i(j - r, j + r)
+
+
 ## Things on the road: reflecting studs, manholes, drains, arrows, crossings.
 func _road_details(from: int, to: int) -> void:
 	var half := _f("half_width")
@@ -367,10 +483,10 @@ func _road_details(from: int, to: int) -> void:
 			if not _is_mouth(i, e):
 				studs.append(Transform3D(b, _at(i, e * (half - 0.22), 0.02)))
 				stud_colors.append(Color(1, 0.55, 0.12) if e > 0 else Color(1, 0.12, 0.08))
-			if (i + (3 if e > 0 else 0)) % 7 == 3 and not _is_mouth(i, e):
+			if (_w(i) + (3 if e > 0 else 0)) % 7 == 3 and not _is_mouth(i, e):
 				drains.append(Transform3D(b, _at(i, e * (half - 0.2), 0.016)))
-		if i % 11 == 6:
-			covers.append(Transform3D(b.rotated(Vector3.UP, i), _at(i, [-3.4, 0.9, 4.1][(i / 11) % 3], 0.012)))
+		if _w(i) % 11 == 6:
+			covers.append(Transform3D(b.rotated(Vector3.UP, _w(i)), _at(i, [-3.4, 0.9, 4.1][(_w(i) / 11) % 3], 0.012)))
 	var stud := BoxMesh.new()
 	stud.size = Vector3(0.11, 0.03, 0.09)
 	var sm := D18Shapes.material(Color.WHITE, 0.3)
@@ -382,7 +498,7 @@ func _road_details(from: int, to: int) -> void:
 	var paint := SurfaceTool.new()
 	paint.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(from, to - 1):
-		if i % 26 == 17:  # arrows in the three lanes
+		if _w(i) % 26 == 17:  # arrows in the three lanes
 			for lane: float in [-1.0, 0.0, 1.0]:
 				_arrow_paint(paint, i, lane * half * 2.0 / 3.0)
 		if i % 60 == 45:  # a crossing with its stop line
@@ -577,8 +693,10 @@ func _step_drive_out(delta: float) -> void:
 func _hand_over() -> void:
 	intro = false
 	_ui.visible = true
+	if race:
+		race.begin()
 	_show_ui()
-	var go := _text(str(_c("go_text")), 70, Color(1, 0.85, 0.25))
+	var go := _text(str(_c("go_text") if race == null else D19Race._c("go_text")), 70, Color(1, 0.85, 0.25))
 	go.offset_top = 170
 	var t := create_tween()
 	t.tween_interval(2.0)
@@ -648,25 +766,38 @@ func _process(delta: float) -> void:
 	if intro:
 		_step_drive_out(delta)
 		return
+	if race and race.dead:
+		_t += delta
+		race.step_end(delta)
+		return
 	time += delta
 	_t += delta
-	var want := steer_input() if not over else 0.0
-	_steer = move_toward(_steer, want, delta * (_f("steer_quick") if want != 0.0 else _f("steer_back")))
+	if race == null:
+		var want := steer_input() if not over else 0.0
+		_steer = move_toward(_steer, want, delta * (_f("steer_quick") if want != 0.0 else _f("steer_back")))
 	var braking := brake() and not over
 	_step_nitro(delta, braking)
 	var power := (gas() or burning) and not braking and not over
 	_step_speed(delta, power, braking)
 	top_seen = maxf(top_seen, speed)
-	_step_steering(delta)
+	if race:
+		race.step(delta)
+		if race.dead:
+			return
+	else:
+		_step_steering(delta)
 	_push = lerpf(_push, -1.0 if braking and speed > 1.0 else (1.0 if power else 0.0), 1.0 - exp(-5.0 * delta))
 	_kick = lerpf(_kick, 1.0 if burning else 0.0, 1.0 - exp(-(6.0 if burning else 3.0) * delta))
 	_show_car(delta, braking)
-	_move_lead(delta)
+	if race:
+		race.step_lead(delta)
+	else:
+		_move_lead(delta)
 	_move_camera(delta)
 	if lights:
 		lights.follow(_i * STEP + (car.position - _points[_i]).dot(_dirs[_i]))
 	_show_ui()
-	if time >= _f("seconds") and not over:
+	if time >= (D19Race._f("seconds") if race else _f("seconds")) and not over and not (race and race.blockade):
 		_finish()
 
 
@@ -787,10 +918,10 @@ func _step_passes() -> void:
 		engine.passed(s, 0.45 + 0.55 * absf(near), speed)
 		if randf() < 0.35:
 			engine.passed(-s, 0.35, speed)
-	var gantry := int((along - 56.0) / _f("chunk"))
+	var gantry := int((along - 56.0) / (_f("chunk") if race == null else D19Race.CHUNK * D19Race.SIGN_EVERY))
 	if gantry != _passed_sign:
 		_passed_sign = gantry
-		if gantry > 0 and gantry <= (_c("signs") as Array).size():
+		if gantry > 0 and (race or gantry <= (_c("signs") as Array).size()):
 			engine.passed(0, 1.0, speed)
 
 
@@ -805,7 +936,7 @@ func _set_lead() -> void:
 	var i := int(_lead_at / STEP)
 	var k := _lead_at / STEP - i
 	var dir := _dirs[i].lerp(_dirs[i + 1], k).normalized()
-	lead.position = _points[i].lerp(_points[i + 1], k) + dir.cross(Vector3.UP) * 2.6
+	lead.position = _points[i].lerp(_points[i + 1], k) + dir.cross(Vector3.UP) * (2.6 if race == null else race.lead_side)
 	lead.rotation.y = atan2(-dir.x, -dir.z)
 	lead.speed = _lead_speed
 
@@ -830,11 +961,17 @@ func _move_camera(delta: float) -> void:
 	var share := clampf(speed / _f("top"), 0.0, 1.0)
 	var back := Vector3(sin(_cam_yaw), 0, cos(_cam_yaw))
 	var far := lerpf(5.0, 5.7, share) + maxf(_push, -0.6) * 0.35 + _kick * _n("cam_back")
+	var up := lerpf(1.95, 1.6, share)
+	if race and race.chase:  # the police behind him are seen too
+		far += race.chase.view * D19Chase._f("cam_back")
+		up += race.chase.view * D19Chase._f("cam_up")
 	var shake := _f("shake") * share * share + _n("shake") * _kick
 	if scraping:
 		shake += 0.03
+	if race:
+		shake += race.shake
 	var tremble := Vector3(sin(_t * 47.0) + sin(_t * 71.3), sin(_t * 59.0 + 1.0) + sin(_t * 83.7), 0.0) * 0.5 * shake
-	cam.position = car.position + back * far + Vector3.UP * lerpf(1.95, 1.6, share) + tremble
+	cam.position = car.position + back * far + Vector3.UP * up + tremble
 	cam.look_at(car.global_position - back * 9.0 + Vector3.UP * 0.85 + tremble * 0.5, Vector3.UP)
 	cam.rotate_object_local(Vector3.BACK, _steer * share * -0.025)
 	cam.fov = lerpf(60.0, _f("fov_fast"), share) + _kick * _n("fov")
@@ -935,15 +1072,45 @@ func _text(words: String, size: int, color: Color) -> Label:
 
 func _finish() -> void:
 	over = true
-	for b: TouchButton in _buttons.values():
-		b.visible = false
-	_speed_label.visible = false
-	_gear_label.visible = false
-	if _bar:
-		(_bar.get_parent() as Control).visible = false
+	if race:
+		race.finished()
+	_show_controls(false)
+	show_end_card()
+
+
+## The screen darkens and the last words come.
+func show_end_card() -> void:
 	var t := create_tween()
 	t.tween_property(_black, "color:a", 0.6, 1.2)
 	t.tween_callback(_show_end)
+
+
+func _show_controls(yes: bool) -> void:
+	for b: TouchButton in _buttons.values():
+		b.visible = yes
+	_speed_label.visible = yes
+	_gear_label.visible = yes
+	if _bar:
+		(_bar.get_parent() as Control).visible = yes
+
+
+## The road's middle and direction `s` metres along it.
+func road_at(s: float) -> Array:
+	var i := clampi(int(s / STEP), 0, _points.size() - 2)
+	var k := clampf(s / STEP - i, 0.0, 1.0)
+	return [_points[i].lerp(_points[i + 1], k), _dirs[i].lerp(_dirs[i + 1], k).normalized()]
+
+
+## Puts the car on the road (the race: `s` metres along, `side` from the middle).
+func put_car(s: float, side: float, turned: float) -> void:
+	var here := road_at(s)
+	var dir: Vector3 = here[1]
+	_i = clampi(int(s / STEP), 0, _points.size() - 3)
+	_side = side
+	_rel = turned
+	_road_yaw = atan2(-dir.x, -dir.z)
+	_yaw = _road_yaw + turned
+	car.position = (here[0] as Vector3) + dir.cross(Vector3.UP) * side
 
 
 func _show_end() -> void:

@@ -110,4 +110,6 @@ static func material(color: Color, rough := 0.8, metal := 0.0, glow := 0.0) -> S
 		m.emission_enabled = true
 		m.emission = color
 		m.emission_energy_multiplier = glow
+	elif color.a >= 1.0:  # Draft 19 M7: stone and plaster are rough, tin and steel shine
+		D19Look.surface(m, "tin" if metal >= 0.3 else ("stucco" if rough >= 0.6 else ""))
 	return m

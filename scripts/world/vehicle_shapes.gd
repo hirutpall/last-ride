@@ -151,5 +151,6 @@ static func material(color: Color) -> StandardMaterial3D:
 	if not _materials.has(color):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = color
+		D19Look.surface(m, D19Look.vehicle_kind(color))  # Draft 19 M7
 		_materials[color] = m
 	return _materials[color]

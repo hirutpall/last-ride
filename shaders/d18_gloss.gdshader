@@ -11,6 +11,14 @@ uniform float rough : hint_range(0.0, 1.0) = 0.2;
 uniform float gloss : hint_range(0.0, 2.0) = 1.0;
 uniform float flake : hint_range(0.0, 1.0) = 0.25;
 uniform float night : hint_range(0.0, 1.0) = 0.0;  // less to reflect, the colour stays
+uniform float look = 0.0;  // Draft 19 M7: street lamps sweep over the paint, flakes sparkle
+varying vec3 place;
+varying vec3 own;
+
+void vertex() {
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	own = VERTEX;
+}
 
 float room(vec3 r) {
 	float up = r.y;
@@ -33,4 +41,16 @@ void fragment() {
 	SPECULAR = 0.6;
 	EMISSION = vec3(seen) * fresnel * gloss * mix(vec3(1.0), vec3(0.16, 0.18, 0.26), night)
 			+ color.rgb * (seen * flake * facing * mix(1.0, 0.7, night) + 0.09 * night);
+	if (look > 0.5) {
+		ROUGHNESS = rough * 0.75;
+		SPECULAR = 0.75;
+		if (r.y > 0.02) {  // the lamps over the road (one every 24 m), seen in the roof and bonnet
+			vec2 hit = place.xz + r.xz * (7.5 / r.y);
+			float lamp = exp(-pow((fract(hit.y / 24.0) - 0.5) * 24.0 / 1.6, 2.0)) * smoothstep(0.75, 0.35, abs(abs(r.x / r.y) - 0.7));
+			EMISSION += vec3(1.0, 0.78, 0.5) * lamp * (fresnel + 0.12) * gloss * night * 1.6;
+		}
+		vec3 cell = floor(own * 260.0);
+		float speck = fract(sin(dot(cell, vec3(12.9, 78.2, 37.7))) * 43758.5);
+		EMISSION += color.rgb * step(0.965, speck) * pow(facing, 3.0) * flake * (1.0 - smoothstep(3.0, 7.0, -VERTEX.z)) * mix(0.9, 0.5, night);
+	}
 }

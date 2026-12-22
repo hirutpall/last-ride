@@ -69,6 +69,7 @@ static func make(look: Dictionary) -> D18Supercar:
 	var c := D18Supercar.new()
 	c._look = look
 	c._build()
+	D19Look.shadow(c, Vector2(1.25, 2.75))
 	return c
 
 

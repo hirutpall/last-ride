@@ -984,6 +984,8 @@ func _defeat() -> void:
 	target = null
 	velocity = Vector3.ZERO
 	rig.play(String(Config.value("d4_health", "defeat_clip")), 1.0, 0.0)
+	if D19Ragdoll.on():  # Draft 19 M9: he falls loosely, away from the last blow
+		D19Ragdoll.fall(rig, self, global_transform.basis.z * D19Ragdoll._f("push_hit"), D19Ragdoll._f("defeat_wait"))
 	fight.defeat_player()
 
 

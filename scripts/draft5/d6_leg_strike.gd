@@ -259,13 +259,32 @@ func _launch(d: D4Driver) -> void:
 	d._stop_tween()
 	d._face(-dir)  # faces Player 1 as he flies back
 	last_contact = ""
-	flights.append({"who": d, "dir": dir.normalized(), "t": 0.0, "hit": false, "drop_t": 0.0, "from_lift": 0.0})
+	# Draft 19 M9: the same flight, but his body is loose (D19Ragdoll); it meets walls itself.
+	var fly := _f("fly_time")
+	var loose := D19Ragdoll.fall(d.rig, d, dir.normalized() * _f("fly_distance") / fly * 0.85 + Vector3.UP * 4.9 * fly, 0.02, NAN, _f("fly_spin"))
+	if loose:
+		d.rig.ragdoll.gets_up = not d.out
+	flights.append({"who": d, "dir": dir.normalized(), "t": 0.0, "hit": false, "drop_t": 0.0, "from_lift": 0.0, "loose": loose})
 
 
 func _fly_step(e: Dictionary, delta: float) -> bool:
 	var d: D4Driver = e.who
 	if not is_instance_valid(d):
 		return true
+	if e.get("loose", false):
+		e.t += delta
+		if not e.hit:
+			for o in _soft_bodies() + get_tree().get_nodes_in_group("d19_people"):
+				if o == d or not is_instance_valid(o):
+					continue
+				var gap: Vector3 = o.global_position - d.global_position
+				gap.y = 0.0
+				if gap.length() < _f("body_contact") and gap.dot(e.dir) > 0.0:
+					e.hit = true
+					last_contact = (o as Node).name
+					_stagger(o as Node3D, e.dir)
+					break
+		return d.rig.ragdoll.state in ["", "rest", "back"] or float(e.t) > 1.6
 	var fly_time := _f("fly_time")
 	if e.hit:
 		# met something: drop to the ground from where he was

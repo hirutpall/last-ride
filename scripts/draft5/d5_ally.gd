@@ -68,6 +68,7 @@ func take_hit(from: Node3D, _damage := 0.0) -> bool:
 		velocity = Vector3.ZERO
 		rig.anim.speed_scale = 1.0
 		rig.play("knockdown")
+		D19Ragdoll.fall(rig, self, (global_position - from.global_position).normalized() * D19Ragdoll._f("push_hit") if D19Ragdoll.on() else Vector3.ZERO, 0.12)
 		knocked_out.emit(self)
 		return true
 	hit.emit(self)
