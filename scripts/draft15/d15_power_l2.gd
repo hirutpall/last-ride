@@ -1037,6 +1037,11 @@ func _step_throw(delta: float) -> void:
 				var extra := wrapf(_yaw(to_land) - _yaw(to_v), 0.0, TAU)
 				_throw.sweep = extra + TAU * floorf(_f("swing_turns"))
 				_throw.r0 = to_v.length()
+				_throw.ease = 2.0
+				if _throw.off and D20Hurl.on():
+					# (Draft 20) As fast as he swings him at the end, so fast he flies.
+					_throw.speed = D20Hurl.launch(d.global_position.distance_to(land), _f("swing_height"))
+					_throw.ease = clampf((_throw.speed as Vector2).length() * (_f("throw_release") - _f("throw_grab")) / (_f("swing_radius") * maxf(float(_throw.sweep), 1.0)), 1.4, 4.0)
 				_throw.skel0 = d.rig.skeleton.transform
 				d._stop_tween()
 				_others_slow(true)
@@ -1045,7 +1050,7 @@ func _step_throw(delta: float) -> void:
 			var k := clampf((_t - _f("throw_grab")) / span, 0.0, 1.0)
 			# He speeds up through the swing (ease in), the body rising and
 			# stretching out over the first part.
-			var a: float = float(_throw.a0) + float(_throw.sweep) * k * k
+			var a: float = float(_throw.a0) + float(_throw.sweep) * pow(k, float(_throw.ease))
 			var up := smoothstep(0.0, _f("swing_rise"), k)
 			var dir := _dir(a)
 			p._face(dir)
@@ -1068,10 +1073,19 @@ func _step_throw(delta: float) -> void:
 					d._update_spark()
 					d._update_icon()
 					_close(d, Vector3.UP * 1.0, _throw.land - _throw.from, "close_throw")
+					if _throw.has("speed"):
+						_finish_node().hurl(d, (_throw.land as Vector3) - (_throw.from as Vector3), _throw.speed, _throw.skel0)
 				else:
 					_spawn_car(d)
 		"flight":
 			_throw.ft += delta
+			if _throw.has("speed"):  # (Draft 20: D20Finish.hurl flies him)
+				if float(_throw.ft) >= D20Hurl.f("watch"):
+					_throw.phase = "off"
+					_others_slow(false)
+					p._execute_length = 0.0
+					_key_done = true
+				return
 			var secs := _f("throw_flight")
 			if _throw.off:
 				secs = maxf(secs, (_throw.land as Vector3).distance_to(_throw.from) / float(Config.value("d20_finish", "off_speed")))

@@ -1,7 +1,7 @@
 class_name D20Duel
 extends Node
 ## Draft 20 step 6: Player 1 against the mini boss, one on one ([d20_duel]). Made by D20Roof
-## when all 12 are down; it goes on in the same D20RoofSession, so everybody who fell lies
+## when all of them are down; it goes on in the same D20RoofSession, so everybody who fell lies
 ## where he fell.
 ##   intro   he walks forward and draws his machetes; Player 1 gets back half of his lost health
 ##   fight   D20Boss; the friends stand back (D20Friends.watching)
@@ -68,7 +68,7 @@ func _start(first: bool) -> void:
 		_health = p.health
 		_with = session.weapon.kind if session.weapon else "none"
 		_lay = session.weapon.lying.duplicate() if session.weapon else []
-		print("[D20Duel] all 12 are down: the duel. Health %.0f -> %.0f (d20_duel.gd _start; [d20_duel] heal_share)" % [before, p.health])
+		print("[D20Duel] all of them are down: the duel. Health %.0f -> %.0f (d20_duel.gd _start; [d20_duel] heal_share)" % [before, p.health])
 	if session.friends:
 		session.friends.watching = true
 	session.ending.is_over = false
@@ -77,6 +77,7 @@ func _start(first: bool) -> void:
 	roof._shade(_rig, true)
 	_rig.process_mode = Node.PROCESS_MODE_INHERIT
 	_rig.visible = true
+	D20BossMoves.give(p.rig)
 	boss = D20Boss.new()
 	boss.name = "MiniBoss"
 	boss.setup_boss(_rig)
@@ -126,9 +127,9 @@ func _intro(first: bool) -> void:
 	_t0 = Time.get_ticks_usec()
 	_cam.make_current()
 	_rig.play("walk")
-	_rig.anim.speed_scale = 1.0
+	_rig.anim.speed_scale = 1.35  # (his feet stand still on the ground at this pace)
 	var way := (p.global_position - at).normalized()
-	var from := at - way * 2.2
+	var from := at - way * 1.9
 	from.y = 0.0
 	var side := way.cross(Vector3.UP)
 	var t := 0.0

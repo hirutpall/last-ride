@@ -79,6 +79,7 @@ var _longer := 0.0
 
 ## Draft 20 (D20Taunt): numbers of the rooftop fight instead of the same keys.
 var own := {}
+var _thrown := false  # the stick has been round in this taunt
 
 
 func cooldown() -> float:
@@ -112,6 +113,7 @@ func press() -> bool:
 	_longer = 0.0 if clip == D7TauntAnim.NAME else maxf(lasts - 3.0, 0.0)
 	power = charged
 	charged = false
+	_thrown = false
 	phase = Phase.ANIMATION
 	# Draft 7 fix: the power-up kick goes to the red-glow target of this moment,
 	# even if the camera turns him off screen during the animation
@@ -399,6 +401,13 @@ func _animation_over() -> void:
 
 
 func _start_chain() -> void:
+	# Draft 20 (designer): the stick flies through all who are countered; who is left gets the chain.
+	var roof := D20Taunt.of(fight)
+	if not _thrown and roof and roof.stick_flies():
+		_thrown = true
+		_chain_due = roof.circle()
+		if _chain_due:
+			return
 	_chain_due = false
 	var list := countered.filter(func(d: D4Driver) -> bool: return is_instance_valid(d) and d.heavy_attacking())
 	if list.is_empty():

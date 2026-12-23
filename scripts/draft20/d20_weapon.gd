@@ -52,6 +52,7 @@ var held := false  # for tests: the button is held
 var away := false  # the machete is in the air (D20Throw)
 var finish: D20Finish
 var thrower: D20Throw
+var pick: D20Pick
 var lying: Array = []  # machetes on the ground: [model, seconds until he can take it]
 var planted: Array = []  # sticks standing in somebody
 var _taunted: Variant = null  # the stick he has taunted with: it breaks when the taunt is over
@@ -102,6 +103,10 @@ func watch(f: D4Fight, cam: D4Camera, h: D4Hud, places: Array) -> void:
 		thrower = D20Throw.new()
 		add_child(thrower)
 		thrower.watch(self)
+	if D20Pick.on():
+		pick = D20Pick.new()
+		add_child(pick)
+		pick.watch(self)
 	if hud:
 		for b: Node in hud._root.get_children():
 			if b is TouchButton:
@@ -141,7 +146,7 @@ func _drop(d: D20Enemy) -> void:
 	print("[D20Weapon] %s drops his machete (d20_weapon.gd _drop; [d20_machete])" % d.name)
 
 
-## Whoever is finished lets go of what he holds: a machete can be picked up, his short stick only lies there.
+## Whoever is finished lets go of what he holds: it can be picked up (his stick by its icon, D20Pick).
 func let_fall(d: D4Driver) -> void:
 	if not d is D20Enemy or not is_instance_valid(d.held):
 		return
@@ -153,6 +158,8 @@ func let_fall(d: D4Driver) -> void:
 	fight.add_child(m)
 	m.global_position = Vector3(d.held.global_position.x, 0.03, d.held.global_position.z) + d.global_basis.x * 0.45
 	m.global_rotation = Vector3(0, randf() * TAU, PI / 2.0)
+	if pick:
+		pick.fallen.append(m)
 	d.held.queue_free()
 	d.held = null
 	d.armed = ""
@@ -307,6 +314,12 @@ func _step_dance(delta: float) -> void:
 	var now := player.rig.anim.current_animation
 	if dancing and (player.state != D4Player.State.EXECUTE or fight.over):
 		_dance_over()
+	if now in ["stick/whirl", "stick/fling", "stick/caught"]:
+		_dance_time += delta * player.rig.anim.speed_scale
+		if _dance_time > 0.17:
+			_dance_time = 0.0
+			AudioCues.play("stick_swing", randf_range(1.05, 1.3))
+		return
 	if not now in ["stick/flourish", "stick/taunt"]:
 		_dance_time = 0.0
 		return
@@ -331,6 +344,8 @@ func _step_dance(delta: float) -> void:
 
 ## His taunt while he holds one (D7Taunt.press).
 func taunt_clip(usual: String) -> String:
+	if stick_held() and D20Taunt.throws():
+		return "stick/whirl"
 	return "stick/taunt" if stick_held() and D20Staff.on() else usual
 
 
@@ -371,7 +386,8 @@ func _process(delta: float) -> void:
 		_taunted = null
 	elif _taunted and not fight.taunt_chain and player.state in [D4Player.State.FREE, D4Player.State.BLOCK]:
 		_taunted = null  # (step 5: its counters still hit with it)
-		_wear_out("taunt")
+		if bool(Config.value("d20_stick", "taunt_breaks")):
+			_wear_out("taunt")
 	_was_state = player.state
 	if armed() and (player.state == D4Player.State.DEFEATED):
 		_break_soon = ""

@@ -106,6 +106,8 @@ func _physics_process(delta: float) -> void:
 	_t += delta
 	match _phase:
 		"arm":
+			if _target and is_instance_valid(_target):
+				player._turn_to(_target, 28.0, delta)  # he looks at him until it leaves his hand
 			if player.state != D4Player.State.EXECUTE:
 				_phase = ""
 			elif _t >= 0.24:
@@ -192,6 +194,8 @@ func _place(delta: float, turn := true) -> void:
 
 
 func _fly_out(delta: float) -> void:
+	if _target and is_instance_valid(_target) and player.state == D4Player.State.EXECUTE:
+		player._turn_to(_target, 20.0, delta)
 	var step := minf(_f("throw_speed") * delta, _left)
 	# Somebody else steps into its way: him then.
 	for d: Node3D in fight.drivers:

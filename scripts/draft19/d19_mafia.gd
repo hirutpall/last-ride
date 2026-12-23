@@ -68,7 +68,7 @@ func build(b: D19Blockade) -> void:
 		_keep(r, others)
 		await get_tree().process_frame
 	if D20Roof.on():
-		for c: Array in D20Roof.CAST.slice(9):
+		for c: Array in D20Roof.CAST.slice(D20Roof.NEW):
 			var r := D20Roof.make_rig(c[0], c[1])
 			D20Roof.give_weapon(r, c[2])
 			_keep(r, newcomers)

@@ -1235,10 +1235,10 @@ func _step_last(_delta: float) -> void:
 		AudioCues.play("door_slam")
 		var door := D19Course.DOOR
 		highrise._start(boss, [_on_last(door.x - 0.6, _s0(D19Course.DOOR.z)), _on_last(door.x + 3.4, _s0(D19Course.DOOR.z) + 0.6)], _f("leader_speed"), 0.0, _boss_stands)
-		if roof:  # Draft 20: three more men come out behind him
+		if roof:  # Draft 20: his eight men come out behind him
 			for i in highrise.blockade.mafia.newcomers.size():
 				var z := _s0(D19Course.DOOR.z)
-				highrise._start(highrise.blockade.mafia.newcomers[i], [_on_last(door.x - 0.6, z), _on_last(door.x + 1.5, z + 0.3 * (i - 1)), _on_last(door.x + [2.3, 1.9, 2.9][i], z + [-1.3, 1.9, -2.6][i])], _f("leader_speed"), D20Roof._f("newcomers_apart") * (i + 1), _boss_stands)
+				highrise._start(highrise.blockade.mafia.newcomers[i], [_on_last(door.x - 0.6, z), _on_last(door.x + 1.4, z + 0.2 * (i % 3 - 1)), _on_last(door.x + float(NEW_AT[i].x), z + float(NEW_AT[i].y))], D20Roof._f("newcomers_speed"), D20Roof._f("newcomers_apart") * (i + 1), _boss_stands)
 		_view_last(Vector3(door.x + 7.4, 10.15, _s0(D19Course.DOOR.z) + 2.0), Vector3(door.x + 1.0, 9.55, _s0(D19Course.DOOR.z)), 46.0, Vector3(door.x + 3.6, 11.6, _s0(D19Course.DOOR.z) + 2.4))
 		_talk(_c("leader_lines"), _face_off)
 	elif _shot == "face" and _t > _f("face_seconds") and highrise.blockade.stage == "run":
@@ -1248,6 +1248,11 @@ func _step_last(_delta: float) -> void:
 			var r := pack[i].rig
 			if not r.anim.is_playing() and r.visible:
 				r.play("pk/armed")
+
+
+## Where the mini boss's eight men stop: metres from the stairs' door; and in the picture of all.
+const NEW_AT := [Vector2(2.3, -1.3), Vector2(1.9, 1.9), Vector2(2.9, -2.6), Vector2(1.5, 3.1), Vector2(1.3, -3.6), Vector2(2.9, 3.0), Vector2(2.3, -4.4), Vector2(2.4, 4.3)]
+const NEW_FACE := [Vector2(-4.6, 298.0), Vector2(-2.0, 297.6), Vector2(-5.6, 299.4), Vector2(-6.4, 297.7), Vector2(-3.6, 296.5), Vector2(-7.4, 299.0), Vector2(-5.2, 296.4), Vector2(-0.8, 296.6)]
 
 
 func _boss_stands(r: D4Rig) -> void:
@@ -1274,7 +1279,7 @@ func _face_off() -> void:
 	if roof:
 		for i in highrise.blockade.mafia.newcomers.size():
 			var n: D4Rig = highrise.blockade.mafia.newcomers[i]
-			highrise._show(n, _on_last([-4.6, -2.0, -5.6][i], [298.0, 297.6, 299.4][i]))
+			highrise._show(n, _on_last(NEW_FACE[i].x, NEW_FACE[i].y))
 			n.rotation.y = highrise.site.basis.get_euler().y
 			n.play("fight_idle")
 	AudioCues.play("fight_start")

@@ -49,6 +49,7 @@ var _look := Vector3.ZERO
 var _shot := ""
 var _police := false  # they are on their way
 var mafia: D19Mafia  # Draft 19 M4 (null = off)
+var hangar: D21Hangar  # Draft 21
 var highrise: D19Highrise  # Draft 19 M5 (null = off)
 var _fov := 58.0
 var _lamps: Array[MeshInstance3D] = []  # the warning lights on the autos
@@ -668,10 +669,35 @@ func _talk() -> void:
 
 
 func _end(dark := 0.6) -> void:
+	if D21Hangar.on() and hangar == null:  # Draft 21: he wakes up in the hangar
+		_into_hangar()
+		return
 	stage = "end"
 	race.drive.over = true
 	race.drive.show_end_card(dark)
 	stage_changed.emit(stage)
+
+
+## Draft 21 (D21Hangar): the whole city stands still and is hidden meanwhile.
+func _into_hangar() -> void:
+	stage = "hangar"
+	stage_changed.emit(stage)
+	var drive := race.drive
+	drive.over = true
+	AudioCues.stop_all()
+	hangar = D21Hangar.new()
+	hangar.name = "Hangar"
+	get_tree().current_scene.add_child(hangar)
+	hangar.global_position = Config.value("d21_hangar", "at")
+	for c: CanvasLayer in drive.find_children("*", "CanvasLayer", true, false):  # the fight buttons
+		c.visible = false
+	hangar.finished.connect(func() -> void:
+		drive._ui.visible = true
+		drive.process_mode = Node.PROCESS_MODE_INHERIT
+		_end(1.0))
+	hangar.begin([drive])
+	drive._black.color.a = 0.0
+	drive.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 ## The talk is over (or there is none): into the high-rise (D19Highrise).
@@ -687,6 +713,10 @@ func run_away() -> void:
 
 ## SKIP AREA in the scene: on to the run into the high-rise; there: the end card.
 func skip() -> void:
+	if stage == "hangar":
+		if hangar:
+			hangar.skip()
+		return
 	if stage == "run":
 		if not highrise.skip():
 			_end()

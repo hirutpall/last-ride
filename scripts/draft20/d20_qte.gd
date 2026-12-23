@@ -530,7 +530,8 @@ func _fly_over() -> void:
 			at = Vector3(0, lerpf(0.1, 1.05, k), lerpf(0.73, -0.45, k))
 		else:
 			var f := t - 0.78
-			at = Vector3(0, 1.05 + 2.2 * f - 4.9 * f * f, -0.45 - 2.3 * f)
+			var go := Vector2(2.3, 2.2) if stops else Vector2(_f("throw_out"), _f("throw_up"))  # (gore off: onto the awning)
+			at = Vector3(0, 1.05 + go.y * f - 4.9 * f * f, -0.45 - go.x * f)
 		var tilt := 0.0 if t < 0.5 else -minf((t - 0.5) * 3.4, PI / 2.0 if stops else 60.0)
 		spin[0] = tilt
 		var floor_y := -_f("awning_below") + 0.12

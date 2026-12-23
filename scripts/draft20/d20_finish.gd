@@ -553,7 +553,7 @@ func _carry(delta: float) -> void:
 		var model: MeshInstance3D = _fly.model
 		model.reparent(d.rig.joints.get(_fly.joint), true)
 		_fly.model = null
-		fall_off(d, _dir * _f("carry_speed") * 0.55 + Vector3.UP * 1.0)
+		fall_off(d, _dir * _f("carry_speed") + Vector3.UP * 2.0)
 		last.end = "off"
 		_end_flight()
 	elif not over and k >= 1.0:
@@ -612,6 +612,27 @@ func fall_off(d: D4Driver, speed: Vector3) -> void:
 	AudioCues.play("driver_death", 0.9)
 
 
+## Thrown off the roof with all his strength (D20Hurl): `speed` = (along `way`, up) in m/s when
+## he lets go. From then on only his weight pulls at him, over the wall and down to the street.
+func hurl(d: D4Driver, way: Vector3, speed: Vector2, skel: Transform3D) -> void:
+	way.y = 0.0
+	way = way.normalized()
+	d.rig.in_air = true
+	fall_off(d, way * speed.x + Vector3.UP * speed.y)
+	_over[-1].append_array([way, skel, d.global_position.y + d.rig.position.y])
+	d.rig.position.y = 0.0
+	d.global_position.y = float(_over[-1][5])
+	d._face(-way)
+	session.power_l2._ring(d.global_position, Basis(Quaternion(Vector3.UP, way)), 2.2, 6.0, 0.35)
+	d.spark.visible = false
+	d.markers.visible = false
+	AudioCues.play("pk_land_heavy", 1.2)
+	AudioCues.play("fin_throw_whoosh", 0.75)
+	_shake(D20Hurl.f("shake"))
+	last["hurled"] = [speed, 0.0]
+	print("[D20Finish] thrown at %.1f m/s, %.0f degrees up (d20_finish.gd hurl; [d20_hurl] strength, weight)" % [speed.length(), rad_to_deg(speed.angle())])
+
+
 func _step_over_edge(delta: float) -> void:
 	for e: Array in _over.duplicate():
 		var d: Variant = e[0]
@@ -621,7 +642,11 @@ func _step_over_edge(delta: float) -> void:
 		e[1] += Vector3.DOWN * 9.8 * delta
 		e[2] += delta
 		d.global_position += e[1] * delta
-		d.rig.rotation.x += 2.4 * delta
+		if e.size() > 3:  # he turns over and over, feet first
+			var turned := float(e[2]) * TAU * D20Hurl.f("turns")
+			d.rig.skeleton.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0 - turned) * Basis(Vector3.UP, turned * 0.35), Vector3.ZERO) * (e[4] as Transform3D)
+		else:
+			d.rig.rotation.x += 2.4 * delta
 		if d.global_position.y < -_f("gone_below"):
 			d.visible = false
 			_over.erase(e)

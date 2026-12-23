@@ -78,7 +78,7 @@ static func to_duel(r: D20Roof) -> void:
 	if r.duel or r.state != "fight":
 		return
 	r._join_left = -1.0
-	r._join()
+	r._join(true)
 	for e: D20Enemy in r.enemies:
 		if not e.out:
 			e.put_out()

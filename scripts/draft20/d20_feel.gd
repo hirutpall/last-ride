@@ -134,6 +134,8 @@ func _on_hit(who: Node3D, from: Node3D, move: String, heavy: bool, _damage: floa
 
 ## Where the blow meets him: at the stick's end, or his head or belly.
 func _where(who: Node3D, move: String, stick: bool) -> Vector3:
+	if player.contact and player.contact.point != Vector3.INF and player.contact._who == who:
+		return player.contact.point  # (Draft 21 fixes: exactly where it met him)
 	var toward := player.global_position - who.global_position
 	toward.y = 0.0
 	toward = toward.normalized()
@@ -305,6 +307,12 @@ func _on_dash() -> void:
 	way.y = 0.0
 	if way.length() < _f("dash_least"):
 		return
+	burst(way)
+
+
+## The whoosh, the ring and the dust of a dash along `way` (metres).
+func burst(way: Vector3) -> void:
+	var from := player.global_position
 	AudioCues.play("feel_dash", randf_range(0.9, 1.1))
 	_ghost()
 	counts.dust += 1

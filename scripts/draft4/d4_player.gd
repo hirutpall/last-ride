@@ -80,6 +80,15 @@ var weapon: Node = null
 var lunge_pace := 0.0
 ## Draft 20: his parkour in the rooftop fight (D20Parkour; null in the yard).
 var parkour: Node = null
+## Draft 21 fixes: puts his fist, foot or weapon on the man at the moment of the blow, and
+## keeps him square to him (D20Contact; null = off).
+var contact: D20Contact = null
+## Standing still he turns to the nearest man within so many metres (0 = no; the roof sets it).
+var watch_near := 0.0
+## On the roof: the man he is fighting. He keeps facing him (foe()), whoever else hits him.
+var _foe: Node3D = null
+## Roof: this strike goes on gliding after the man until the blow lands (he may still be pushed back).
+var _after_him := false
 
 var _n := {}
 var _chain: Array = []
@@ -167,6 +176,8 @@ func _ready() -> void:
 	D18Suit.dress(rig)  # Draft 18: the navy suit, if he bought it
 	add_child(rig)
 	rig.play("fight_idle")
+	if D20Contact.on():
+		contact = D20Contact.of(self)
 
 
 ## True while he can't be hurt (dashing, dashing across to a target, or
@@ -255,7 +266,8 @@ func take_hit(from: Node3D, damage := 0.0, force := false) -> bool:
 	chain_step = 0
 	combo = 0
 	velocity = Vector3.ZERO
-	_face(from.global_position - global_position)
+	if watch_near <= 0.0 or foe() == null or foe() == from:
+		_face(from.global_position - global_position)  # (roof: a blow from the side does not turn him round)
 	rig.play("hit_head", _n.reaction_speed, 0.0)
 	stats.hits_taken += 1
 	stats.damage_taken += damage
@@ -300,6 +312,10 @@ func _physics_process(delta: float) -> void:
 		State.FREE:
 			_process_free(delta)
 		State.STRIKE:
+			if _after_him:
+				_glide_after(delta)
+			if contact and target and state_time < _hit_at + 0.12:
+				_turn_to(target, 30.0, delta)  # (he moves: the blow follows him)
 			_process_strike()
 		State.FINISHER:
 			_process_finisher()
@@ -340,6 +356,8 @@ func _physics_process(delta: float) -> void:
 				_finish()
 		State.HIT:
 			velocity = Vector3.ZERO
+			if watch_near > 0.0 and not held and rig.current().begins_with("hit"):
+				_turn_to(foe(), _n.turn_speed, delta)
 			if state_time >= _n.hit_stun:
 				_finish()
 	if state != State.STRIKE and state != State.EXECUTE:  # (Draft 6: the execution places him exactly)
@@ -363,7 +381,38 @@ func _process_free(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, yaw, clampf(_n.turn_speed * delta, 0.0, 1.0))
 		_play_loop("run" if running else "walk")
 	else:
+		if watch_near > 0.0 and fight:
+			_turn_to(foe(), _n.turn_speed, delta)
 		_play_loop("fight_idle")
+
+
+## The man he fights, within `watch_near` metres (0: nobody): the same one until he is down, too
+## far away or another is `lock_margin` metres nearer ([d20_roof]).
+func foe() -> Node3D:
+	if watch_near <= 0.0 or fight == null:
+		return null
+	var best: Node3D = null
+	var least := watch_near
+	for d: Node3D in fight.drivers:
+		if d.is_out() or d.is_down():
+			continue
+		var far := flat_distance(d.global_position, global_position) - (float(Config.value("d20_roof", "lock_margin")) if d == _foe else 0.0)
+		if far < least:
+			least = far
+			best = d
+	if best == null and is_instance_valid(_foe) and fight.drivers.has(_foe) and not _foe.is_out() and flat_distance(_foe.global_position, global_position) < watch_near:
+		return _foe  # (he lies there and nobody else is near)
+	_foe = best
+	return best
+
+
+## Turns towards `who` (flat), `speed` = how fast.
+func _turn_to(who: Node3D, speed: float, delta: float) -> void:
+	if who == null or not is_instance_valid(who):
+		return
+	var to := who.global_position - global_position
+	if Vector2(to.x, to.z).length() > 0.15:
+		rotation.y = lerp_angle(rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-speed * delta))
 
 
 func _start_strike() -> void:
@@ -372,6 +421,12 @@ func _start_strike() -> void:
 	_stop_tween()
 	var dir := move_direction()
 	target = fight.pick_target(self, dir, view)
+	if watch_near > 0.0 and dir.length() <= 0.05 and not is_instance_valid(fight.forced_target):
+		var man := foe()  # the one he faces, not whoever the camera happens to see
+		if man and man.can_be_hit():
+			target = man
+	if watch_near > 0.0 and target:
+		_foe = target
 	move = _chain[chain_step % _chain.size()]
 	if weapon:
 		move = weapon.next_move(move, target)  # Draft 20: with a stick in his hands
@@ -433,6 +488,8 @@ func _begin_dash_in(to: Vector3) -> void:
 		var hit := D4Animations.hit_time(move)
 		var rate := clampf(hit / _dash_in_time, float(Config.value("d6_lunge", "clip_speed_min")), float(Config.value("d6_lunge", "clip_speed_max")))
 		rig.play(move, rate, maxf(hit - rate * _dash_in_time, 0.0))
+		if contact:
+			contact.start(move, target, _dash_in_time)
 		stats.lunges += 1
 	else:
 		_dash_in_time = clampf(travel / _n.switch_dash_speed, 0.08, _n.switch_dash_max_time)
@@ -467,6 +524,7 @@ func _begin_strike(dir: Vector3, to: Vector3, glide: float) -> void:
 		_begin_finisher(to)
 		return
 	_stop_tween()
+	_after_him = false
 	_last_target = target
 	if _counter_move:
 		_heavy = false
@@ -501,7 +559,11 @@ func _begin_strike(dir: Vector3, to: Vector3, glide: float) -> void:
 	stats.strikes += 1
 	if target:
 		_face(to)
-		if absf(glide) > 0.05:
+		_after_him = watch_near > 0.0 and bool(Config.value("d20_roof", "glide_after"))
+		if _after_him:
+			if glide > 0.05:
+				stats.lunges += 1
+		elif absf(glide) > 0.05:
 			# Glide to striking distance (in, or a touch back if he is too close for
 			# a kick), arriving before the blow lands.
 			var stop: Vector3 = target.global_position - to.normalized() * _stop_distance(move)
@@ -513,7 +575,24 @@ func _begin_strike(dir: Vector3, to: Vector3, glide: float) -> void:
 				stats.lunges += 1
 	elif dir.length() > 0.05:
 		_face(dir)
+	if contact and target:
+		contact.start(clip_name, target, windup)
 	fight.strike_started.emit(target, move)
+
+
+## Roof: one step of the glide to striking distance from where the man is now.
+func _glide_after(delta: float) -> void:
+	var left := _hit_at - state_time
+	if not is_instance_valid(target) or left < -delta:
+		_after_him = false
+		return
+	var to := target.global_position - global_position
+	to.y = 0.0
+	var gap := to.length() - _stop_distance(move)
+	if to.length() < 0.05 or absf(gap) < 0.01:
+		return
+	var part := clampf(delta / maxf(left * 0.6, delta), 0.0, 1.0)
+	global_position += to.normalized() * clampf(gap * part, -_n.lunge_speed * delta, _n.lunge_speed * delta * 1.6)
 
 
 func _process_strike() -> void:
@@ -528,6 +607,9 @@ func _process_strike() -> void:
 			if target is D4Driver and target.d7_opening_guard():
 				target.take_strike(self, move, _heavy)  # (shrugged off: no flinch, no count)
 				return  # Draft 7 ([d7_opening]): Driver A goes on to his charge and call
+			if target is D20Boss and D20BossCounter.try_turn(target, self):
+				stats.countered += 1
+				return  # Draft 21 fixes: the mini boss turns it round
 			# Milestone 6: he may block or counter it (no warning).
 			if (target.has_meta("d7_counter_back") and target.state == D4Driver.State.SWING) or target.has_meta("d7_slipping"):
 				stats.blocked += 1
@@ -830,7 +912,7 @@ func _target_in_reach() -> bool:
 		return false
 	var to := target.global_position - global_position
 	to.y = 0.0
-	return to.length() <= _n.strike_reach
+	return to.length() <= _n.strike_reach + (float(Config.value("d20_roof", "reach_more")) if watch_near > 0.0 else 0.0)  # (roof: he had stepped back a little; D20Contact leans after him)
 
 
 func _finish() -> void:
@@ -907,6 +989,7 @@ func _begin_finisher(to: Vector3) -> void:
 	_finisher_dir.y = 0.0
 	_blow_keys = _finisher_blows(speed)
 	_blow_next = 0
+	_contact_blow()
 	var first: Dictionary = _blow_keys[0]
 	_aim_finisher(first.yaw)
 	var stop: Vector3 = target.global_position - _finisher_dir * float(first.dist)
@@ -932,12 +1015,20 @@ func _finisher_blows(speed: float) -> Array:
 		var reach := Vector2(b.left, b.forward).length()
 		keys.append({
 			"at": float(b.time) / speed,
-			"yaw": -atan2(float(b.left), float(b.forward)),
-			"dist": reach + _n.body_gap - float(Config.value("d4_finisher", "contact_depth")),
+			"yaw": -atan2(float(b.left), float(b.forward)) * (float(Config.value("d20_contact", "finisher_yaw")) if contact else 1.0),
+			"bone": String(b.bone),
+			"dist": reach + _n.body_gap - float(Config.value("d4_finisher", "contact_depth")) + (float(Config.value("d20_contact", "finisher_apart")) if contact else 0.0),
 			"clip": "hit_body" if String(b.bone).ends_with("Leg") or String(b.bone).ends_with("Foot") else "hit_head"})
 	if keys.is_empty():  # no blows listed: one blow at the clip's hit moment
 		keys.append({"at": D4Animations.hit_time("finisher") / speed, "yaw": 0.0, "dist": _stop_distance("finisher"), "clip": "hit_head"})
 	return keys
+
+
+## The limb of the next blow is put on him (D20Contact).
+func _contact_blow() -> void:
+	if contact and _blow_next < _blow_keys.size() and _blow_keys[_blow_next].has("bone"):
+		var key: Dictionary = _blow_keys[_blow_next]
+		contact.start_blow(key.bone, target, key.at, _blow_next == _blow_keys.size() - 1, float(key.at) - (float(_blow_keys[_blow_next - 1].at) if _blow_next > 0 else 0.0))
 
 
 ## Faces the driver, turned `yaw` radians to the left.
@@ -971,8 +1062,10 @@ func _process_finisher() -> void:
 			target.take_finisher(self)
 			fight.finisher_landed.emit(target)
 		else:
-			target.take_finisher_blow(self, key.clip)
+			target.take_finisher_blow(self, _blow_flinch(key))
 			fight.strike_landed.emit(target, false)
+	if contact and contact.point != Vector3.INF and state_time > contact._at + contact._hold + contact._leave:
+		_contact_blow()
 	if state_time >= _finisher_length():
 		fight.end_finisher()
 		stats.finishers += 1
@@ -982,6 +1075,15 @@ func _process_finisher() -> void:
 		chain_step = 0
 		target = null
 		_finish()
+
+
+## How he takes this blow of the finisher (D20Hurt).
+func _blow_flinch(key: Dictionary) -> String:
+	if not D20Hurt.on() or not key.has("bone"):
+		return key.clip
+	if key.clip == "hit_body":
+		return "hurt/belly"
+	return ["hurt/right", "hurt/back", "hurt/up"][_blow_next % 3]
 
 
 ## Where he should be at `t`: the next blow's spot and angle, eased in from

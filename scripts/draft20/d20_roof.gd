@@ -2,9 +2,10 @@ class_name D20Roof
 extends Node3D
 ## Draft 20: the rooftop fight ([d20_roof] in data/draft4.cfg), after the parkour's last
 ## scene (D19Parkour._face_off) or by itself (scenes/test/roof_arena.tscn).
-##   10 enemies start: 6 mafia men, 2 drivers, the pedestrian, 1 newcomer
-##   2 newcomers wait beside the mini boss and join when fewer than `join_below` still fight
-##   all 12 out -> won; Player 1 beaten -> GAME OVER, RETRY starts only this fight again
+##   it begins with everybody taking a stick (D20Grab)
+##   11 enemies start: 6 mafia men, 2 drivers, the pedestrian, 2 of the mini boss's eight men
+##   his other 6 wait beside him; `join_at_once` of them come whenever fewer than `join_below` still fight
+##   all 17 out -> won; Player 1 beaten -> GAME OVER, RETRY starts only this fight again
 ##
 ##   roof.prepare()        the bodies, one a frame (hidden)
 ##   roof.begin(frame, boss, friends)   the fight; `frame`: the middle of the roof, -Z = away from the stairs
@@ -28,15 +29,17 @@ const LOW := [[17.2, -15.95, 3.3, 0.5, 0.9, ""], [-9.25, -9.6, 1.3, 0.65, 0.9, "
 		[1.2, 7.8, 1.6, 0.45, 0.85, "ac"], [12.6, -10.0, 0.16, 1.9, 0.45, "pipe"], [-13.2, -13.0, 0.5, 1.5, 0.85, "crates"], [12.4, 7.4, 1.0, 0.6, 0.85, "crates"], [-8.6, 11.4, 1.8, 0.16, 0.45, "pipe"]]
 const PLAYER_AT := Vector3(0, 0, -11.0)
 const BOSS_AT := Vector3(-11.0, 0, 3.0)
-const RESERVES_AT := [Vector3(-9.6, 0, 4.4), Vector3(-10.6, 0, 1.2)]
+const RESERVES_AT := [Vector3(-9.6, 0, 4.4), Vector3(-10.6, 0, 1.2), Vector3(-8.4, 0, 3.0), Vector3(-11.2, 0, 5.2), Vector3(-9.0, 0, 6.2), Vector3(-9.0, 0, 0.2)]
 const FRIENDS_AT := [Vector3(2.4, 0, -17.6), Vector3(-2.2, 0, -17.8), Vector3(4.8, 0, -18.4), Vector3(-4.8, 0, -18.4)]
 const ENEMIES_AT := [Vector3(0, 0, -5.2), Vector3(-2.6, 0, -4.8), Vector3(2.6, 0, -4.8), Vector3(-4.6, 0, -3.2), Vector3(4.8, 0, -3.6), Vector3(-1.3, 0, -2.6), Vector3(1.3, 0, -2.6),
-		Vector3(6.6, 0, -1.6), Vector3(-6.6, 0, -1.6), Vector3(0, 0, -0.6)]
+		Vector3(6.6, 0, -1.6), Vector3(-6.6, 0, -1.6), Vector3(0, 0, -0.6), Vector3(2.8, 0, -0.4)]
 const STICKS_AT := [Vector3(-3.4, 0, -13.2), Vector3(3.6, 0, -12.6), Vector3(-8.4, 0, -4.0), Vector3(8.0, 0, -7.0), Vector3(-6.4, 0, 6.8), Vector3(6.0, 0, 5.2), Vector3(12.8, 0, 3.4), Vector3(0.4, 0, 11.0)]
 ## Who they are: [kind, number of his look, what he holds].
 const CAST := [["mafia", 1, "machete"], ["mafia", 2, "stick"], ["mafia", 3, "machete"], ["mafia", 4, "stick"], ["mafia", 5, "machete"], ["mafia", 6, "stick"],
-		["driver", 0, ""], ["driver", 1, ""], ["npc", 0, ""], ["mafia", 7, "machete"], ["mafia", 8, "stick"], ["mafia", 9, "machete"]]
-const START := 10
+		["driver", 0, ""], ["driver", 1, ""], ["npc", 0, ""], ["mafia", 7, "machete"], ["mafia", 8, "stick"], ["mafia", 9, "machete"],
+		["mafia", 10, "stick"], ["mafia", 11, "machete"], ["mafia", 12, "stick"], ["mafia", 13, "machete"], ["mafia", 14, "stick"]]
+const NEW := 9  # from here on they are the mini boss's own men (D19Mafia.newcomers)
+const START := 11
 
 static var _weapon_mesh := {}
 
@@ -178,6 +181,13 @@ func _start() -> void:
 		for l: DirectionalLight3D in get_tree().root.find_children("*", "DirectionalLight3D", true, false):
 			l.directional_shadow_mode = int(Config.value("d20_roof", "low_shadow_parts")) as DirectionalLight3D.ShadowMode
 	state = "fight"
+	if D20Grab.on():
+		if tries == 1:
+			var g := D20Grab.new()
+			session.add_child(g)
+			g.play(self)
+		else:
+			D20Grab.arm(self)
 	AudioCues.play("fight_start")
 	print("[D20Roof] fight %d: %d enemies, %d waiting (d20_roof.gd _start; [d20_roof])" % [tries, active(), waiting.size()])
 
@@ -246,7 +256,7 @@ func _physics_process(delta: float) -> void:
 	if duel and duel.stage in ["qte", "won"]:
 		return  # (the quick time event moves them, over the edge too)
 	var p := session.player
-	_keep_on_roof(p, p.parkour != null and p.parkour.over_it() or p.state == D4Player.State.DASH_IN)
+	_keep_on_roof(p, p.parkour != null and p.parkour.over_it() or p.state == D4Player.State.DASH_IN or (session.weapon != null and session.weapon.pick != null and session.weapon.pick.bursting()))
 	for d: Node3D in session.fight.drivers:
 		_keep_on_roof(d, d is D20Enemy and (d as D20Enemy).over_it())
 	if session.friends:
@@ -254,12 +264,13 @@ func _physics_process(delta: float) -> void:
 			_keep_on_roof(f, f.over_it())
 
 
-## The two beside the mini boss come in.
-func _join() -> void:
-	for i in waiting.size():
-		_enter(START + i, waiting[i].global_position)
-	waiting.clear()
-	session.fight.incoming = 0
+## Some of those beside the mini boss come in.
+func _join(all := false) -> void:
+	for i in (waiting.size() if all else mini(int(_f("join_at_once")), waiting.size())):
+		var r: D4Rig = waiting.pop_front()
+		_enter(_bodies.find(r), r.global_position)
+	_join_left = -1.0
+	session.fight.incoming = waiting.size()
 	reserves_joined.emit()
 	print("[D20Roof] the reserves join: %d enemies active (d20_roof.gd _join; [d20_roof] join_below)" % active())
 
@@ -318,7 +329,7 @@ func over(why: String) -> void:
 		won.emit()
 
 
-## All 12 are down: Player 1 against the mini boss (D20Duel).
+## All of them are down: Player 1 against the mini boss (D20Duel).
 func start_duel() -> void:
 	if duel or state != "fight":
 		return

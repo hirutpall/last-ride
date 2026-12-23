@@ -173,8 +173,28 @@ static func clips() -> Dictionary:
 	var dance := _keys(DANCE.map(func(r: Array) -> Array: return [r[0], r[1], STAND_SWAY * sin(deg_to_rad(float(r[2])))] + r.slice(3)), PICK)
 	out["flourish"] = [[0.0, "g", [0, 0, 0], Vector3(-0.22, -0.45, 0.4), Vector3(0.3, -0.05, 0.95), [-0.1, 0.2, 0.0]], [0.16, "pick", [0, 0, 0], Vector3(-0.22, -0.3, 0.5), Vector3(0.3, -0.05, 0.95), [-0.1, 0.2, 0.0]],
 			[0.26, "f_low", [0, 0, 0], Vector3(-0.42, 0.1, 0.16), Vector3(0.2, 0.4, -0.7), [0.0, 0.2, 0.0]]] + dance
+	out.merge(_thrown())
 	out["taunt"] = _keys(MONKEY.map(func(r: Array) -> Array: return [float(r[0]) * MONKEY_PACE] + r.slice(1)))
 	return out
+
+
+## The throwing taunt (D20Taunt): "whirl" three seconds, before him and then over his head;
+## "fling" once round himself and it leaves his hands (FLING s); "raise" the hand up for it;
+## "caught" it goes on turning over his head and comes down.
+const FLING := 0.46
+static func _thrown() -> Dictionary:
+	var spin := [[0.0, "g", 0, G[0], "W", G[1], G[2]]]
+	for i in 10:
+		spin.append([0.2 + 0.1 * i, "f_both", 6 + 6 * sin(i * 1.3), Vector3(0.05 * sin(i * 0.9), 0.36 + 0.02 * i, 0.44), "S", -45 - 85 * i, BOTH])
+	for i in 24:
+		var t := 1.24 + 0.077 * i
+		spin.append([minf(t, 3.0), "f_wide" if i == 0 else "f_high", -10 + 8 * sin(i * 0.5), Vector3(-0.28, 0.62, 0.2) if i == 0 else Vector3(-0.18, 1.0, 0.07), "H", -40 - 85 * i, ONE])
+	return {"whirl": _keys(spin),
+			"fling": _keys([[0.0, "f_high", 0, Vector3(-0.18, 1.0, 0.07), "H", 25, ONE], [0.09, "f_high", 60, Vector3(-0.3, 0.9, 0.1), "H", -40, ONE], [0.19, "f_wings", 160, Vector3(-0.68, 0.15, 0.5), "H", -60, [-0.4, 0.2, 0.0]], [0.29, "f_wings", 255, Vector3(-0.7, 0.18, 0.56), "H", -52, [-0.4, 0.2, 0.0]],
+				[0.38, "bow", 330, Vector3(-0.3, 0.34, 0.8), "H", -25, [-0.4, 0.2, 0.0]], [FLING, "bow", 368, Vector3(0.0, 0.36, 0.95), "H", 0, [-0.4, 0.2, 0.0]], [0.62, "bow", 384, Vector3(0.12, 0.3, 0.9), "H", 10, [-0.4, 0.2, 0.0]], [0.95, "g", 360, G[0], "W", G[1], [-0.1, 0.2, 0.0]]]),
+			"raise": _keys([[0.0, "g", 0, G[0], "W", G[1], [-0.1, 0.2, 0.0]], [0.16, "f_high", 0, Vector3(-0.2, 1.02, 0.12), "H", 30, ONE], [0.7, "f_high", 0, Vector3(-0.2, 1.04, 0.12), "H", 30, ONE]]),
+			"caught": _keys([[0.0, "f_high", 0, Vector3(-0.2, 1.02, 0.1), "H", 30, ONE], [0.07, "f_high", -6, Vector3(-0.18, 1.0, 0.07), "H", -55, ONE], [0.14, "f_high", -8, Vector3(-0.18, 1.0, 0.07), "H", -140, ONE], [0.21, "f_high", -6, Vector3(-0.18, 1.0, 0.07), "H", -225, ONE], [0.28, "f_high", -4, Vector3(-0.18, 0.98, 0.08), "H", -310, ONE],
+				[0.36, "tall", 0, Vector3(-0.1, 0.8, 0.26), "H", -385, [-0.2, 0.0, 0.6]], [0.5, "f_end", 0, Vector3(-0.12, 0.12, 0.45), "S", -40, [-0.3, -0.1, 0.6]], [0.85, "g", 0, G[0], "W", G[1], G[2]]])}
 
 
 # --- fluid ----------------------------------------------------------------------------------------------
@@ -185,7 +205,7 @@ static func clips() -> Dictionary:
 static func fluid(rig: D4Rig, clip: Animation, keys: Array, name: String) -> void:
 	if not on():
 		return
-	var long_one := name in ["flourish", "taunt"]
+	var long_one := name in ["flourish", "taunt", "whirl"]
 	var glide := float(Config.value("d20_staff", "glide" if long_one else "glide_strikes")) / D19Moves.STEP
 	var sway := float(Config.value("d20_staff", "sway")) * (1.0 if long_one or STRIKES.has(name) else 0.5)
 	var times := keys.map(func(k: Array) -> float: return float(k[0]))

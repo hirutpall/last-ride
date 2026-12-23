@@ -19,9 +19,9 @@ const FIVE := [Vector3(-3.2, 0, 0.1), Vector3(-2.7, 0, 1.15), Vector3(-2.6, 0, -
 const LEGS := {
 	"stand": {"thigh": [Vector3(0.16, -1, 0.16), Vector3(0.2, -1, -0.12)], "shin": [Vector3(0.02, -1, -0.1), Vector3(0.04, -1, -0.22)]},
 	"wide": {"thigh": [Vector3(0.24, -1, 0.42), Vector3(0.3, -1, -0.2)], "shin": [Vector3(0.02, -1, -0.2), Vector3(0.05, -1, -0.48)]},
-	"w1": {"thigh": [Vector3(0.1, -0.92, 0.42), Vector3(0.1, -0.94, -0.3)], "shin": [Vector3(0, -1, 0.05), Vector3(0.02, -0.85, -0.6)]},
+	"w1": {"thigh": [Vector3(0.1, -0.88, 0.5), Vector3(0.1, -0.9, -0.42)], "shin": [Vector3(0, -1, 0.1), Vector3(0.02, -0.85, -0.6)]},
 	"w2": {"thigh": [Vector3(0.1, -1, 0.02), Vector3(0.1, -0.92, 0.32)], "shin": [Vector3(0, -1, -0.08), Vector3(0, -0.75, -0.7)]},
-	"w3": {"thigh": [Vector3(0.1, -0.94, -0.3), Vector3(0.1, -0.92, 0.42)], "shin": [Vector3(0.02, -0.85, -0.6), Vector3(0, -1, 0.05)]},
+	"w3": {"thigh": [Vector3(0.1, -0.9, -0.42), Vector3(0.1, -0.88, 0.5)], "shin": [Vector3(0.02, -0.85, -0.6), Vector3(0, -1, 0.1)]},
 	"w4": {"thigh": [Vector3(0.1, -0.92, 0.32), Vector3(0.1, -1, 0.02)], "shin": [Vector3(0, -0.75, -0.7), Vector3(0, -1, -0.08)]},
 	"r1": {"thigh": [Vector3(0.1, -0.7, 0.75), Vector3(0.1, -0.85, -0.5)], "shin": [Vector3(0, -1, -0.15), Vector3(0.02, -0.4, -1)]},
 	"r2": {"thigh": [Vector3(0.1, -1, 0.05), Vector3(0.1, -0.7, 0.6)], "shin": [Vector3(0, -1, -0.3), Vector3(0, -0.4, -1)]},
@@ -56,7 +56,7 @@ const CAPS := {
 }
 const CAP_LOOPS := ["tired", "up", "upwalk", "run", "aimwalk", "stroll", "stand"]
 ## Metres a second at which the feet stand still on the ground.
-const PACE := {"cap/upwalk": 1.3, "cap/aimwalk": 1.3, "cap/stroll": 1.05, "cap/run": 4.2}
+const PACE := {"cap/upwalk": 1.36, "cap/aimwalk": 1.36, "cap/stroll": 1.2, "cap/run": 3.3}
 
 static var _cap: AnimationLibrary
 static var _pistol: Mesh

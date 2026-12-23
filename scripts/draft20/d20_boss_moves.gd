@@ -25,6 +25,13 @@ const POSES := {
 	"left_over": [{"spine": Vector3(0, 1, 0.3), "chest": Vector3(0, 1, 0.36), "neck": Vector3(0, 1, 0.05), "arm": [Vector3(-0.25, -0.05, 1), Vector3(0.7, -0.6, -0.2)], "fore": [Vector3(-0.8, 0.0, 0.6), Vector3(0.1, 0, 0.8)]}, LOW_L],
 	"right_up": [{"spine": Vector3(0, 1, -0.08), "chest": Vector3(0, 1, -0.15), "neck": Vector3(0, 1, 0.15), "arm": [Vector3(0.4, -0.5, 0.8), Vector3(0.95, 0.2, -0.5)], "fore": [Vector3(-0.3, 0.5, 0.8), Vector3(0.35, 0.6, -0.35)]}, STAND],
 	"right_over": [{"spine": Vector3(0, 1, 0.32), "chest": Vector3(0, 1, 0.4), "neck": Vector3(0, 1, 0.05), "arm": [Vector3(0.7, -0.6, -0.3), Vector3(-0.2, 0.0, 1)], "fore": [Vector3(0.1, 0, 0.8), Vector3(-0.75, 0.05, 0.65)]}, LOW_L],
+	# --- he turns a blow round; the shock punch (D20BossCounter, D20Quake) ---
+	"stop_arm": [{"spine": Vector3(0, 1, 0.14), "chest": Vector3(0, 1, 0.16), "neck": Vector3(0, 1, 0.05), "arm": [Vector3(0.05, 0.12, 1), Vector3(0.6, -0.55, -0.5)], "fore": [Vector3(-0.1, 0.45, 1), Vector3(-0.1, 0.5, 0.9)]}, STAND],
+	"wrench": [{"spine": Vector3(0.1, 1, 0.3), "chest": Vector3(0.12, 1, 0.36), "neck": Vector3(0, 1, 0.05), "arm": [Vector3(0.6, -0.35, 0.8), Vector3(0.8, -0.25, -0.85)], "fore": [Vector3(0.4, -0.25, 1), Vector3(-0.1, 0.55, 0.75)]}, LOW_L],
+	"drive": [{"spine": Vector3(0, 1, 0.42), "chest": Vector3(0, 1, 0.52), "neck": Vector3(0, 1, 0.0), "arm": [Vector3(0.6, -0.7, -0.45), Vector3(-0.02, 0.06, 1)], "fore": [Vector3(-0.1, 0.35, 0.9), Vector3(-0.02, 0.05, 1)]}, LOW_L],
+	"face": [{"spine": Vector3(0, 1, 0.24), "chest": Vector3(0, 1, 0.3), "neck": Vector3(0, 1, 0.05), "arm": [Vector3(0.6, -0.7, -0.45), Vector3(-0.05, 0.3, 1)], "fore": [Vector3(-0.1, 0.35, 0.9), Vector3(-0.05, 0.26, 1)]}, STAND],
+	"reach": [{"spine": Vector3(0, 1, 0.28), "chest": Vector3(0, 1, 0.34), "neck": Vector3(0, 1, 0.05), "arm": [Vector3(0.5, -0.75, 0.3), Vector3(0.05, 0.08, 1)], "fore": [Vector3(-0.2, 0.4, 0.9), Vector3(0.0, 0.12, 1)]}, LOW_L],
+	"pulled": [{"spine": Vector3(-0.15, 1, 0.4), "chest": Vector3(-0.25, 1, 0.5), "neck": Vector3(0, 0.85, 0.5), "arm": [Vector3(0.9, -0.35, 0.1), Vector3(0.15, -0.35, 1)], "fore": [Vector3(0.5, 0.0, 0.7), Vector3(0.3, -0.35, 1)]}, LOW_L],
 	# --- the quick time event ---
 	"bend": [{"spine": Vector3(0, 0.62, -0.8), "chest": Vector3(0, 0.12, -1), "neck": Vector3(0, 0.25, -1), "arm": [Vector3(0.95, -0.55, -0.35), Vector3(0.95, -0.4, -0.5)], "fore": [Vector3(0.6, -0.8, -0.2), Vector3(0.7, -0.6, -0.4)],
 			"thigh": [Vector3(0.24, -0.62, 0.8), Vector3(0.3, -0.7, 0.62)], "shin": [Vector3(0.0, -0.8, -0.62), Vector3(0.02, -0.7, -0.75)]}, {}],
@@ -78,6 +85,15 @@ const CLIPS := {
 		"left": [[0.0, "guard", [0, 0, 0]], [0.26, "left_up", [0, 30, 0]], [0.36, "left_up", [0, 34, 0]], [0.46, "left_over", [0, -16, 0]], [0.6, "left_over", [0, -34, 0]], [0.95, "guard", [0, 0, 0]]],
 		# red, bare hands: everything behind the right fist
 		"haymaker": [[0.0, "guard", [0, 0, 0]], [0.35, "right_up", [4, -48, 0]], [0.8, "right_up", [6, -62, 0]], [1.0, "right_over", [8, 26, 0]], [1.3, "right_over", [10, 60, 0]], [1.8, "guard", [0, 0, 0]]],
+		# he catches Player 1's arm, wrenches the weapon away and strikes (D20BossCounter)
+		"turn": [[0.0, "guard", [0, 0, 0]], [0.06, "stop_arm", [0, 0, 0]], [0.34, "stop_arm", [3, 0, 0]], [0.5, "wrench", [6, -26, 0]], [0.66, "wrench", [6, -44, 0]], [0.86, "face", [6, 22, 0]], [1.05, "face", [8, 30, 0]], [1.45, "guard", [0, 0, 0]]],
+		"turned": [[0.0, "reach", [0, 0, 0]], [0.34, "reach", [4, 0, 0]], [0.5, "pulled", [6, 14, -6]], [0.8, "pulled", [4, 18, -6]], [0.86, "snapped", [-12, 0, 0]], [1.02, "snapped", [-22, -12, 0]], [1.25, "breath", [2, 0, 0]], [1.5, "guard", [0, 0, 0]]],
+		# red, two of them: all his weight behind the fist, first the right, then the left
+		"quake": [[0.0, "guard", [0, 0, 0]], [0.32, "cocked", [6, -46, 0]], [0.82, "cocked", [12, -62, 0]], [1.0, "drive", [12, 24, 0]], [1.28, "drive", [14, 34, 0]], [1.7, "guard", [0, 0, 0]]],
+		"quake2": [[0.0, "drive", [14, 34, 0]], [0.3, "-cocked", [6, 46, 0]], [0.62, "-cocked", [12, 62, 0]], [0.8, "-drive", [12, -24, 0]], [1.1, "-drive", [14, -34, 0]], [1.55, "guard", [0, 0, 0]]],
+		# Player 1, thrown through the air by it
+		"blown": [[0.0, "snapped", [-10, 0, 0]], [0.12, "flown", [-32, 0, 0]], [0.34, "flown2", [-62, 0, 0]], [0.55, "flown", [-82, 0, 0]], [0.66, "lies", [-90, 0, 0]], [1.2, "lies", [-90, 0, 0]]],
+		"lying": [[0.0, "lies", [-90, 0, 0]], [0.5, "lies", [-90, 0, 0]]],
 	},
 	"qte": {
 		"swing": [[0.0, "guard", [0, 0, 0]], [0.32, "right_up", [2, -44, 0]], [0.6, "right_up", [4, -52, 0]], [0.78, "right_over", [4, 12, 0]], [0.95, "right_over", [6, 58, 0]], [1.5, "breath", [0, 20, 0]]],
@@ -100,7 +116,7 @@ const CLIPS := {
 	},
 }
 ## The second at which a blow lands.
-const HITS := {"leap": 1.0, "whirl": 1.0, "cross": 0.7, "right": 0.46, "left": 0.46, "haymaker": 1.0, "swing": 0.78, "back": 0.78}
+const HITS := {"leap": 1.0, "whirl": 1.0, "cross": 0.7, "right": 0.46, "left": 0.46, "haymaker": 1.0, "quake": 1.0, "quake2": 0.8, "swing": 0.78, "back": 0.78}
 const LOOPS := ["idle", "tired", "drag", "dragged", "hold", "held", "look", "thrown"]
 ## The blows of "qte/beat".
 const BEATS := [0.72, 0.94, 1.16, 1.38, 1.86]
@@ -118,7 +134,7 @@ static func give(rig: D4Rig) -> void:
 				D19Moves.extra["bo_" + p] = pose
 			var out := AnimationLibrary.new()
 			for k: String in CLIPS[lib]:
-				var clip := D19Moves._clip(rig, (CLIPS[lib][k] as Array).map(func(e: Array) -> Array: return [e[0], "bo_" + str(e[1]), e[2]]), k in LOOPS)
+				var clip := D19Moves._clip(rig, (CLIPS[lib][k] as Array).map(func(e: Array) -> Array: return [e[0], ("-bo_" + str(e[1]).substr(1)) if str(e[1]).begins_with("-") else "bo_" + str(e[1]), e[2]]), k in LOOPS)
 				if HITS.has(k):
 					clip.set_meta("hit_time", HITS[k])
 				out.add_animation(k, clip)

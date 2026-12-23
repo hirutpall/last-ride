@@ -553,12 +553,19 @@ static func _pose(rig: D4Rig, named: String) -> Dictionary:
 		foot = (foot + shin * ((0.35 + trails * 0.6) if p.has("hip") else trails * 0.25)).normalized()
 		if p.has("toes"):  # the leg one straight line, down to the toes
 			foot = (shin.normalized() + Vector3.BACK * 0.12).normalized()
+		# Who stands or walks has the whole sole on the ground, not only the heel ([d20_feet]):
+		# from the ankle to the toes it goes down, as in the standing body.
+		var flat := 0.0
+		if not p.has("hip") and Config.has_value("d20_feet", "enabled") and bool(Config.value("d20_feet", "enabled")):
+			flat = (1.0 - smoothstep(0.5, 0.85, -shin.z)) * (1.0 - smoothstep(0.25, 0.6, shin.z)) * smoothstep(0.4, 0.7, -shin.y)
+			var sole := rig._rest("LeftToeBase") - rig._rest("LeftFoot")
+			foot = foot.slerp(Vector3(0.12 * sole.z, sole.y, absf(sole.z)).normalized(), flat).normalized()
 		var fore: Vector3 = (p.fore[k] as Vector3).normalized()
 		for a: Array in [["Arm", "ForeArm", arm], ["ForeArm", "Hand", fore], ["UpLeg", "Leg", p.thigh[k]], ["Leg", "Foot", shin], ["Foot", "ToeBase", foot]]:
 			rig._aim_bone(rot, B + side + str(a[0]), B + side + str(a[1]), ((a[2] as Vector3) * mirror).normalized())
 		# On the ground with the heel up the toes stay flat.
 		if not p.has("hip") and trails > 0.3:
-			rot[B + side + "ToeBase"] = ((rot[B + side + "ToeBase"] as Quaternion) * Quaternion(Vector3.RIGHT, -trails * 0.6)).normalized()
+			rot[B + side + "ToeBase"] = ((rot[B + side + "ToeBase"] as Quaternion) * Quaternion(Vector3.RIGHT, -trails * 0.6 * (1.0 - flat))).normalized()
 	_poses[named] = rot
 	return rot
 

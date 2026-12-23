@@ -19,6 +19,10 @@ func _init() -> void:
 	loose_back = 0.0
 
 
+func _ends() -> Vector2:
+	return Vector2(LENGTH, 0.0)
+
+
 ## The point at +z, the edge at -y; the same machete as the enemies'.
 static func blade_model() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -38,6 +42,8 @@ func _make() -> void:
 
 func _turned(at: Transform3D, delta: float) -> Transform3D:
 	var z := at.basis.z.normalized()
+	if z.length() < 0.5:
+		return at  # (the hand has no size in this one frame)
 	var to := (at.origin + z * LENGTH)
 	if _tip_was != Vector3.INF and delta > 0.0:
 		var went := (to - _tip_was).slide(z)

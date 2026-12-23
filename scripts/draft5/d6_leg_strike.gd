@@ -127,6 +127,8 @@ func _begin(d: D4Driver, no: int) -> void:
 		from = maxf(hit - _f("second_windup"), 0.0)
 		p.rig.play(clip, 1.0, from)
 		p._execute_length -= from
+	if p.contact:
+		p.contact.start(clip, d, hit - from)
 	_kick_no = no
 	_clip = clip
 	_hit_at = hit - from

@@ -241,7 +241,7 @@ func take_strike(from: Node3D, move: String, is_heavy: bool, knock_out_count := 
 
 
 func _play(clip: String, speed: float, from: float) -> void:
-	if parrying and clip in ["hit_head", "hit_body"]:
+	if parrying and (clip in ["hit_head", "hit_body"] or clip.begins_with("hurt/")):
 		clip = "arm/parry"
 	if clip == "driver_punch" and armed != "" and is_instance_valid(held):
 		_cut += 1

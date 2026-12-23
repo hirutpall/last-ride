@@ -70,6 +70,12 @@ var _vehicles_age := 99.0
 ## Draft 18 (D18Escape): straight behind Player 1, him in the middle, whatever
 ## the drivers do; nearer when a wall is behind him, never swinging round.
 var chasing := false
+## Rooftop (D20RoofSession, [d20_roof] cam_*): always behind Player 1's back: the further it is
+## off, the faster it comes round; no turn to the front when somebody holds him.
+var behind := false
+var _far_smoothing := 8.0
+var _run_turn := 70.0  # degrees a second at most while he runs (else he would run in circles)
+var _side_angle := NAN
 
 
 func _ready() -> void:
@@ -145,7 +151,7 @@ func _process(delta: float) -> void:
 
 
 func _update(delta: float, snap: bool) -> void:
-	if is_instance_valid(dodge_focus) and not fight.finisher_running:
+	if is_instance_valid(dodge_focus) and not behind and not fight.finisher_running:
 		# Draft 6: the dodge close-up moves at the real pace, focus_ease times faster
 		delta *= float(Config.value("d6_combo", "focus_ease")) / maxf(Engine.time_scale, 0.05)
 	var p := fight.player
@@ -165,22 +171,24 @@ func _update(delta: float, snap: bool) -> void:
 	if _d17() and not snap:
 		# Draft 17: follow Player 1 from behind (his facing), leaning only a
 		# little towards the target; small turns are ignored (dead zone).
-		var behind := p.rotation.y
-		if target:
-			behind = lerp_angle(behind, want_yaw, float(Config.value("d17_camera", "target_pull")))
+		var back := p.rotation.y
+		if target and not behind:
+			back = lerp_angle(back, want_yaw, float(Config.value("d17_camera", "target_pull")))
+		if behind:
+			want_yaw = back
 		if chasing:
-			want_yaw = behind
-			if absf(angle_difference(_yaw, behind)) > 1.9:  # running towards the camera: turn gently
+			want_yaw = back
+			if absf(angle_difference(_yaw, back)) > 1.9:  # running towards the camera: turn gently
 				delta_turn = 0.3
-		elif absf(angle_difference(_yaw, behind)) > deg_to_rad(float(Config.value("d17_camera", "dead_zone"))):
-			want_yaw = behind
+		elif behind or absf(angle_difference(_yaw, back)) > deg_to_rad(float(Config.value("d17_camera", "dead_zone"))):
+			want_yaw = back
 		else:
 			want_yaw = _yaw
 		focus.y -= 1.2 - float(Config.value("d17_camera", "look_height"))
 	# Milestone 8: the finisher is framed from the side, so neither body hides
 	# the other.
 	var framed: Node3D = fight.finisher_target if fight.finisher_running else (close_up if is_instance_valid(close_up) else null)
-	var dodging := is_instance_valid(dodge_focus) and not fight.finisher_running and not is_instance_valid(close_up)
+	var dodging := is_instance_valid(dodge_focus) and not behind and not fight.finisher_running and not is_instance_valid(close_up)
 	_dodge_on = dodging
 	if dodging:
 		# Draft 6: from behind the driver's shoulder, looking at Player 1's face
@@ -192,9 +200,12 @@ func _update(delta: float, snap: bool) -> void:
 		var line := framed.global_position - p.global_position
 		line.y = 0.0
 		if line.length() > 0.1:
-			want_yaw = atan2(-line.x, -line.z) + deg_to_rad(float(Config.value("d4_finisher", "side_angle")))
+			want_yaw = atan2(-line.x, -line.z) + deg_to_rad(float(Config.value("d4_finisher", "side_angle")) if is_nan(_side_angle) else _side_angle)
 	var k := 1.0 if snap else _ease(_turn_smoothing * delta_turn, delta)
-	_yaw = lerp_angle(_yaw, want_yaw, k)
+	if behind and not snap and framed == null and not chasing:
+		_yaw = _come_behind(want_yaw, delta)
+	else:
+		_yaw = lerp_angle(_yaw, want_yaw, k)
 
 	# Manual turn fades back out ~2 s after the drag ends.
 	_since_drag += delta
@@ -278,6 +289,21 @@ func _update(delta: float, snap: bool) -> void:
 		_shake = maxf(_shake - delta * 0.6, 0.0)
 	global_position = pos
 	look_at(_focus, Vector3.UP)
+
+
+## (behind) One step of the way back behind him.
+func _come_behind(want: float, delta: float) -> float:
+	var p := fight.player
+	var gap := angle_difference(_yaw, want)
+	var runs: bool = p.state == D4Player.State.FREE and p.velocity.length() > 0.5
+	var rate := lerpf(_turn_smoothing, _far_smoothing, smoothstep(deg_to_rad(10.0), deg_to_rad(60.0), absf(gap)))
+	if p.state == D4Player.State.COUNTER:
+		rate = _turn_smoothing  # (he turns from one to the next)
+	var step := gap * _ease(rate, delta)
+	if runs:
+		var most := deg_to_rad(_run_turn) * delta * (0.35 if absf(gap) > 2.0 else 1.0)  # (towards the camera: gently)
+		step = clampf(step, -most, most)
+	return wrapf(_yaw + step, -PI, PI)
 
 
 ## Where the camera sits when turned to `yaw` (before lift and shake).

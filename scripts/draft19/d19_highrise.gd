@@ -402,7 +402,7 @@ func gang() -> Array[D4Rig]:
 ## The drivers and the NPC run after them; the mafia walks in briskly behind,
 ## the leader first, the others in rows of three.
 func _walks(r: D4Rig) -> bool:
-	return blockade.mafia != null and blockade.mafia.gang.has(r)
+	return blockade.mafia != null and (blockade.mafia.gang.has(r) or blockade.mafia.newcomers.has(r))
 
 
 func _row(r: D4Rig) -> int:
@@ -609,7 +609,7 @@ func _step_run(m: Dictionary, delta: float) -> void:
 		m.on = true
 		r.visible = true
 		if _walks(r) and float(m.speed) < 3.5:
-			r.play("walk", float(m.speed) / 1.4, randf() * 0.4)
+			r.play("walk", float(m.speed) / 1.3, randf() * 0.4)
 		else:
 			r.play("run", clampf(float(m.speed) / 5.0, 0.7, 1.4), randf() * 0.4)
 	var at := Vector3(r.position.x, m.y, r.position.z)

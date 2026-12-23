@@ -344,9 +344,11 @@ func take_strike(from: Node3D, move: String, heavy: bool, knock_out_count := fal
 		return  # the last driver, struck on the ground: it counts, he stays down
 	var body_moves: Array = Config.value("d4_freeflow", "body_moves")
 	last_reaction = "hit_heavy" if heavy else ("hit_body" if body_moves.has(move) else "hit_head")
-	_play(last_reaction, _n.reaction_speed, 0.0)
+	var flinch := D20Hurt.clip(rig, move, last_reaction)  # Draft 21 fixes: where he was hit
+	var pace: float = _n.reaction_speed * (float(Config.value("d20_hurt", "heavy_speed")) if heavy and flinch != last_reaction else 1.0)
+	_play(flinch, pace, 0.0)
 	_set_state(State.REACT)
-	_state_length = rig.length_of(last_reaction) / _n.reaction_speed
+	_state_length = rig.length_of(flinch) / pace
 	velocity = Vector3.ZERO
 	# Pushed back, away from the striker.
 	var away := global_position - from.global_position
@@ -1069,7 +1071,9 @@ func take_finisher_blow(from: Node3D, clip: String) -> void:
 		return
 	_stop_tween()
 	_face(from.global_position - global_position)
-	last_reaction = clip
+	last_reaction = "hit_body" if clip == "hurt/belly" else ("hit_head" if clip.begins_with("hurt/") else clip)
+	if clip.begins_with("hurt/"):
+		D20Hurt.give(rig)
 	_play(clip, float(Config.value("d4_finisher", "blow_reaction_speed")), 0.0)
 	_set_state(State.REACT)
 	_state_length = INF

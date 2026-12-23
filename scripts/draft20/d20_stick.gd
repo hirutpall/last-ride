@@ -25,6 +25,11 @@ var loose_back := 0.18  # in any other clip: held so far behind its middle (of i
 ## D20Finish: it goes exactly there (world), as much as `aimed` says; the hands follow.
 var aim := Transform3D()
 var aimed := 0.0
+## D20Contact: at the moment of a blow it is turned round his fist onto this point (world);
+## `strike_deep`: the end itself has to meet him, not just some part of it.
+var strike_at := Vector3.ZERO
+var strike_w := 0.0
+var strike_deep := false
 var stow_in := ""  # while this clip plays it is on his back
 var _stowed := 0.0
 
@@ -126,6 +131,8 @@ func _process_modification_with_delta(delta: float) -> void:
 		at = at.interpolate_with(to, smoothstep(0.0, 1.0, _w))
 		if aimed > 0.0:
 			at = at.interpolate_with(sk.global_transform.affine_inverse() * aim, aimed).orthonormalized()
+		if strike_w > 0.01:
+			at = _meet(at, sk.to_local(strike_at), (sk.get_node(D20Moves.HANDS) as Node3D).position.x)
 		var hands: Vector3 = (sk.get_node(D20Moves.HANDS) as Node3D).position
 		var way := at.basis.z
 		_onto(sk, "Right", at.origin + way * hands.x, way, _w)
@@ -142,6 +149,30 @@ func _process_modification_with_delta(delta: float) -> void:
 	model.transform = _turned(at, delta) if _stowed < 0.5 else at
 	if _stowed <= 0.0:
 		_trace(sk.global_transform * at, delta)
+
+
+## `at` turned (and drawn back a little) so that its striking end meets `to`.
+func _meet(at: Transform3D, to: Vector3, hand: float) -> Transform3D:
+	var way := at.basis.z.normalized()
+	var fist := at.origin + way * hand
+	var ends := _ends()  # how far its two ends are from its middle
+	var tip_ := at.origin + way * ends.x
+	var tail_ := at.origin + way * ends.y
+	var end := tip_ if ends.y == 0.0 or tip_.distance_to(to) <= tail_.distance_to(to) else tail_
+	var now := fist.direction_to(end)
+	var want := fist.direction_to(to)
+	var angle := now.angle_to(want)
+	if angle > 0.001 and angle < 2.4:
+		var turn := Quaternion(now.cross(want).normalized(), minf(angle, 1.9) * strike_w)
+		at = Transform3D(Basis(turn) * at.basis, fist + turn * (at.origin - fist))
+	var over := fist.distance_to(end) - fist.distance_to(to)
+	if strike_deep or over > 0.12:
+		at.origin -= want * clampf(over - (0.0 if strike_deep else 0.12), -0.3, 0.45) * strike_w
+	return at
+
+
+func _ends() -> Vector2:
+	return Vector2(_long * 0.5, -_long * 0.5)
 
 
 ## A hand onto the stick: arm and forearm reach for it, the fist closes round it.

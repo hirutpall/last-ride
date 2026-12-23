@@ -18,6 +18,7 @@ var enemy: D20Enemy
 var left := 0.0  # of the hold
 var wait := 0.0  # until the next one
 ## For tests.
+var with_button := false  # (the designer took the button and its key away)
 var counts := {"held": 0, "struck": 0, "free": 0}
 var _button: TouchButton
 var _mark: Label3D
@@ -42,7 +43,8 @@ func watch(s: D20RoofSession) -> void:
 	player = s.player
 	process_physics_priority = 12  # (after the enemies and friends)
 	wait = _f("first")
-	if not InputMap.has_action("team_attack"):
+	with_button = bool(Config.value("d20_team", "button"))
+	if with_button and not InputMap.has_action("team_attack"):
 		InputMap.add_action("team_attack")
 		var k := InputEventKey.new()
 		k.physical_keycode = OS.find_keycode_from_string(str(Config.value("d20_team", "key")))
@@ -65,7 +67,7 @@ func watch(s: D20RoofSession) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("team_attack", false, true) and player.keyboard_enabled:
+	if with_button and event.is_action_pressed("team_attack", false, true) and player.keyboard_enabled:
 		press()
 
 
@@ -89,7 +91,7 @@ func _physics_process(delta: float) -> void:
 			_look()
 	else:
 		_hold(delta)
-	_button.visible = enemy != null and _blow < 0.0 and not fight.over
+	_button.visible = with_button and enemy != null and _blow < 0.0 and not fight.over
 	_button.modulate.a = 1.0 if ready_now() else 0.45
 
 

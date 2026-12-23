@@ -59,7 +59,8 @@ func _on_strike_landed(driver: Node3D, heavy: bool) -> void:
 		_finisher_blow(driver, false)
 		return
 	var part := "spine" if driver.last_reaction == "hit_body" else "head"
-	hit_at(_contact(driver, part, fight.player), heavy)
+	var met: D20Contact = fight.player.contact
+	hit_at(met.point if met and met.point != Vector3.INF and met._who == driver else _contact(driver, part, fight.player), heavy)
 	if heavy:
 		freeze()
 
@@ -228,6 +229,9 @@ func _finisher_blow(driver: Node3D, last: bool) -> void:
 	var f := func(k: String) -> float: return float(Config.value("d4_finisher", k))
 	var part := "head" if driver.last_reaction == "hit_head" else "spine"
 	var at := _contact(driver, part, fight.player)
+	var met: D20Contact = fight.player.contact
+	if met and met.point != Vector3.INF and met._who == driver:
+		at = met.point
 	if not _d7_waves_instead():
 		_flash(at, f.call("final_flash_size" if last else "blow_flash_size"))
 		_sparks(at, int(f.call("final_sparks" if last else "blow_sparks")), f.call("blow_spark_speed"))

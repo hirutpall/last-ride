@@ -7,10 +7,13 @@ extends D20Enemy
 ##  - What puts anybody else out (Level 2, a thrown machete) takes a third of his health.
 ##  - He never goes below `quick_time_at` (15 %): there `low` is emitted and the quick time
 ##    event begins (D20Duel, D20Qte).
-##  - He falls when a third of his health is gone, and gets up again.
+##  - Ordinary blows never knock him down. A counter that takes him over a third of his health,
+##    the power-up kick, Level 2 and a thrown machete do; he gets up again.
 ##  - Two machetes: a disarm takes the left one, the next the right one; then he has his fists.
 ##  - RED blows (red "!" and "DASH"): no counter, no block, no blow stops them; only a dash.
 ##    The others can be countered (heavy "!", light spark) as an ordinary enemy's.
+##  - "quake": his shock punch, red, two in a row: each has to be dashed away from (D20Quake).
+##  - Now and then he turns a blow of Player 1 round and disarms him (D20BossCounter).
 ##  - After `patience` blows in a row he shakes them off with a red one.
 
 signal low
@@ -19,6 +22,7 @@ signal wounded(share: float)
 ## [clip, red, light, needs weapons (2, 1, 0 = any)]
 const ATTACKS := {
 	"leap": ["boss/leap", true, false, 1], "whirl": ["boss/whirl", true, false, 2], "haymaker": ["boss/haymaker", true, false, 0],
+	"quake": ["boss/quake", true, false, 0], "quake2": ["boss/quake2", true, false, 0],
 	"cross": ["boss/cross", false, false, 0], "right": ["boss/right", false, true, 0], "left": ["boss/left", false, true, 0],
 }
 
@@ -45,6 +49,8 @@ var _more := 0
 var _word: Label3D
 var _glare: MeshInstance3D
 var _planned := false
+var turn_in := 0.0  # seconds until he can turn a blow round again (D20BossCounter)
+var _landed_before := 0
 
 
 static func _c(key: String) -> float:
@@ -159,6 +165,8 @@ func _limp_speed() -> float:
 
 
 func _blow_damage() -> float:
+	if _quake():
+		return fight.player.max_health * D20Quake.f("damage_share") / float(Config.value("d7_difficulty", "damage_scale"))
 	return D4Builds.damage(build) * _c("red_damage" if red else ("heavy_damage" if heavy else "light_damage"))
 
 
@@ -177,7 +185,7 @@ func take_strike(from: Node3D, move: String, is_heavy: bool, knock_out_count := 
 	var s: Variant = fight.get_parent()
 	if s is D20RoofSession and s.rage and s.rage.active:
 		much *= 2.0
-	if _lose(much, from):
+	if _lose(much, from, knock_out_count or bool(Config.value("d20_boss", "normal_fall"))):
 		return
 	_row += 1
 	_row_left = 1.6
@@ -197,10 +205,11 @@ func take_strike(from: Node3D, move: String, is_heavy: bool, knock_out_count := 
 	var body_moves: Array = Config.value("d4_freeflow", "body_moves")
 	last_reaction = "hit_heavy" if is_heavy or knock_out_count else ("hit_body" if body_moves.has(move) else "hit_head")
 	var speed: float = _n.reaction_speed * (1.5 if _angry else 1.0)
-	_play(last_reaction, speed, 0.0)
+	var flinch := D20Hurt.clip(rig, move, last_reaction)
+	_play(flinch, speed, 0.0)
 	parrying = false
 	_set_state(State.REACT)
-	_state_length = rig.length_of(last_reaction) / speed
+	_state_length = rig.length_of(flinch) / speed
 	velocity = Vector3.ZERO
 	_push_back(from, _n.heavy_knockback if is_heavy else _n.knockback, _n.knockback_time * (2.0 if is_heavy else 1.0))
 
@@ -217,7 +226,8 @@ func _push_back(from: Node3D, far: float, seconds: float) -> void:
 
 
 ## Takes `much` of his health, never below the quick time event's share. True: it felled him.
-func _lose(much: float, from: Node3D) -> bool:
+## (`may_fall` false: an ordinary blow; he only stands worse.)
+func _lose(much: float, from: Node3D, may_fall := true) -> bool:
 	if _told:
 		return false
 	var before := ceili(hp / most * 3.0 - 0.0001)
@@ -230,6 +240,9 @@ func _lose(much: float, from: Node3D) -> bool:
 		print("[D20Boss] down to %d %%: the quick time event comes (d20_boss.gd _lose; [d20_boss] quick_time_at)" % roundi(share() * 100.0))
 		low.emit()
 	elif ceili(hp / most * 3.0 - 0.0001) < before:
+		if not may_fall:
+			rig.injury = mini(rig.injury + 1, 3)
+			return false
 		_fall(from)
 		return true
 	return false
@@ -240,7 +253,7 @@ func _fall(from: Node3D) -> void:
 		return
 	counts.falls += 1
 	knockdowns = mini(knockdowns + 1, 3)
-	rig.injury = knockdowns
+	rig.injury = maxi(rig.injury, knockdowns)
 	_row = 0
 	_angry = false
 	_more = 0
@@ -321,7 +334,7 @@ func _plan() -> void:
 		kind_ = "light"
 	match kind_:
 		"red":
-			blow = "haymaker" if b == 0 else (["leap", "whirl"].pick_random() if b == 2 else "leap")
+			blow = "quake" if D20BossCounter.on() and randf() < D20Quake.f("share") else "haymaker" if b == 0 else (["leap", "whirl"].pick_random() if b == 2 else "leap")
 		"light":
 			blow = ["right", "left"].pick_random()
 		_:
@@ -356,6 +369,10 @@ func swing() -> void:
 	_angry = false
 	counts["red" if red else ("heavy" if heavy else "light")] += 1
 	var windup := _c("red_windup" if red else ("heavy_windup" if heavy else "light_windup"))
+	if _quake():
+		windup = D20Quake.f("windup" if blow == "quake" else "windup_second")
+		_landed_before = punches_landed
+	_word.text = str(Config.value("d20_quake", "word" if blow == "quake" else "word_second")) if _quake() else str(Config.value("d20_boss", "red_word"))
 	_set_state(State.SWING)
 	_swing_done = false
 	_swing_hit_at = windup
@@ -373,7 +390,29 @@ func swing() -> void:
 	fight.driver_attack_started.emit(self, windup)
 
 
+func _quake() -> bool:
+	return blow == "quake" or blow == "quake2"
+
+
+## The shock punch: it has landed (D20Quake), or the second one follows.
+func _step_quake() -> void:
+	if punches_landed > _landed_before:
+		_landed_before = punches_landed
+		blow_landed = true
+		D20Quake.strike(self, fight.player, fight.get_parent())
+		_wait = 0.0
+	elif blow == "quake" and not blow_landed and state_time >= _swing_hit_at + D20Quake.f("between") and not _told and fight.player.state != D4Player.State.DEFEATED:
+		_set_state(State.IDLE)
+		blow = "quake2"
+		_planned = true
+		swing()
+
+
+var blow_landed := false
+
+
 func _physics_process(delta: float) -> void:
+	turn_in -= delta
 	if scripted:
 		return
 	_row_left -= delta
@@ -383,6 +422,8 @@ func _physics_process(delta: float) -> void:
 	super(delta)
 	if state == State.SWING and not _swing_done and state_time > 0.12 and time_to_blow() > 0.08:
 		_step_to_him(delta * slow)
+	elif state == State.SWING and _swing_done and _quake():
+		_step_quake()
 	elif state == State.SWING and _swing_done and _more > 0 and not dodged and state_time >= _swing_hit_at + 0.2 and not _told and fight.player.state != D4Player.State.COUNTER:
 		_more = 0
 		_set_state(State.IDLE)
@@ -391,7 +432,8 @@ func _physics_process(delta: float) -> void:
 		swing()
 	if was == State.SWING and state != State.SWING:
 		red = false
-		_wait = randf_range(_c("wait_min"), _c("wait_max")) * lerpf(0.65, 1.0, share())
+		_wait = randf_range(_c("wait_min"), _c("wait_max")) * lerpf(0.65, 1.0, share()) + (D20Quake.f("wait") if blow_landed and _quake() else 0.0)
+		blow_landed = false
 
 
 ## While he winds up he comes on, and turns with Player 1 until just before the blow.
@@ -402,7 +444,7 @@ func _step_to_him(delta: float) -> void:
 	if d > 0.05 and time_to_blow() > 0.22:
 		rotation.y = lerp_angle(rotation.y, atan2(-to.x, -to.z), clampf(8.0 * delta, 0.0, 1.0))
 	if d > _c("stand_off"):
-		global_position += to / d * minf(_c("red_step" if red else "step") * delta, d - _c("stand_off"))
+		global_position += to / d * minf((D20Quake.f("step") if _quake() else _c("red_step" if red else "step")) * delta, d - _c("stand_off"))
 
 
 func _think(delta: float) -> void:

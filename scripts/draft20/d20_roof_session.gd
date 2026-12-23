@@ -32,6 +32,16 @@ func start_roof(r: D20Roof, player_at: Vector3, look_at_: Vector3) -> void:
 	camera = D4Camera.new()
 	add_child(camera)
 	player.view = camera
+	if Config.has_value("d20_roof", "camera") and bool(Config.value("d20_roof", "camera")):  # nearer and a little lower than in the yard
+		camera._distance = D20Roof._f("cam_distance")
+		camera._height = D20Roof._f("cam_height")
+		camera._turn_smoothing = D20Roof._f("cam_turn")
+		camera._pull_back = D20Roof._f("cam_pull_back")
+		camera._current_distance = camera._distance
+		camera.behind = bool(Config.value("d20_roof", "cam_behind"))
+		camera._far_smoothing = D20Roof._f("cam_turn_far")
+		camera._run_turn = D20Roof._f("cam_run_turn")
+		camera._side_angle = D20Roof._f("cam_finisher_angle")
 	camera.begin(fight)
 	hud = D4Hud.new()
 	add_child(hud)
@@ -93,6 +103,7 @@ func start_roof(r: D20Roof, player_at: Vector3, look_at_: Vector3) -> void:
 		gags = D20Taunt.new()
 		add_child(gags)
 		gags.watch(self)
+	player.watch_near = D20Roof._f("watch_near")
 	running = true
 
 

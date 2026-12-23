@@ -5336,3 +5336,91 @@ Pictures: `docs/draft20/s5_*.jpg`.
 **To tone down on a phone:** `[d20_boss] red_glow`, `[d20_capture] men`.
 
 Pictures: `docs/draft20/s6_*.jpg`, `s7_*.jpg`.
+
+## 2026-12-23: DRAFT 21: THE HANGAR: tied up, stealth, friends freed, lorry (waiting for the designer's test)
+
+Document: `The Last Ride Draft 21 design document.md` (written by Claude at the designer's request). Pictures: `docs/draft21/`. No Blender models (a later draft), no APK (only when asked). Not committed.
+
+**What it is.** The blackout after the Mafia Boss no longer goes to TO BE CONTINUED: Player 1 wakes up tied to a chair in the hangar. Rope, sneaking, key, cage, big door, lorry, then TO BE CONTINUED.
+
+**Files**
+- `scripts/draft21/d21_hangar.gd` (`D21Hangar`): the steps (`stage`: wake, rope, sneak, key, door, lorry, ride, caught, end), walking (`_step_walk`), the one action button (`action`, `act`), `_take_down`, `throw_bolt`, `_open_cage`, `_open_big_door`, `_ride`, `_caught`, `retry`, `skip`, camera (`_step_camera`, `_film`), buttons (`_build_ui`). `SAFE` = where RETRY starts, `ROUNDS` = the guards' rounds, `CAGE_ROUND` = the cage guard's round once the cage is open.
+- `scripts/draft21/d21_guard.gd` (`D21Guard`): round, sight (`in_sight`, `_watch`), hearing (`hear`, `puzzle`), bodies found, chase, the light on the floor (`_step_sight`).
+- `scripts/draft21/d21_place.gd` (`D21Place`): the hall. `THINGS` = every container and crate [x, z, half width, half depth, height, kind]. No physics: `push_out` (walls), `sees`/`reach` (sight), `way` (paths), `see_through` (glass before the camera).
+- `scripts/draft21/d21_moves.gd` (`D21Moves`): clips `hg/sneak, wait, run, out, tied, wakes, strain, free, choke, choked, asleep, use, toss, round, watch, search, alert, drive`.
+- `scripts/draft19/d19_blockade.gd`: `_end` goes to `_into_hangar` (city hidden and stopped, its screen layers too); `skip` passes SKIP AREA on.
+- `scenes/test/hangar.tscn` + `scripts/test/d21_hangar_test.gd`: the hangar alone (F6; N next step, R again).
+
+**Settings** (`data/draft4.cfg`): `[d21_hangar]` (`enabled = false`: the old end), `[d21_guards]`, `[d21_lines]` (all lines). Easier: `[d21_guards] sight`, `angle` lower, `near_seconds`, `far_seconds`, `react` higher. Rope: `[d21_hangar] rope_taps`, `rope_back`. Camera: `cam_up`, `cam_back`, `cam_fov`. Darker or lighter: `ambient`, `lamp_energy`.
+
+**Sounds**: only cues that existed: intro_drone, intro_heartbeat, hit_cloth, fin_grab, grab_grunt, knockdown, blade_catch and stick_take (bolt), blade_take and shop_door (cage), sc_scrape and heavy_warning (big door), engine_rev, sc_start, driver_yell, driver_mumble, footstep, level_sting, choice_tick, dash_whoosh, door_slam.
+
+**Checked:** 26 rules (LOW), all ok: rope, never inside a box in 9 s of running about, seen in the open and not behind cover, bolt, take down only from behind or beside, body found, CAUGHT and RETRY, cage, door, lorry, end. A robot player played rope to lorry on HIGH in 76 s (caught once): 165 fps on the laptop, 175,633 triangles, slowest frame 23 ms. Real route rooftop duel -> Mafia Boss -> hangar -> end card with SKIP AREA at every step, HIGH (197,602 triangles) and LOW, gore on and off: ok. PLAY AGAIN removes the hangar. `tutorial.cfg` and `age.cfg` unchanged.
+**Not checked:** played by hand, touch buttons by finger, sounds by ear, a phone.
+
+**If something looks wrong:** caught too soon -> `[d21_guards]` and the log line `caught by GuardN at ...`; a guard stuck or walking through a box -> `D21Place.THINGS`, `way`; he cannot take a guard down -> `D21Hangar._victim`, `[d21_hangar] grab_reach`; fight buttons on the screen in the hangar -> `D19Blockade._into_hangar`; the city seen -> the same function and `D21Hangar.begin`; a man lies or stands crooked -> `D21Moves.CLIPS`.
+**To tone down on a phone:** three of the six lamps throw shadows on HIGH (`D21Place._lamps`; none on LOW), `[d21_guards] sight_parts`, glow on HIGH (`D21Hangar._air`), number of guards (`ROUNDS`).
+
+## 2026-12-23: Phone APK "Draft 21" (version 210)
+
+- **File:** `build/last_ride_road_phone.apk`, 100 MB, preset "Android Road Phone" (`export_presets.cfg` version/code 210, version/name "Draft 21"). Replaces version 191 "Draft 19.1"; installs over it.
+- **New since 191:** Draft 19 Milestone 9 (ragdoll), Draft 20, Draft 21.
+- **Checked:** the export finished without errors, signature good, 16 KB alignment good, every script and scene is inside, `data/draft4.cfg` is the same as in the project, no `docs/` pictures. **Not checked:** not installed or run on a phone or emulator.
+- **If it is slow on the phone:** the "To tone down on a phone" lines in the Draft 20 and Draft 21 entries, and graphics LOW in the pause menu.
+
+## 2026-12-23: Rooftop fixes from the designer's list (waiting for the designer's test)
+
+**Asked for:** blows that meet the enemies, Player 1 facing them, flinches by body part, machete throw facing, closer camera, 8 men with the mini boss, sticks grabbed at the start, a stick that is thrown as the taunt, no chatter in the group fight, nobody floating, a real throw off the roof, mini boss counters, his red shock punch (with a huge warp).
+
+- **Blows meet the body:** `scripts/draft20/d20_contact.gd` (class D20Contact; table `BLOWS` = move, what strikes, where, flinch); called by `d4_player.gd`, used by `d4_impact.gd`, `d20_feel.gd`, `d20_stick.gd`. `[d20_contact]` (also for the green finisher: `finisher_apart`). If a fist misses or an arm looks odd, check `BLOWS` and `lean`, `square`.
+- **Flinches:** `scripts/draft20/d20_hurt.gd` (clips `hurt/back, up, left, right, down, chest, belly, side_l, side_r, leg_l, leg_r`), chosen in `d4_driver.gd` / `d20_enemy.gd` / `d20_boss.gd` by `D20Hurt.clip`. `[d20_hurt] enabled`.
+- **Camera:** `d20_roof_session.gd start_roof`, `[d20_roof] camera, cam_distance, cam_height, cam_turn, cam_pull_back`.
+- **No talk in the group fight:** `d20_taunt.gd _on_taunt`, `[d20_taunt] talk`. Mini boss, quick time event and Mafia Boss lines are kept.
+- **Floating:** flat soles in all pose-made clips (`d19_moves.gd _pose`, `[d20_feet] enabled`), walking pace fits the feet (`d20_capture.gd` PACE, `d19_highrise.gd _walks`, `d20_duel.gd _intro`), a dark spot under each standing foot (`d19_blob.gd`, `shaders/d19_blob.gdshader`, `[d19_look] feet, feet_size`). This changes ALL pose clips (parkour and hangar too): if feet look wrong there, `[d20_feet] enabled = false`.
+- **More fighters:** 17 instead of 12: `d20_roof.gd` CAST, ENEMIES_AT, RESERVES_AT, `_join`; the eight behind the mini boss: `d19_mafia.gd`, `d19_parkour.gd` NEW_AT. 11 fight, 6 wait; `[d20_roof] join_below, join_at_once`.
+- **Sticks at the start:** `scripts/draft20/d20_grab.gd`, `[d20_grab]`. After RETRY they have them at once.
+- **Stick taunt:** clips `stick/whirl, fling, raise, caught` (`d20_staff.gd _thrown`), flight `d20_taunt.gd throws, stick_flies, circle`; `[d20_taunt] throws, stick_speed, hand_up`, `[d20_stick] taunt_breaks` (now false).
+- **Throw off the roof:** `scripts/draft20/d20_hurl.gd launch` (strength in joules and weight in kg give the speed: 26 m/s), the swing in `d15_power_l2.gd _step_throw` gets as fast as that, the flight is `d20_finish.gd hurl, _step_over_edge` (only gravity). `[d20_hurl] strength, weight, angle, turns, watch`. The quick time event's throw: `[d20_qte] throw_out, throw_up` (gore off: onto the awning as before).
+- **Mini boss counters:** `scripts/draft20/d20_boss_counter.gd` (asked by `d4_player.gd _process_strike`, clips `boss/turn`, `boss/turned` in `d20_boss_moves.gd`): `[d20_boss_counter] chance 0.3`, not again for `every` 7 s, never in Groom's Rage. The weapon flies away and can be taken again. If the camera or slow motion stays, check `_end`, `_give_back`, slow name `d20_turn`.
+- **Red shock punch:** `d20_boss.gd` blows `quake`, `quake2` (`_step_quake`), effect and flight `scripts/draft20/d20_quake.gd`, warp `shaders/d20_warp.gdshader`; `[d20_quake]` (`share` = how many of his red blows, `windup, windup_second`, `damage`, `fly_far`, `warp_strength, warp_radius`). A landed first punch has no second one. Slow name `d20_quake`.
+- **Checked (Windows, arena, real windows):** 12 fist blows 0 to 2 cm off, stick and machete ends meet, 6 of 6 finisher blows meet; counter bare-handed, with stick and with machete (dropped, taken again); shock punch landed, one dash (second lands), two dashes (no damage), gore off; duel rules 18 of 18; stick rules; machete rules; RETRY; stick scene HIGH 603,314 / LOW 141,827 triangles, 86 / 103 fps; duel HIGH 433,000 triangles, 109 fps; yard fight; hangar played by the test; real way from the parkour to the fight, and from the duel to the hangar; Mafia Boss scene.
+- **Not checked:** phone or emulator (not asked for), parkour by eye after the flat soles, how hard the shock punch feels to a player.
+- **To tone down on a phone:** `[d20_quake] warp_strength = 0`, fewer `cracks` and `stones`, smaller `wave_radius`; `[d20_roof] join_below, join_at_once` (fewer men at once); `[d19_look] feet = 0`; `[d20_contact] enabled`, `[d20_hurt] enabled`.
+
+## 2026-12-23: Phone APK "Draft 21.1" (version 211)
+
+- **File:** `build/last_ride_road_phone.apk`, 100 MB, preset "Android Road Phone" (`export_presets.cfg` version/code 211). Replaces version 210; installs over it. New: the rooftop fixes above.
+- **Checked:** the export finished without errors, signature, 16 KB alignment, the new scripts and the warp shader are inside, `data/draft4.cfg` is the same as in the project. **Not checked:** not installed or run on a phone or emulator.
+
+## 2026-12-23: Rooftop: camera locked behind Player 1, he faces his man (waiting for the designer's test)
+
+- **Causes found by measuring a fight:** (1) every hit turned Player 1 at once to whoever hit him, and the clip `hit_head` twisted his body 60 degrees away; (2) the camera was too slow for these turns, leaned to the target and went to his front when somebody grabbed him: more than 45 degrees off his back in 15 to 26 % of the time; (3) "stand square" worked only with bare hands; (4) some blows missed by 1 to 13 cm.
+- **He keeps one man:** `scripts/draft4/d4_player.gd foe()` (used in `take_hit`, `_start_strike`, `_process_free`, state HIT); `[d20_roof] watch_near 9, lock_margin 1.5, reach_more 0.35`. Pushing the stick at somebody else still changes the target.
+- **Camera:** `scripts/draft4/d4_camera.gd behind, _come_behind`, set in `d20_roof_session.gd start_roof`; `[d20_roof] cam_behind, cam_turn, cam_turn_far, cam_run_turn, cam_finisher_angle`. Only on the roof; the yard camera is unchanged. The combo close-up on his face (Draft 6) is off on the roof, its slow motion stays.
+- **The strike glides after the man:** `scripts/draft4/d4_player.gd _begin_strike, _glide_after`, `[d20_roof] glide_after`. Before, he glided to where the man WAS; when the last punch had just pushed him back, crosses and hooks stopped 18 to 30 cm short.
+- **Body square to the man** also with stick or machete and while he is hit: `scripts/draft20/d20_contact.gd` SQUARE, `[d20_contact] square`.
+- **If X looks wrong:** camera too quick: lower `cam_turn_far`; turns too much while running: lower `cam_run_turn`; he does not change to a nearer man: lower `lock_margin`.
+- **Checked:** scripted fights of 22 to 26 s with stick, machete, bare hands and against the mini boss: camera more than 45 degrees off 0 to 8 % of the time, at most 0.5 s in a row; hips about 20 degrees off while hit; bare-handed blows in those fights 0 to 9 cm off, one hook 14 cm; 12 single fist blows 0 to 8 cm; duel rules, yard fight, stick taunt, finisher. Weapon contact is seen in pictures only: `D20Contact.miss` is not updated by weapon blows. The blow test must switch `[d20_grab]` off (that scene moves Player 1 to his stick). **Not checked:** by hand, on a phone. The APK 211 does not have this yet.
+
+## 2026-12-23: Rooftop: pick-up icons, tougher mini boss, no TEAM ATTACK button (waiting for the designer's test)
+
+- The camera and facing fix above is approved by the designer.
+- **TEAM ATTACK button and key C removed:** `[d20_team] button = false`, `scripts/draft20/d20_team.gd with_button`. Friends still hold a man now and then ("HIT HIM"); an ordinary blow of Player 1 fells him.
+- **Mini boss** (`scripts/draft20/d20_boss.gd`): `[d20_boss] health` 30 -> 50. Ordinary blows, also the last one of a combo, never knock him down (`_lose` may_fall, `[d20_boss] normal_fall`). Still knocking him down: a counter that takes him over a third of his health, the power-up kick, Level 2, a thrown machete. The last three still take a third (now 16.7).
+- **Shock punch:** `[d20_quake] damage_share = 0.4`: 320 of Player 1's 800 health (was `damage`, 48). Two dashes still avoid it.
+- **Pick-up icons:** `scripts/draft20/d20_pick.gd` (new), `[d20_pick]`: a round icon over every stick and machete within 16 m, at most 6. Tap, click or key C (the nearest, marked "C"; no letter on a touch screen): `go` bursts there, over obstacles, whoosh and dust from `d20_feel.gd burst`, and picks it up. With a weapon in hand only the other kind has icons; the old one is put down (`put_down`). Sticks of fallen men can be taken this way too (`d20_weapon.gd let_fall`, `fallen`). Icons are hidden under other buttons and the walking stick, in close-ups and in the stick dance. Nothing can hit him during the burst.
+- **If X looks wrong:** too many icons: `icons`, `far`; too small or big: `size`, `far_scale`; burst too fast: `speed`; he goes into a crate: `d20_roof.gd _keep_on_roof` (bursting).
+- **Phone:** the icons are 6 small 2D buttons; lower `icons` if needed.
+- **Checked:** LOW and HIGH: click on an icon, key C, swap, over the crates, a stick that is gone meanwhile; duel rules (12 ordinary blows over a third: no fall); shock punch at once and as the second one; a normal fight; no team button. The duel rules failed once from "beaten: end screen" on (the test's one blow did not hit; reason not found), then passed 4 times. **Not checked:** by hand, touch on a phone. Not in APK 211.
+
+## 2026-12-23: Phone APK "Draft 21.2" (version 212) and commit
+
+- **File:** `build/last_ride_road_phone.apk`, 100 MB, preset "Android Road Phone" (`export_presets.cfg` version/code 212). Replaces version 211; installs over it. New: camera and facing fix, pick-up icons, tougher mini boss, no TEAM ATTACK button.
+- **Checked:** no export errors, signature good, aligned, the new scripts and the same `draft4.cfg` are inside; on the laptop the real route from the rooftop to the hangar (LOW) and the entry (HIGH). **Not checked:** on a phone or emulator.
+- **To tone down on a phone (Draft 21 and the rooftop fixes), heaviest first:**
+  1. men at once: `[d20_roof] join_below, join_at_once`;
+  2. the shock punch: `[d20_quake] warp_strength` (0 = the wave that bends the picture is off), `wave_radius`, `cracks`, `stones`;
+  3. hangar: lamp shadows on HIGH (`d21_place.gd _lamps`), glow (`d21_hangar.gd _air`), `[d21_guards] sight_parts, sight_parts_low`, number of guards (`ROUNDS`);
+  4. fists and feet put on the man: `[d20_contact] enabled`, `[d20_hurt] enabled`, `[d20_feet] enabled`;
+  5. small: `[d20_pick] icons`, `[d19_look] feet = 0`.
+  First of all: graphics LOW in the pause menu.
