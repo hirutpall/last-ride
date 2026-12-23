@@ -43,6 +43,7 @@ var _passed := 0
 ## The start: the car drives itself out of the side lane onto the road, then the
 ## player takes over (`taken_over`).
 signal taken_over
+var go_label: Label  # "KEEP UP WITH ARJUN!", a few seconds
 var intro := false
 var _out := Curve3D.new()
 var _out_at := 0.0
@@ -698,6 +699,7 @@ func _hand_over() -> void:
 	_show_ui()
 	var go := _text(str(_c("go_text") if race == null else D19Race._c("go_text")), 70, Color(1, 0.85, 0.25))
 	go.offset_top = 170
+	go_label = go
 	var t := create_tween()
 	t.tween_interval(2.0)
 	t.tween_property(go, "modulate:a", 0.0, 0.6)
@@ -1079,9 +1081,12 @@ func _finish() -> void:
 
 
 ## The screen darkens and the last words come.
-func show_end_card() -> void:
+## `dark`: how black the picture behind the words gets (1 = all black: Draft 20).
+func show_end_card(dark := 0.6) -> void:
 	var t := create_tween()
-	t.tween_property(_black, "color:a", 0.6, 1.2)
+	if dark >= 1.0:
+		_black.color.a = 1.0
+	t.tween_property(_black, "color:a", dark, 1.2)
 	t.tween_callback(_show_end)
 
 

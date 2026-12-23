@@ -220,6 +220,10 @@ func pick_target() -> D4Driver:
 ## The built finishers (those with a _fin_<name> function).
 func available() -> Array:
 	var out: Array = []
+	if _on_boss():
+		return ["power_punch"]  # Draft 20 step 6: he loses a third of his health, nothing else
+	if _armed():
+		return ["weapon"]  # Draft 20: thrown (D20Finish)
 	for n: String in (Config.value("power_taunt_l2", "finishers") if GoreSettings.gore() else Config.value("d18_age", "gore_off_finishers")):
 		if has_method("_fin_" + n):
 			out.append(n)
@@ -243,6 +247,11 @@ func pick_finisher() -> String:
 	return list.pick_random()
 
 
+## Draft 20 step 6: the mini boss is the only one left.
+func _on_boss() -> bool:
+	return fight.drivers.any(func(d: Variant) -> bool: return is_instance_valid(d) and d is D20Boss and not d.out)
+
+
 # --- Running a finisher -----------------------------------------------------------
 
 func _start(name_: String, d: D4Driver) -> void:
@@ -251,6 +260,8 @@ func _start(name_: String, d: D4Driver) -> void:
 		return
 	running = name_
 	victim = d
+	if d is D20Boss and p.weapon and p.weapon.stick:
+		p.weapon.stick.stow_in = _s("punch_clip")  # (what he holds hangs on his back meanwhile)
 	stage = ""
 	last_finisher = name_
 	played.append(name_)
@@ -335,6 +346,8 @@ func _end() -> void:
 	_light(false)
 	_others_slow(false)
 	running = ""
+	if fight.player.weapon and fight.player.weapon.stick:
+		fight.player.weapon.stick.stow_in = D7TauntAnim.NAME
 	_hold_countdown = false
 	fight.countdown_hold = false
 	if is_instance_valid(victim):
@@ -346,7 +359,7 @@ func _end() -> void:
 
 
 func _gore() -> bool:
-	return _b("gore") and GoreSettings.on("blood")  # (Draft 15: the pause menu's GORE page)
+	return not victim is D20Boss and _b("gore") and GoreSettings.on("blood")  # (Draft 15: the pause menu's GORE page)
 
 
 ## gore = false: the cut-away (a dark silhouette flash over the screen).
@@ -926,6 +939,42 @@ var _focus_before := []
 var _focus_speed_before := 1.0
 
 
+## Draft 20 step 4: with a stick or machete in his hand his Level 2 is the throw.
+func _finish_node() -> D20Finish:
+	var w: Variant = fight.player.weapon
+	return w.finish if w else null
+
+
+func _armed() -> bool:
+	return _finish_node() != null and fight.player.weapon.armed()
+
+
+func _fin_weapon(d: D4Driver) -> void:
+	_finish_node().l2_begin(d, self)
+
+
+func _step_weapon(delta: float) -> void:
+	if not _key_done and _finish_node().l2_step(delta):
+		_key_done = true
+
+
+## Draft 20: on the roof there is no road: over the nearest edge with him.
+func _over_edge() -> Vector3:
+	var roof: Variant = session.get("roof")
+	if not roof is D20Roof or _finish_node() == null:
+		return Vector3.INF
+	var from := fight.player.global_position + Vector3.UP
+	var best := INF
+	var land := Vector3.INF
+	for i in 24:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 24.0)
+		var w: Dictionary = roof.wall_on(from, dir)
+		if not w.high and float(w.far) < best:
+			best = w.far
+			land = fight.player.global_position + dir * (best + 0.9)
+	return land
+
+
 func _fin_throw(d: D4Driver) -> void:
 	_approach(d, _s("throw_clip"), _f("throw_stand"))
 	d._loop("stunned", float(Config.value("d5_taunt", "stunned_speed")))
@@ -970,6 +1019,11 @@ func _step_throw(delta: float) -> void:
 				var along := clampf((d.global_position - fr.c).dot(fr.fwd), -_f("throw_along_max"), _f("throw_along_max"))
 				var land: Vector3 = fr.c + fr.fwd * along + fr.side * _f("car_lane")
 				land.y = d.global_position.y
+				var off := _over_edge()
+				_throw.off = off != Vector3.INF
+				if _throw.off:
+					fight.player.weapon.let_fall(d)
+					land = off
 				_throw.land = land
 				_throw.frame = fr
 				_throw.centre = p.global_position
@@ -1007,14 +1061,32 @@ func _step_throw(delta: float) -> void:
 				_throw.ft = 0.0
 				_throw.from = d.global_position
 				AudioCues.play("fin_throw_whoosh")
-				_spawn_car(d)
+				if _throw.off:
+					D20Blade.give_victim(d.rig)
+					_kill(d, "vic/flown")
+					d.set_physics_process(false)
+					d._update_spark()
+					d._update_icon()
+					_close(d, Vector3.UP * 1.0, _throw.land - _throw.from, "close_throw")
+				else:
+					_spawn_car(d)
 		"flight":
 			_throw.ft += delta
-			var k := clampf(float(_throw.ft) / _f("throw_flight"), 0.0, 1.0)
+			var secs := _f("throw_flight")
+			if _throw.off:
+				secs = maxf(secs, (_throw.land as Vector3).distance_to(_throw.from) / float(Config.value("d20_finish", "off_speed")))
+			var k := clampf(float(_throw.ft) / secs, 0.0, 1.0)
 			d.global_position = (_throw.from as Vector3).lerp(_throw.land, k)
-			d.rig.position = Vector3(0, lerpf(_f("swing_height"), 0.1, k) + sin(k * PI) * 0.7, 0)
+			d.rig.position = Vector3(0, lerpf(_f("swing_height"), 0.1, k) + sin(k * PI) * (1.5 if _throw.off else 0.7) + (1.1 * k if _throw.off else 0.0), 0)
 			_lay(d, Basis(Vector3.FORWARD, k * PI * 0.6) * Basis(Vector3.RIGHT, -PI / 2.0))
-			if k >= 1.0:
+			if k >= 1.0 and _throw.off:
+				_throw.phase = "off"
+				_others_slow(false)
+				var way: Vector3 = (_throw.land as Vector3) - (_throw.from as Vector3)
+				_finish_node().fall_off(d, way.normalized() * 5.0 + Vector3.DOWN * 1.0)
+				p._execute_length = 0.0
+				_key_done = true
+			elif k >= 1.0:
 				_throw.phase = "lying"
 				# Player 1 stays safe (EXECUTE) until the crush: the clip is over
 				# before the car comes.
@@ -1552,6 +1624,8 @@ var _pulse_hit: Array = []
 
 
 func _pulse_color() -> Color:
+	if running == "weapon" and fight.player.weapon.stick_held():
+		return Config.value("d20_finish", "pulse_color")  # Draft 20: yellow before the stick flies
 	if Config.has_value("d17_pulse", "enabled") and bool(Config.value("d17_pulse", "enabled")) and Config.has_value("d17_pulse", "color"):
 		return Config.value("d17_pulse", "color")
 	return Config.value("power_taunt_l2", "pulse_color")

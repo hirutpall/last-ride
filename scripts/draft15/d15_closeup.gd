@@ -91,6 +91,9 @@ func _process(_delta: float) -> void:
 	var point := _fixed
 	if is_instance_valid(_target):
 		point = point.lerp(_target.global_position + _offset, 0.5)
+	var down := _shot.origin.direction_to(point)
+	if absf(down.y) > 0.96:  # Draft 20: he falls off the roof under the camera: it does not follow all the way
+		point = _shot.origin + Vector3((down.x if Vector2(down.x, down.z).length() > 0.01 else 0.01), 0, down.z).normalized() * 0.28 + Vector3.UP * signf(down.y) * 0.96
 	var shot := Transform3D(Basis(), _shot.origin).looking_at(point, Vector3.UP)
 	match _phase:
 		"in":

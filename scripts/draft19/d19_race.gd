@@ -33,6 +33,8 @@ var lane := 0  # -1, 0, 1
 var hits := 0
 var perfects := 0
 var laps := 0
+var _skip: Button  # SKIP RACE
+var _skipping := false
 var dead := false
 var _loose := false  # he flies as a loose body (D19Ragdoll)
 var over := false  # game over is shown
@@ -232,6 +234,7 @@ func begin() -> void:
 		(drive._buttons.LEFT as TouchButton).pressed.connect(swerve.bind(-1))
 		(drive._buttons.RIGHT as TouchButton).pressed.connect(swerve.bind(1))
 	_ui.visible = true
+	_skip.visible = blockade != null and bool(_c("skip_button"))
 	_show_hits()
 	if chase:
 		chase.begin()
@@ -289,6 +292,54 @@ func _threat() -> Dictionary:
 			if best.is_empty() or float(v.at) < float(best.at):
 				best = v
 	return best
+
+
+## SKIP RACE (button; also on the GAME OVER card): black for a moment, then right before
+## the first row of autos, so the cutscene starts by itself ([d19_race] skip_*).
+func skip_to_scene() -> void:
+	if blockade == null or drive.intro or drive.over or drive.time <= 0.0 or _skipping:
+		return
+	if blockade.stage == "drive" and blockade.first - at < _f("skip_before"):
+		return  # (nearly there)
+	if not blockade.stage in ["", "drive"]:
+		return
+	_skipping = true
+	_skip.visible = false
+	drive._black.color.a = 1.0
+	if dead and not retry():
+		_skipping = false
+		drive._black.color.a = 0.0
+		return
+	drive._black.color.a = 1.0
+	_skip.visible = false  # (RETRY shows both again)
+	if is_instance_valid(drive.go_label):
+		drive.go_label.visible = false
+	for who in ["near_miss", "third_crash"]:
+		D17GameSpeed.clear(who)
+	if chase:
+		chase.finished()
+	for v: Dictionary in vehicles.duplicate():
+		_remove(v)
+	_rows.clear()
+	_note.modulate.a = 0.0
+	drive.time = maxf(drive.time, _f("seconds") - D19Blockade._f("place_before"))
+	if blockade.stage == "":
+		blockade.place()
+	at = blockade.first - _f("skip_before")
+	side = lane * LANE
+	_slide = 0.0
+	_spin = 0.0
+	drive.speed = D19Blockade._f("approach_speed")
+	drive._lead_at = blockade.first - _f("skip_before") * 0.5
+	drive._lead_speed = drive.speed
+	drive.put_car(at, side, 0.0)
+	drive._cam_yaw = drive._yaw
+	drive._set_lead()
+	print("[D19Race] SKIP RACE: %d m before the blockade (d19_race.gd skip_to_scene; [d19_race] skip_*)" % int(blockade.first - at))
+	var tween := create_tween()
+	tween.tween_interval(0.25)
+	tween.tween_property(drive._black, "color:a", 0.0, 0.35)
+	tween.tween_callback(func() -> void: _skipping = false)
 
 
 func step(delta: float) -> void:
@@ -791,6 +842,15 @@ func show_game_over(title: String, text: String) -> void:
 	b.offset_bottom = 740
 	b.pressed.connect(retry)
 	_end_ui.add_child(b)
+	if blockade and blockade.stage in ["", "drive"] and bool(_c("skip_button")):
+		var s := b.duplicate(0) as Button
+		s.name = "SkipRace"
+		s.text = str(_c("skip_text"))
+		s.offset_top = 770
+		s.offset_bottom = 850
+		s.add_theme_font_size_override("font_size", 32)
+		s.pressed.connect(skip_to_scene)
+		_end_ui.add_child(s)
 	game_over.emit()
 
 
@@ -900,6 +960,19 @@ func _build_ui() -> void:
 		_boxes.append(b)
 	if chase:
 		chase.build_ui(_ui)
+	_skip = Button.new()
+	_skip.name = "SkipRace"
+	_skip.text = str(_c("skip_text"))
+	_skip.focus_mode = Control.FOCUS_NONE
+	_skip.add_theme_font_size_override("font_size", 28)
+	_skip.anchor_left = 1.0
+	_skip.anchor_right = 1.0
+	_skip.offset_left = -230
+	_skip.offset_right = -30
+	_skip.offset_top = 210
+	_skip.offset_bottom = 274
+	_skip.pressed.connect(skip_to_scene)
+	_ui.add_child(_skip)
 	_note = drive._text("", 48, Color.WHITE)
 	_note.offset_top = 290
 	_note.modulate.a = 0.0

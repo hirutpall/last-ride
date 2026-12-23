@@ -546,9 +546,12 @@ func _make_fight(player_at: Vector3, driver_at: Vector3) -> void:
 		wedding.name = "WeddingFight"
 		d4.add_child(wedding)
 		wedding.begin(d4)
+		d4.upgrade()  # Draft 20: the hand-to-hand fighting of the rooftop
 		wedding.won.connect(_start_escape)
 		d4.restart_requested.connect(_retry_fight)
 		return
+	if d4 is D5Session:
+		d4.upgrade()
 	d4.restart_requested.connect(_restart)
 
 

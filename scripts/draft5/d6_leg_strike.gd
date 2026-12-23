@@ -90,6 +90,9 @@ func pick(exclude: Node3D = null) -> D4Driver:
 ## The charged taunt's animation is over: the kick (at `forced` if given:
 ## tests and debugging; else the red-glow target).
 func start(forced: D4Driver = null) -> void:
+	var roof := D20Taunt.of(fight)
+	if forced == null and roof and roof.circle():
+		return  # Draft 20: the machete goes round instead
 	var d := forced if forced and is_instance_valid(forced) and not forced.out else pick()
 	# Draft 7 fix: the target he had when he pressed the power-up taunt, even
 	# if he went off screen since (the red glow follows the camera)
@@ -112,7 +115,7 @@ func start(forced: D4Driver = null) -> void:
 ## before its blow so it follows quickly.
 func _begin(d: D4Driver, no: int) -> void:
 	var p := fight.player
-	var clips: Array = Config.value("d6_taunt", "kicks")
+	var clips := _kicks()
 	var clip := String(clips[mini(no, clips.size()) - 1])
 	if no > 1 and p.state == D4Player.State.EXECUTE:
 		p._finish()  # the first kick's follow-through is cut
@@ -146,6 +149,13 @@ func _begin(d: D4Driver, no: int) -> void:
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
+## Draft 20: with a stick in his hands it is the stick, against the chest.
+func _kicks() -> Array:
+	var roof := D20Taunt.of(fight)
+	var own: Array = roof.kicks() if roof else []
+	return Config.value("d6_taunt", "kicks") if own.is_empty() else own
+
+
 ## The second victim: the enemy the first kick didn't hit (red glow first,
 ## else the nearest), within second_range metres of Player 1.
 func _second_target() -> D4Driver:
@@ -177,7 +187,7 @@ func _physics_process(delta: float) -> void:
 	if not _hit_done and _t >= _hit_at:
 		_hit_done = true
 		_kick(victim)
-		if _kick_no < (Config.value("d6_taunt", "kicks") as Array).size():  # Draft 7: one kick per entry in [d6_taunt] kicks
+		if _kick_no < _kicks().size():  # Draft 7: one kick per entry in [d6_taunt] kicks
 			_second_at = _t + _f("second_after")
 	if _kick_no >= 1 and _second_at >= 0.0 and _t >= _second_at:
 		_second_at = -1.0
@@ -199,13 +209,23 @@ func _kick(d: D4Driver) -> void:
 	strikes += 1
 	kicked.append(d)
 	d.stun(false)
+	var roof := D20Taunt.of(fight)
+	var with_stick := roof != null and not roof.kicks().is_empty()
+	if roof:
+		roof.power_blow(d)
+	if with_stick:
+		roof.chest_blow(d)
 	if GoreSettings.blood_on() and execution:
-		var knee: Node3D = d.rig.joints.get("l_knee")
+		var knee: Node3D = d.rig.joints.get("chest" if with_stick else "l_knee")
 		execution._blood(knee.global_position if knee else d.global_position + Vector3.UP * 0.5,
 				_f("blood_pool"), int(_f("blood_drops")))
 	if fight.player.view is D4Camera:
 		(fight.player.view as D4Camera).shake(_f("shake"))
 	struck.emit(d)
+	if d is D20Boss:  # Draft 20 step 6: a part of his health, and he flies
+		d.power_kick(fight.player)
+		_launch(d)
+		return
 	# One strike: towards his knockdown, or one of an NPC's health.
 	d.strikes_taken += 1
 	if d.is_npc:

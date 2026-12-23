@@ -76,9 +76,21 @@ static func bones() -> Array:
 	return library().get_meta("bones")
 
 
+## Draft 20: clips kept in a library of their own ("stick/smash"), by library name.
+static var more := {}
+
+
+static func clip_of(anim_name: String) -> Animation:
+	var lib := library()
+	if anim_name.contains("/"):
+		lib = more.get(anim_name.get_slice("/", 0))
+		anim_name = anim_name.get_slice("/", 1)
+	return lib.get_animation(anim_name) if lib and lib.has_animation(anim_name) else null
+
+
 ## Seconds into `anim_name` when the strike lands (0 if not a strike).
 static func hit_time(anim_name: String) -> float:
-	var a := library().get_animation(anim_name)
+	var a := clip_of(anim_name)
 	return a.get_meta("hit_time", 0.0) if a else 0.0
 
 

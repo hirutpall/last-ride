@@ -113,6 +113,9 @@ func build(r: D19Race) -> void:
 	await get_tree().process_frame
 	await D19Damage.prepare(race.drive.car, 4)
 	await D19Damage.prepare(race.drive.lead, 4)
+	if D19Door.on():
+		await D19Door.prepare(race.drive.car)
+		await D19Door.prepare(race.drive.lead)
 	for car: D18Supercar in [race.drive.car, race.drive.lead]:
 		_parts.append(_loose_parts(car))
 		await get_tree().process_frame
@@ -252,6 +255,7 @@ func reset() -> void:
 		n.visible = true
 	_hidden.clear()
 	for car: D18Supercar in [race.drive.car, race.drive.lead]:
+		D19Door.take_off(car)
 		D19Damage.show(car, 0)
 		(car._wheels[0].get_parent() as Node3D).visible = true
 		(car._wheels[1].get_parent() as Node3D).rotation.z = 0.0
@@ -340,6 +344,7 @@ func _sag(car: D18Supercar) -> void:
 
 func _wreck(car: D18Supercar) -> void:
 	D19Damage.show(car, 4)
+	D19Door.fit(car)
 	(car._wheels[0].get_parent() as Node3D).visible = false
 	(car._wheels[1].get_parent() as Node3D).rotation.z = 0.32
 	# The lamps go out.
@@ -542,7 +547,7 @@ func _get_out() -> void:
 		[1, race.drive.car, 1.0, 0.5, Vector2(6.9, -s * 2.6)],
 		[2, race.drive.lead, -1.0, 0.3, Vector2(6.2, s * 0.8)],
 		[3, race.drive.lead, 1.0, 0.8, Vector2(6.0, s * 2.1)],
-		[4, race.drive.lead, -s, 3.2 if D19Crawl.on() else 1.6, Vector2(4.9, s * 3.4)]]
+		[4, race.drive.lead, -s, (4.4 if D19Door.on() else 3.2) if D19Crawl.on() else 1.6, Vector2(4.9, s * 3.4)]]
 	for item: Array in list:
 		var p := people[item[0]]
 		var car: D18Supercar = item[1]
@@ -553,7 +558,7 @@ func _get_out() -> void:
 		p.position = car.position + car.basis * Vector3(door * 1.45, 0, 0.1)
 		var stand := _spot((item[4] as Vector2).x, (item[4] as Vector2).y)
 		var corner := car.position + car.basis * Vector3(door * 1.75, 0, -2.7)
-		_moves.append({"rig": p, "points": [corner, stand], "wait": item[3], "speed": D19Hurt._f("walk_speed") if D19Hurt.on() else _f("walk_speed"), "crawl": _crawl_way(car, door)})
+		_moves.append({"rig": p, "points": [corner, stand], "wait": item[3], "speed": D19Hurt._f("walk_speed") if D19Hurt.on() else _f("walk_speed"), "crawl": _crawl_way(car, door), "car": car, "door": door})
 	_cut("crawl" if D19Crawl.on() else "out")
 	stage_changed.emit(stage)
 
@@ -563,7 +568,10 @@ func _crawl_way(car: D18Supercar, door: float) -> Array:
 	if not D19Crawl.on():
 		return []
 	var out := []
-	for v: Vector3 in [Vector3(0.35, 0, 0.1), Vector3(1.55, 0, 0.0), Vector3(1.95, 0, -0.7), Vector3(1.95, 0, -1.7)]:
+	var way: Array = [Vector3(0.35, 0, 0.1), Vector3(1.55, 0, 0.0), Vector3(1.95, 0, -0.7), Vector3(1.95, 0, -1.7)]
+	if D19Door.on():  # round the open door
+		way = [Vector3(0.35, 0, 0.0), Vector3(1.6, 0, 0.12), Vector3(2.35, 0, -0.05), Vector3(2.45, 0, -1.2)]
+	for v: Vector3 in way:
 		var w := car.position + car.basis * Vector3(v.x * door, 0, v.z)
 		w.y = car.position.y
 		out.append(w)
@@ -598,7 +606,9 @@ func _step_moves(delta: float) -> void:
 				continue
 		if not (m.crawl as Array).is_empty():  # hands first out of the window
 			if not m.has("crawler"):
-				m.crawler = D19Crawl.start(p, m.crawl)
+				var kick := D19Door.on() and not D19Door.is_open(m.car, m.door)
+				var mine: bool = p == people[0]
+				m.crawler = D19Crawl.start(p, m.crawl, {"car": m.car, "side": m.door, "blow": func(n: int) -> void: race.shake = maxf(race.shake, (0.07 if mine else 0.03) * n)} if kick else {})
 				AudioCues.play("grab_grunt" if _moves.size() % 2 else "hit_cloth", _rng.randf_range(0.85, 1.05))
 			if not D19Crawl.step(m.crawler, delta):
 				continue
@@ -657,10 +667,10 @@ func _talk() -> void:
 	mafia.begin()
 
 
-func _end() -> void:
+func _end(dark := 0.6) -> void:
 	stage = "end"
 	race.drive.over = true
-	race.drive.show_end_card()
+	race.drive.show_end_card(dark)
 	stage_changed.emit(stage)
 
 
@@ -739,9 +749,11 @@ func _cut(to: String) -> void:
 			var w := c.position + c.basis * Vector3(-1.5, 0, -0.3)
 			var flat := c.basis.orthonormalized()
 			_cam_from = w + flat * Vector3(-1.9, 0, -3.0) + Vector3.UP * 0.75
+			if D19Door.on():  # from behind the door, so that it does not hide him
+				_cam_from = w + flat * Vector3(-2.7, 0, 1.5) + Vector3.UP * 0.7
 			_look = w + Vector3.UP * 0.5
 			_light.light_energy = _f("scene_light")
-			_light.position = w + flat * Vector3(-1.0, 0, -2.6) + Vector3.UP * 2.6
+			_light.position = w + flat * (Vector3(-1.5, 0, 0.9) if D19Door.on() else Vector3(-1.0, 0, -2.6)) + Vector3.UP * (1.5 if D19Door.on() else 2.6)
 			_light.visible = true
 		"out":  # from the second row back at both wrecks
 			_light.light_energy = _f("scene_light")

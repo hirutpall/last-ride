@@ -4,17 +4,28 @@ extends RefCounted
 ## ([d19_crawl] in data/draft4.cfg). There is no Mixamo crawl, so the poses are
 ## made here, the way D4Rig.sit makes the seated one: each limb points where
 ## POSES says, and the hips are as high as the lowest limb needs.
+##   kick   on his back, two kicks against the door (D19Door), only with `door`
 ##   out    hands first through the side window, over the sill, down on the road
 ##   crawl  on hands and knees away from the car
 ##   rise   one knee, then up; after that D19Blockade lets him walk
 ##
 ##   var m := D19Crawl.start(rig, points)   # points: on the ground, drive's frame
+##   var m := D19Crawl.start(rig, points, {"car": car, "side": -1.0})   # kicks it open first
 ##   if D19Crawl.step(m, delta): ...        # true = he stands
 
 const B := D4Rig.B
+const HIDE := 4.0  # a moment under the road while his pose changes (made invisible he would show his rest pose for a frame)
+const SEAT := 0.3  # he lies on the seats, so high over the road
+const BLOWS := [0.38, 1.07]  # when his foot meets the door (s of the clip "kick")
 ## Directions in his own frame: x = his left, y = up, z = ahead. For arms and
 ## legs [left, right]; the right side's x is mirrored.
 const POSES := {
+	"cock": {"spine": Vector3(0, 0.16, -1), "neck": Vector3(0, 0.6, 0.8), "arm": [Vector3(0.7, -0.05, -0.3), Vector3(0.7, -0.05, -0.3)], "fore": [Vector3(0.2, 0, 0.8), Vector3(0.2, 0, 0.8)],
+			"thigh": [Vector3(0.12, 0.7, 0.6), Vector3(0.1, 0.9, 0.4)], "shin": [Vector3(0, -0.9, 0.2), Vector3(0, -0.9, 0.3)]},
+	"hit": {"spine": Vector3(0, 0.12, -1), "neck": Vector3(0, 0.6, 0.8), "arm": [Vector3(0.7, -0.05, -0.3), Vector3(0.7, -0.05, -0.3)], "fore": [Vector3(0.2, 0, 0.8), Vector3(0.2, 0, 0.8)],
+			"thigh": [Vector3(0.12, 0.7, 0.6), Vector3(0.05, 0.14, 1)], "shin": [Vector3(0, -0.9, 0.2), Vector3(0, 0.05, 1)]},
+	"reach": {"spine": Vector3(0, 0.05, 1), "neck": Vector3(0, 0.4, 1), "arm": [Vector3(0.25, 0.05, 1), Vector3(0.3, -0.05, 0.7)], "fore": [Vector3(0, -0.2, 1), Vector3(-0.1, -0.1, 1)],
+			"thigh": [Vector3(0.08, -0.05, -1), Vector3(0.1, -0.1, -1)], "shin": [Vector3(0, 0.05, -1), Vector3(0, 0.1, -1)]},
 	"in": {"spine": Vector3(0, 0.75, 1), "neck": Vector3(0, 0.6, 1), "arm": [Vector3(0.2, -0.1, 1), Vector3(0.2, -0.3, 1)], "fore": [Vector3(0, 0.1, 1), Vector3(0, 0.0, 1)],
 			"thigh": [Vector3(0.1, -0.5, 0.8), Vector3(0.1, -0.5, 0.6)], "shin": [Vector3(0, -0.5, -0.9), Vector3(0, -0.5, -0.9)]},
 	"over": {"spine": Vector3(0, -0.3, 1), "neck": Vector3(0, 0.8, 1), "arm": [Vector3(0.2, -1, 0.45), Vector3(0.2, -1, 0.15)], "fore": [Vector3(0, -1, 0.3), Vector3(0, -1, 0.1)],
@@ -30,6 +41,8 @@ const POSES := {
 }
 ## The clips: [time, pose] ("-x" = pose x with left and right changed).
 const CLIPS := {
+	"kick": [[0.0, "cock"], [0.3, "cock"], [0.4, "hit"], [0.52, "hit"], [0.85, "cock"], [1.0, "cock"], [1.09, "hit"], [1.4, "hit"], [1.65, "cock"]],
+	"out_low": [[0.0, "reach"], [0.55, "reach"], [1.1, "over"], [1.35, "over"], [1.9, "a"]],
 	"out": [[0.0, "in"], [0.55, "over"], [1.25, "over"], [1.9, "a"]],
 	"crawl": [[0.0, "a"], [0.3, "b"], [0.6, "-a"], [0.9, "-b"], [1.2, "a"]],
 	"rise": [[0.0, "a"], [0.55, "knee"], [0.95, "knee"], [1.5, "half"]],
@@ -123,23 +136,57 @@ static func _height(rig: D4Rig, rot: Dictionary) -> float:
 # --- one person ------------------------------------------------------------------------------
 
 ## `points` on the ground: [in the car, outside the window, ..., where he rises].
-static func start(rig: D4Rig, points: Array) -> Dictionary:
+static func start(rig: D4Rig, points: Array, door := {}) -> Dictionary:
 	rig.position = points[0]
 	var to: Vector3 = points[1] - points[0]
 	rig.rotation.y = atan2(-to.x, -to.z)
 	rig.visible = true
 	rig.process_mode = Node.PROCESS_MODE_INHERIT
 	rig._last_position = rig.global_position
+	if not door.is_empty():
+		var way := to.normalized()
+		var seat: Vector3 = points[0] - way * 0.42
+		rig.position = seat + Vector3.UP * (SEAT - HIDE)
+		_snap(rig, "d19/kick")
+		return {"rig": rig, "points": points.slice(1), "phase": "kick", "t": 0.0, "from": points[0], "seat": seat, "door": door, "blows": 0, "up": SEAT}
+	if D19Door.on():  # the door is open already
+		rig.position.y -= HIDE
+		_snap(rig, "d19/out_low")
+		return {"rig": rig, "points": points.slice(1), "phase": "out", "t": 0.0, "from": points[0], "up": SEAT}
 	rig.play("d19/out", 1.0, 0.0)
 	return {"rig": rig, "points": points.slice(1), "phase": "out", "t": 0.0, "from": points[0]}
+
+
+## A clip at once, without D4Rig's blending (from his back to his front that would lift him
+## through the roof).
+static func _snap(rig: D4Rig, clip: String) -> void:
+	rig.play(clip)
+	rig.anim.stop()
+	rig.anim.play(clip, 0.0)
+	rig.anim.advance(0.0)
 
 
 static func step(m: Dictionary, delta: float) -> bool:
 	var r: D4Rig = m.rig
 	m.t += delta
 	match str(m.phase):
+		"kick":
+			while int(m.blows) < 2 and m.t >= float(BLOWS[m.blows]):
+				m.blows += 1
+				D19Door.kick(m.door.car, m.door.side, m.blows)
+				if m.door.has("blow"):
+					(m.door.blow as Callable).call(m.blows)
+			r.position = (m.seat as Vector3).lerp(m.from, 1.2 * smoothstep(0.98, 1.09, m.t) * (1.0 - smoothstep(1.4, 1.65, m.t))) + Vector3.UP * SEAT
+			if m.t < 0.1 or m.t > 1.62:  # (in the dark he turns over: hands first next)
+				r.position.y -= HIDE
+			if m.t >= 1.85:
+				m.phase = "out"
+				m.t = 0.0
+				_snap(r, "d19/out_low")
 		"out":
-			r.position = (m.from as Vector3).lerp(m.points[0], smoothstep(0.1, 1.9, m.t))
+			r.position = (m.from as Vector3).lerp(m.points[0], smoothstep(0.1, 1.9, m.t)) + Vector3.UP * float(m.get("up", 0.0)) * (1.0 - clampf((m.t - 0.55) / 0.55, 0.0, 1.0))
+			if m.has("up") and m.t < 0.1:
+				r.position.y -= HIDE
 			if m.t >= 1.9:
 				(m.points as Array).pop_front()
 				m.phase = "crawl"

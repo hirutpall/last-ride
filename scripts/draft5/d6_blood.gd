@@ -70,6 +70,8 @@ func part_of(who: Node3D, move: String) -> String:
 
 
 func _on_hit(who: Node3D, from: Node3D, move: String, heavy: bool, damage: float) -> void:
+	if is_instance_valid(who) and who.get("parrying"):
+		return  # Draft 20: he met the stick with his weapon (D20Enemy)
 	if not GoreSettings.blood_on() or not is_instance_valid(who):
 		return
 	var rig = who.get("rig")

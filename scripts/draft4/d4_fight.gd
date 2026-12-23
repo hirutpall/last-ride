@@ -77,6 +77,8 @@ var focus_others_speed := 1.0
 ## at this speed during the cigarette taunt's animation (1 = normal), and the
 ## countdown holds while countdown_hold is on.
 var taunt_slow := 1.0
+## Draft 20 (D20Weapon): everybody but Player 1 goes this slowly (1 = as always).
+var others_slow := 1.0
 var countdown_hold := false
 ## Draft 7 (D7Taunt): the taunt ability is on: a heavy counter chain slows
 ## nobody (GDD "the counter slow-mo is not used inside the taunt chain").

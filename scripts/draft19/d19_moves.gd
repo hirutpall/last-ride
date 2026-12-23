@@ -415,7 +415,7 @@ static func _clip(rig: D4Rig, keys: Array, loop: bool) -> Animation:
 	var turns := keys.map(func(k: Array) -> Vector3: return Vector3(k[2][0], k[2][1], k[2][2]))
 	var spins := keys.map(func(k: Array) -> float: return deg_to_rad(float(k[2][3])) if (k[2] as Array).size() > 3 else 0.0)
 	var times := keys.map(func(k: Array) -> float: return float(k[0]))
-	var heights := keys.map(func(k: Array) -> float: return float((POSES[str(k[1]).trim_prefix("-")] as Dictionary).get("hip", -1.0)))
+	var heights := keys.map(func(k: Array) -> float: return float((_def(str(k[1]).trim_prefix("-")) as Dictionary).get("hip", -1.0)))
 	var moving := {}  # what never moves needs one key only
 	for bone: String in tracks:
 		moving[bone] = false
@@ -498,11 +498,19 @@ static func _bone(poses: Array, times: Array, bone: String, t: float, loop: bool
 	return b.slerp(c, w).slerp(b.spherical_cubic_interpolate_in_time(c, a, d, w, f[3], f[2], f[4]).normalized(), 0.8).normalized()
 
 
+## Draft 20 (D20Moves): poses made elsewhere, by name.
+static var extra := {}
+
+
+static func _def(named: String) -> Dictionary:
+	return extra[named] if extra.has(named) else POSES[named]
+
+
 static func _pose(rig: D4Rig, named: String) -> Dictionary:
 	if _poses.has(named):
 		return _poses[named]
 	var swap := named.begins_with("-")
-	var p: Dictionary = POSES[named.trim_prefix("-")]
+	var p: Dictionary = _def(named.trim_prefix("-"))
 	var rot := {}
 	var idle := rig.anim.get_animation("idle")
 	for t in idle.get_track_count():

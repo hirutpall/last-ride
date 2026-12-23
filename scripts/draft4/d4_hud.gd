@@ -27,6 +27,8 @@ var debug_label: Label
 var combo_label: Label
 ## Milestone 7: "Drivers left: N", top right.
 var drivers_left_label: Label
+## Draft 20: "Enemies left: %d" on the roof.
+var left_text := "Drivers left: %d"
 ## Milestone 10: the countdown, top centre (red in the last [countdown]
 ## warning_time seconds).
 var countdown_label: Label
@@ -124,7 +126,7 @@ func _process(_delta: float) -> void:
 		combo_label.text = "%d HITS" % player.combo if player.combo >= 2 else ""
 		set_health(player.health, player.max_health)
 	if fight:
-		drivers_left_label.text = "Drivers left: %d" % fight.drivers_left()
+		drivers_left_label.text = left_text % fight.drivers_left()
 	_edge.queue_redraw()
 
 

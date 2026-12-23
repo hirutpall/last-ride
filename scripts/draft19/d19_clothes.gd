@@ -70,7 +70,7 @@ static func outfit(r: D4Rig, what: String, colors: Dictionary, few := false) -> 
 	var end := "_low.res" if few or D19Detail.value("cloth_fine") < 0.5 else ".res"
 	var c := _new(r)
 	c.kind = what
-	var mesh: ArrayMesh = load(DIR + what + end)
+	var mesh: ArrayMesh = _model(what) if end == ".res" else load(DIR + what + end)
 	c.suit = c._skin(mesh)
 	var shirt: Color = colors.shirt
 	var looks := {"shirt": _shared(shirt, "cotton"), "trim": _shared(shirt.darkened(0.16), "cotton"), "trousers": _shared(colors.trousers, "wool_twill"), "belt": _shared(colors.get("belt", shirt.darkened(0.45)), "")}
@@ -209,7 +209,7 @@ static func wear(r: D4Rig, color: Color, shirt: Color, tie: Color, pattern: Stri
 	if not on():
 		return
 	var c := _new(r)
-	var mesh: ArrayMesh = load(DIR + "suit.res")
+	var mesh: ArrayMesh = _model("suit")
 	c.suit = c._skin(mesh)
 	# (The woven pictures are darker than white: the colour is lifted to be the same as before.)
 	var wool := _cloth(color, 0.9, pattern, 1.6)
@@ -240,6 +240,15 @@ func stain(kind: String, i: int, color: Color) -> MeshInstance3D:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_extra.append(mi)
 	return mi
+
+
+## The fine clothes, with lighter versions inside for when he is small on the screen
+## (scripts/tools/make_clothes_lods.gd).
+static func _model(what: String) -> ArrayMesh:
+	var far := DIR + what + "_lod.res"
+	if Config.has_value("d19_clothes", "lods") and bool(Config.value("d19_clothes", "lods")) and ResourceLoader.exists(far):
+		return load(far)
+	return load(DIR + what + ".res")
 
 
 func _skin(mesh: Mesh) -> MeshInstance3D:

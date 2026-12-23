@@ -73,6 +73,8 @@ var spark: MeshInstance3D
 ## Milestone 7: out for good (the finisher, Milestone 8; the arena's J key
 ## for now). He stays on the ground and no one helps him.
 var out := false
+## Draft 20 (D20Feel): how much further a blow throws him (1 = as in the yard).
+var thrown := 1.0
 ## Milestone 7 helpers: the downed driver he is helping, and the driver
 ## helping him (while he is down).
 var helping: D4Driver = null
@@ -448,7 +450,7 @@ func _fall_loose(clip: String, away: Vector3, dies := false) -> void:
 	away.y = 0.0
 	away = away.normalized() if away.length() > 0.01 else global_transform.basis.z
 	var push := float(Config.value("d19_ragdoll", "push_death" if dies else "push_hit"))
-	if D19Ragdoll.fall(rig, self, away * push + Vector3.UP * float(Config.value("d19_ragdoll", "push_up")), float(clips[clip])):
+	if D19Ragdoll.fall(rig, self, away * push * thrown + Vector3.UP * float(Config.value("d19_ragdoll", "push_up")), float(clips[clip])):
 		rig.ragdoll.gets_up = not dies
 		_stop_tween()  # (the push takes him along instead)
 
@@ -602,6 +604,8 @@ func _think(delta: float) -> void:
 			else:
 				v = -toward * _n.retreat_speed
 	v = _navigate(v, p, delta)
+	if _busy():
+		return
 	v += _separation()
 	if caught():
 		v = Vector3.ZERO  # Draft 7: Player 1's strike is coming at him: he holds still
@@ -610,6 +614,11 @@ func _think(delta: float) -> void:
 	move_and_slide()
 	_face_player(delta)
 	_animate()
+
+
+## Draft 20 (D20Enemy): he has just jumped off over something; nothing else moves him now.
+func _busy() -> bool:
+	return false
 
 
 ## Movement on a ring `radius` metres from Player 1: in or out to the ring,
@@ -951,6 +960,8 @@ func _update_slow(delta: float) -> float:
 		want = fight.focus_others_speed  # Draft 6: a blocked combo's slow motion
 	elif fight and (fight.taunt_slow < 1.0 or fight.taunt_held.has(self)):
 		want = fight.taunt_slow if fight.taunt_slow < 1.0 else fight.taunt_held_speed  # Draft 7: the cigarette taunt's slow motion (D7Taunt)
+	if fight and fight.others_slow < 1.0:
+		want = minf(want, fight.others_slow)  # Draft 20: Player 1 dances with the stick (D20Weapon.take)
 	var blend: float = Config.value("d4_slow", "slow_blend")
 	slow = move_toward(slow, want, delta * (1.0 - float(Config.value("d4_slow", "slow_speed"))) / maxf(blend, 0.01))
 	rig.anim.speed_scale = _anim_speed * slow

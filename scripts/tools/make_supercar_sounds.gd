@@ -65,6 +65,20 @@ func _initialize() -> void:
 		"sc_pop_1": _pop.bind(95.0, 0.13, 1),
 		"sc_pop_2": _pop.bind(75.0, 0.18, 2),
 		"sc_pop_3": _pop.bind(110.0, 0.1, 3),
+		# Draft 20: the stick (D20Weapon) and the hand-to-hand feel (D20Feel).
+		"stick_swing": _swish.bind(0.34, 420.0, 1500.0),
+		"feel_dash": _swish.bind(0.5, 190.0, 900.0),
+		"stick_hit": _wood.bind(0.45, [[410.0, 1.0, 46.0], [905.0, 0.7, 60.0], [1630.0, 0.45, 80.0]], 0.75, []),
+		"stick_hit_heavy": _wood.bind(0.7, [[260.0, 1.0, 30.0], [590.0, 0.8, 42.0], [1210.0, 0.5, 60.0]], 1.3, []),
+		"stick_block": _wood.bind(0.5, [[640.0, 1.0, 30.0], [1390.0, 0.85, 36.0], [2480.0, 0.5, 52.0], [3560.0, 0.25, 70.0]], 0.35, []),
+		"stick_break": _wood.bind(0.95, [[300.0, 1.0, 26.0], [760.0, 0.9, 34.0], [1500.0, 0.7, 44.0], [2900.0, 0.4, 60.0]], 0.8, [0.02, 0.045, 0.08, 0.13, 0.2, 0.31]),
+		"blade_swing": _swish.bind(0.26, 900.0, 3400.0),  # step 4: the machete (D20Weapon, D20Throw, D20Finish)
+		"blade_throw": _swish.bind(0.5, 520.0, 2300.0),
+		"blade_hit": _slice.bind(0.42),
+		"blade_clash": _steel.bind(0.9, 1.0, 5.5, 1.0),
+		"blade_take": _steel.bind(0.55, 0.4, 9.0, 0.35),
+		"blade_catch": _steel.bind(0.4, 0.45, 13.0, 0.9),
+		"stick_take": _wood.bind(0.35, [[520.0, 0.5, 55.0], [1180.0, 0.35, 70.0]], 0.15, [0.1]),
 	}
 	for cue: String in jobs:
 		var path := FOLDER + cue + ".wav"
@@ -143,6 +157,81 @@ func _save(path: String, s: PackedFloat32Array) -> void:
 	w.mix_rate = RATE
 	w.data = bytes
 	w.save_to_wav(ProjectSettings.globalize_path(path))
+
+
+## Draft 20: something long and thin through the air: it rises, then sinks (Hz).
+func _swish(seconds: float, low: float, high: float) -> PackedFloat32Array:
+	var n := int(RATE * seconds)
+	var deep := _level(_bands(_noise(n), [[low, low * 0.7, 1.0]], false), 0.3)
+	var bright := _level(_bands(_noise(n), [[high, high * 0.5, 1.0], [high * 2.1, high, 0.35]], false), 0.3)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var u := float(i) / n
+		var v := sin(PI * pow(u, 0.6)) ** 2
+		s[i] = tanh((deep[i] * v + bright[i] * v * v * v * 1.5) * 1.5) * 0.8
+	return s
+
+
+## Draft 20: steel rings: how loud, how fast it dies, how hard the first knock is.
+func _steel(seconds: float, loud: float, dies: float, knock: float) -> PackedFloat32Array:
+	var n := int(RATE * seconds)
+	var snap := _level(_bands(_noise(n), [[3100, 2400, 1.0], [6200, 2600, 0.7]], false), 0.3)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var x := 0.0
+		for r: Array in [[1130.0, 0.5, 1.0], [2417.0, 0.8, 1.2], [2431.0, 0.5, 1.2], [3866.0, 0.7, 1.7], [5320.0, 0.45, 2.4], [7090.0, 0.25, 3.2]]:
+			x += sin(TAU * float(r[0]) * t) * float(r[1]) * exp(-t * dies * float(r[2])) * 0.3
+		x += snap[i] * exp(-t * 90.0) * 2.2 * knock
+		x += sin(TAU * 170.0 * t) * exp(-t * 60.0) * knock * 0.6
+		s[i] = tanh(x * 1.2 * loud) * 0.85 * minf(1.0, (seconds - t) / 0.05)
+	return s
+
+
+## A cut that lands: the edge, then wet and dull.
+func _slice(seconds: float) -> PackedFloat32Array:
+	var n := int(RATE * seconds)
+	var edge := _level(_bands(_noise(n), [[4200, 2600, 1.0], [2300, 1200, 0.7]], false), 0.3)
+	var wet := _level(_bands(_noise(n), [[520, 380, 1.0], [1150, 500, 0.5]], false), 0.3)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var x := edge[i] * exp(-t * 34.0) * minf(t / 0.008, 1.0) * 1.7
+		var u := maxf(t - 0.03, 0.0)
+		x += wet[i] * exp(-u * 19.0) * minf(u / 0.01, 1.0) * (1.0 + 0.5 * sin(TAU * 31.0 * t)) * 1.4
+		x += sin(TAU * (82.0 * t + 1.2 * (1.0 - exp(-t * 28.0)))) * exp(-t * 20.0) * 0.8
+		s[i] = tanh(x * 1.3) * 0.88 * minf(1.0, (seconds - t) / 0.05)
+	return s
+
+
+## Draft 20: a hard stick meets something. rings = [Hz, volume, how fast it dies]; body = the
+## dull thud under it; cracks = more splitting blows, seconds after the first.
+func _wood(seconds: float, rings: Array, body: float, cracks: Array) -> PackedFloat32Array:
+	var n := int(RATE * seconds)
+	var snap := _level(_bands(_noise(n), [[2100, 1900, 1.0], [4800, 2600, 0.6]], false), 0.35)
+	var room := _level(_bands(_noise(n), [[230, 160, 1.0], [620, 300, 0.4]], false), 0.25)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var blows := [[0.0, 1.0, 1.0]]
+	for c: float in cracks:
+		blows.append([c, _rng.randf_range(0.3, 0.75), _rng.randf_range(0.8, 1.6)])
+	for i in n:
+		var t := float(i) / RATE
+		var x := 0.0
+		for b: Array in blows:
+			var u: float = t - float(b[0])
+			if u < 0.0:
+				continue
+			for r: Array in rings:
+				x += sin(TAU * float(r[0]) * float(b[2]) * u) * float(r[1]) * 0.42 * exp(-u * float(r[2])) * float(b[1])
+			x += snap[i] * exp(-u * 170.0) * 2.4 * float(b[1])
+		x += sin(TAU * (74.0 * t + 1.6 * (1.0 - exp(-t * 30.0)))) * exp(-t * 17.0) * body * 1.1
+		x += room[i] * exp(-t * 14.0) * 0.7 * body
+		s[i] = tanh(x * 1.25) * 0.88 * minf(1.0, (seconds - t) / 0.05)
+	return s
 
 
 ## A sliding glass door with a two-note chime.

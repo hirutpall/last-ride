@@ -13,6 +13,9 @@ extends Node3D
 const LIMBS := ["l_wrist", "r_wrist", "l_ankle", "r_ankle"]
 
 var player: D4Player
+## Draft 20 (D20Feel): the copies of his body are clear and bend the picture (D20Trail).
+var clear := false
+var _was_at := Vector3.ZERO
 ## For tests: trail points showing now, and afterimages made so far.
 var trail_points := 0
 var afterimages := 0
@@ -111,12 +114,19 @@ func _update_trails(delta: float) -> void:
 ## A faint copy of his body where he is now, fading out.
 func _afterimage() -> void:
 	afterimages += 1
+	if clear:
+		var went := player.global_position - _was_at
+		_was_at = player.global_position
+		var c := D20Trail.copy(player.rig)
+		add_child(c)
+		D20Trail.fade(c, went if went.length() < 4.0 else -player.global_basis.z, D20Trail._f("life"))
+		return
 	var ghost := Node3D.new()
 	ghost.top_level = true
 	add_child(ghost)
 	var material := _image_material.duplicate() as StandardMaterial3D
 	for piece: MeshInstance3D in player.rig.find_children("*", "MeshInstance3D", true, false):
-		if not piece.visible:
+		if not piece.visible or piece is D19Blob:  # (not the shadow under his feet)
 			continue
 		var copy := MeshInstance3D.new()
 		copy.mesh = piece.mesh

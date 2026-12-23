@@ -25,6 +25,7 @@ var finished := false
 var answer := -1
 var gang: Array[D4Rig] = []
 var others: Array[D4Rig] = []  # two drivers, the NPC
+var newcomers: Array[D4Rig] = []  # Draft 20: they come onto the last roof behind the leader
 var _at := 0
 var _t := 0.0
 var _waiting := ""  # "", line, leave, choice, rage
@@ -66,6 +67,12 @@ func build(b: D19Blockade) -> void:
 			r.setup(HumanoidRig.Look.PLAYER, _c("npc_shirt"), false, _c("npc_trousers"))
 		_keep(r, others)
 		await get_tree().process_frame
+	if D20Roof.on():
+		for c: Array in D20Roof.CAST.slice(9):
+			var r := D20Roof.make_rig(c[0], c[1])
+			D20Roof.give_weapon(r, c[2])
+			_keep(r, newcomers)
+			await get_tree().process_frame
 
 
 func _keep(r: D4Rig, list: Array[D4Rig]) -> void:
@@ -77,8 +84,9 @@ func _keep(r: D4Rig, list: Array[D4Rig]) -> void:
 
 ## All in white: long sleeves, a long shirt, white shoes; gold chains, a gold
 ## watch, a moustache; the leader also has dark glasses and a thicker chain.
-func _dress_mafia(r: D4Rig, i: int, skin: Color) -> void:
-	var white := D18Shapes.material(_c("white"), 0.75)
+## `cloth`: another colour than white (Draft 20: the Mafia Boss, D20Capture).
+static func _dress_mafia(r: D4Rig, i: int, skin: Color, cloth: Color = _c("white")) -> void:
+	var white := D18Shapes.material(cloth, 0.75)
 	var gold := D18Shapes.material(_c("gold"), 0.25, 0.7, 0.25)
 	var dark := D18Shapes.material(Color(0.03, 0.025, 0.02), 0.5)
 	var skin_m := D18Shapes.material(skin, 0.8)
@@ -98,7 +106,7 @@ func _dress_mafia(r: D4Rig, i: int, skin: Color) -> void:
 	var neck := r._rest("Neck").y
 	var low := r._rest("Spine").y
 	if D19Clothes.of(r):
-		D19Clothes.outfit(r, "kurta", {"shirt": _c("white"), "trousers": (_c("white") as Color).darkened(0.08), "belt": _c("gold")})
+		D19Clothes.outfit(r, "kurta", {"shirt": cloth, "trousers": cloth.darkened(0.08), "belt": _c("gold")})
 	else:
 		r._box(r.joints["hips"], Vector3(D4Rig.TORSO.x * 1.04, 0.24, D4Rig.TORSO.z * 1.1), Vector3(0, low - 0.09, 0), white)
 	r._box(chest, Vector3(0.13, 0.05, 0.02), Vector3(0, neck - 0.02, front + 0.004), skin_m)  # open collar
@@ -172,7 +180,7 @@ func reset() -> void:
 	running = false
 	finished = false
 	_waiting = ""
-	for r in gang + others:
+	for r in gang + others + newcomers:
 		r.visible = false
 		r.process_mode = Node.PROCESS_MODE_DISABLED
 	for n: Node in [_box, _choice, _shout_layer]:

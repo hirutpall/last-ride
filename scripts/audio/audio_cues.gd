@@ -69,6 +69,7 @@ const CUE_NAMES := [
 	"pk_slow_in", "pk_slow_air", "pk_slow_out",  # Draft 19: slow motion of the parkour (D19Parkour._slow_sound)
 	"pk_land_heavy", "pk_land", "pk_step", "pk_roll", "pk_catch",  # Draft 19: landings of the parkour (D19Parkour._player_landed)
 	"wood_break",  # Draft 19: the shed gives way (D19Parkour._break_down)
+	"stick_swing", "stick_hit", "stick_hit_heavy", "stick_block", "stick_break", "stick_take", "feel_dash", "blade_swing", "blade_hit", "blade_clash", "blade_take", "blade_throw", "blade_catch",  # Draft 20: the rooftop fight (D20Weapon, D20Feel)
 	"pool_splash", "pool_splash_2", "pool_stroke", "pool_up", "pool_woah", "pool_woah_2", "pool_fall", "pool_boom",  # Draft 19: the hotel's pool (D19Parkour._in_pool, D19Pool.react)
 	"low_strike_light", "low_strike_heavy", "low_player_punch", "low_player_kick", "low_npc_hit", "low_fin_punch_crunch", "low_finisher",  # Draft 17: [d17_low_hits]
 ]

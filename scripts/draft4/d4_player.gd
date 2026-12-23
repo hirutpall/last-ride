@@ -30,7 +30,7 @@ extends CharacterBody3D
 ## police come: D4Ending).
 ## Numbers: [d4_freeflow], [d4_reactions] and [d4_counter] in the data file.
 
-enum State { FREE, STRIKE, DASH, HIT, DASH_IN, COUNTER, FINISHER, DEFEATED, TAUNT, EXECUTE }
+enum State { FREE, STRIKE, DASH, HIT, DASH_IN, COUNTER, FINISHER, DEFEATED, TAUNT, EXECUTE, BLOCK }
 
 ## Draft 6 (D6Combo): the Counter button was pressed (in any state).
 signal counter_pressed
@@ -73,6 +73,13 @@ var max_health := 800.0
 var stats := {"strikes": 0, "landed": 0, "missed": 0, "dashes": 0, "hits_taken": 0, "lunges": 0, "switch_dashes": 0, "damage_taken": 0.0,
 		"counters": 0, "chain_dodges": 0, "counter_strikes": 0, "counters_landed": 0, "counters_blocked": 0, "counters_countered": 0,
 		"blocked": 0, "countered": 0, "finishers": 0, "healed": 0.0}
+
+## Draft 20: what he holds (D20Weapon; null everywhere but in the rooftop fight) and its
+## hand-to-hand feel (D20Feel: how fast he crosses to a far man, m/s; 0 = [d6_lunge] speed).
+var weapon: Node = null
+var lunge_pace := 0.0
+## Draft 20: his parkour in the rooftop fight (D20Parkour; null in the yard).
+var parkour: Node = null
 
 var _n := {}
 var _chain: Array = []
@@ -170,6 +177,9 @@ func is_invulnerable() -> bool:
 
 ## The Attack button.
 func attack() -> void:
+	if state == State.EXECUTE and weapon and weapon.dancing:
+		_buffered_attack = true  # Draft 20: it comes out when the dance with the stick ends
+		return
 	if locked:
 		locked_attack.emit()
 		return
@@ -191,7 +201,7 @@ func attack() -> void:
 			pass  # Draft 6: nothing until the execution ends
 		State.TAUNT:
 			pass  # Draft 5: nothing until the taunt animation ends
-		State.DASH, State.DASH_IN, State.COUNTER:
+		State.DASH, State.DASH_IN, State.COUNTER, State.BLOCK:
 			_buffered_attack = true
 
 
@@ -218,7 +228,8 @@ func dash() -> void:
 	state_time = 0.0
 	_buffered_attack = false
 	var clip: float = _n.dash_clip_to - _n.dash_clip_from
-	rig.play("dash", clip / _n.dash_time, _n.dash_clip_from)
+	if not (parkour and parkour.dash(_dash_dir)):
+		rig.play("dash", clip / _n.dash_time, _n.dash_clip_from)
 	stats.dashes += 1
 	fight.dashed.emit()
 
@@ -227,6 +238,8 @@ func dash() -> void:
 func take_hit(from: Node3D, damage := 0.0, force := false) -> bool:
 	if state == State.DEFEATED:
 		return false
+	if state == State.BLOCK and weapon and weapon.stops(from):
+		return false  # Draft 20: blocked with the stick, whatever kind of blow
 	damage *= float(Config.value("d7_difficulty", "damage_scale"))  # Draft 7: all enemy damage (drivers, NPCs, charges, grabs, combos)
 	# Draft 7 (D7Taunt): until the taunt ability ends, hits still hurt but
 	# interrupt nothing. A taunt attacker with no registered counter hits
@@ -301,22 +314,30 @@ func _physics_process(delta: float) -> void:
 		State.DEFEATED:
 			velocity = Vector3.ZERO
 		State.DASH:
-			velocity = _dash_dir * (_n.dash_distance / _n.dash_time)
-			if state_time >= _n.dash_time:
+			var vaulting: bool = parkour != null and parkour.moving()
+			var landed: bool = vaulting and parkour.step(delta)
+			velocity = Vector3.ZERO if vaulting else _dash_dir * (_n.dash_distance / _n.dash_time)
+			if landed or (not vaulting and state_time >= _n.dash_time):
 				velocity = Vector3.ZERO
 				_dash_ready_in = _n.dash_cooldown
 				# End facing the nearest driver in front of the camera.
 				var forward := -view.global_transform.basis.z if view else -global_transform.basis.z
 				var next := fight.nearest_in_front(global_position, forward)
-				if next:
+				if next and not (vaulting and move_direction().length() > 0.3):  # (running on after a vault)
 					_face(next.global_position - global_position)
 				_finish()
 		State.DASH_IN:
 			velocity = Vector3.ZERO
+			if parkour:
+				parkour.lift(clampf(state_time / _dash_in_time, 0.0, 1.0))
 			if state_time >= _dash_in_time:
 				_arrive()
 		State.COUNTER:
 			_process_counter(delta)
+		State.BLOCK:
+			velocity = Vector3.ZERO
+			if weapon == null or not weapon.blocking():
+				_finish()
 		State.HIT:
 			velocity = Vector3.ZERO
 			if state_time >= _n.hit_stun:
@@ -334,6 +355,8 @@ func _process_free(delta: float) -> void:
 		return
 	var dir := move_direction()
 	var running: bool = dir.length() > _n.run_from_stick
+	if parkour and parkour.on_run(dir, running, delta):
+		return  # Draft 20: he sprints, or goes over something
 	velocity = dir.normalized() * (_n.run_speed if running else _n.walk_speed) if dir.length() > 0.05 else Vector3.ZERO
 	if dir.length() > 0.05:
 		var yaw := atan2(-dir.x, -dir.z)
@@ -350,6 +373,8 @@ func _start_strike() -> void:
 	var dir := move_direction()
 	target = fight.pick_target(self, dir, view)
 	move = _chain[chain_step % _chain.size()]
+	if weapon:
+		move = weapon.next_move(move, target)  # Draft 20: with a stick in his hands
 	var finishing: bool = target != null and target.finisher_open() and not charge_lock  # (Draft 6: none during a charge)
 	if finishing:
 		move = "finisher"  # Milestone 8
@@ -364,11 +389,13 @@ func _start_strike() -> void:
 		_chain_move = move  # (Draft 6: the lunge throws this one)
 		var far: bool = glide > _n.long_lunge
 		var dash_in: bool = far or (target != _last_target and glide > _n.switch_dash_min)
-		if far and not finishing:
+		if far and not finishing and not (weapon and weapon.armed()):
 			move = _lunge_moves[_lunge_turn % _lunge_moves.size()]
 			_lunge_turn += 1
 			glide = to.length() - _stop_distance(move)
 		if dash_in:
+			if parkour and parkour.across(target):
+				return  # Draft 20: over what is between them, then the blow
 			_begin_dash_in(to)
 			return
 	_begin_strike(dir, to, glide)
@@ -397,10 +424,12 @@ func _begin_dash_in(to: Vector3) -> void:
 		# timed so the blow lands as he arrives at that strike's reach
 		if _chain_move != "":
 			move = _chain_move
+		if parkour:
+			move = parkour.lunge_move(move, travel)
 		stop = target.global_position - to.normalized() * _stop_distance(move)
 		stop.y = 0.0
 		travel = flat_distance(global_position, stop)
-		_dash_in_time = clampf(travel / float(Config.value("d6_lunge", "speed")), 0.08, float(Config.value("d6_lunge", "max_time")))
+		_dash_in_time = clampf(travel / (lunge_pace if lunge_pace > 0.0 else float(Config.value("d6_lunge", "speed"))), 0.08, float(Config.value("d6_lunge", "max_time")))
 		var hit := D4Animations.hit_time(move)
 		var rate := clampf(hit / _dash_in_time, float(Config.value("d6_lunge", "clip_speed_min")), float(Config.value("d6_lunge", "clip_speed_max")))
 		rig.play(move, rate, maxf(hit - rate * _dash_in_time, 0.0))
@@ -448,12 +477,20 @@ func _begin_strike(dir: Vector3, to: Vector3, glide: float) -> void:
 		_heavy = chain_step % _chain.size() == 0  # the chain's last strike
 	# Cut the clip in so its hit moment lands `windup` seconds from now.
 	var hit_time := D4Animations.hit_time(move)
-	var windup: float = minf(_n.windup, hit_time / _n.strike_speed)
+	var slowest: float = _n.windup
+	var armed_clip := ""
+	if weapon and weapon.armed():
+		armed_clip = weapon.clip_for(move)  # Draft 20
+		hit_time = D4Animations.hit_time(armed_clip)
+		slowest = weapon.windup(armed_clip, slowest)
+	var windup: float = minf(slowest, hit_time / _n.strike_speed)
 	# Draft 7 Milestone 5: a counter-strike may be thrown with the left fist
 	# (D7FistSparks sets counter_fist; the clip is D7MirrorAnim's mirror).
 	var clip_name := move
 	if move == "counter_strike" and counter_fist == "Left" and rig.anim.has_animation(D7MirrorAnim.NAME):
 		clip_name = D7MirrorAnim.NAME
+	if armed_clip != "":
+		clip_name = armed_clip
 	rig.play(clip_name, _n.strike_speed, hit_time - windup * _n.strike_speed)
 	state = State.STRIKE
 	state_time = 0.0
@@ -551,8 +588,12 @@ func counter() -> void:
 		return
 	counter_pressed.emit()  # Draft 6 (D6Combo): heard in any state
 	if held:
+		if weapon and weapon.can_block():
+			weapon.block()  # Draft 20: a combo is blocked too
 		return
 	if charge_lock:
+		if weapon and weapon.can_block():
+			weapon.block()
 		return  # Draft 6: not during a shoulder charge
 	if fight and fight.over:
 		return
@@ -560,7 +601,11 @@ func counter() -> void:
 		return
 	var d := _counterable()
 	if d == null:
+		if weapon and weapon.can_block():
+			weapon.block()  # Draft 20: no icon to counter: the stick blocks
 		return
+	if weapon:
+		weapon.note_counter(d, d.time_to_blow())  # Draft 20: at the last moment it takes his weapon
 	_stop_tween()
 	# Counter-strikes still owed from the chain being cut into wait for the
 	# new chain's, keeping their places (and knockdowns).
@@ -748,6 +793,8 @@ func _land_counter() -> void:
 		return
 	# Designer change: a countered heavy knocks the first two of the chain
 	# (the one who started it and the next) down at once.
+	if weapon:
+		weapon.disarm(d)  # Draft 20
 	var knock: bool = _counter_heavy and _counter_place < int(_c.heavy_counter_knockdowns)
 	d.take_strike(self, move, false, knock)
 	stats.landed += 1
@@ -801,6 +848,8 @@ func _stop_tween() -> void:
 
 
 func _play_loop(anim_name: String) -> void:
+	if weapon:
+		anim_name = weapon.loop_for(anim_name)  # Draft 20
 	if rig.current() != anim_name:
 		rig.play(anim_name)
 
@@ -815,7 +864,7 @@ func _face(dir: Vector3) -> void:
 ## How far from the target's centre he stops for `strike`: its reach at the
 ## hit moment (at least min_reach) plus a gap for the target's body.
 func _stop_distance(strike: String) -> float:
-	var a := D4Animations.library().get_animation(strike)
+	var a := D4Animations.clip_of(strike)
 	var reach: float = a.get_meta("reach", 0.0) if a else 0.0
 	return maxf(reach, _n.min_reach) + _n.body_gap
 
@@ -841,6 +890,8 @@ func forget(d: Node3D) -> void:
 ## Each of its blows lands on the driver (see _finisher_blows); the last
 ## fells him.
 func _begin_finisher(to: Vector3) -> void:
+	if weapon and weapon.finish and weapon.finish.begin(target, to):
+		return  # Draft 20: with a stick or a machete (D20Finish)
 	_stop_tween()
 	_last_target = target
 	var game_len := _finisher_length()
@@ -1018,6 +1069,7 @@ func start_taunt(clip := "taunt") -> float:  # Draft 7: D7Taunt plays taunt_ciga
 ## Draft 6 (D5Execution): the execution move. He plays `clip` once; nothing
 ## he presses counts and nothing hits him until it ends (D5Execution places
 ## him). Only from FREE. Returns the clip's length (0: not now).
+var hurry := 1.0  # Draft 20 (D20Rage): how much faster he sprints
 var _execute_length := 0.0
 func start_execute(clip: String) -> float:
 	if state != State.FREE or (fight and fight.over):

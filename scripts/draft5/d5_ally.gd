@@ -17,7 +17,7 @@ signal hit(ally: D5Ally)
 enum Mind { CHASING, PUNCHING, HIT, OUT }
 
 var fight: D4Fight
-var rig: D5Rig
+var rig: D4Rig  # (a D5Rig; Draft 20: a friend in his own body)
 var look := 0
 var letter := ""
 var mind := Mind.CHASING
@@ -37,8 +37,9 @@ func setup(f: D4Fight, npc_letter: String, npc_look: int) -> void:
 	fight = f
 	letter = npc_letter
 	look = npc_look
-	rig = D5Rig.new()
-	rig.setup_npc(look)
+	var body := D5Rig.new()
+	body.setup_npc(look)
+	rig = body
 	add_child(rig)
 	collision_layer = 0
 	collision_mask = 0

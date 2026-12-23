@@ -71,8 +71,29 @@ func setup(f: D4Fight, g: D5Glow, r: D5Reckless) -> void:
 	f.counter_started.connect(_on_counter_started)  # Draft 7 M4: counters refill the taunt a little
 
 
+## Draft 20: with a stick he has another taunt (D20Weapon.taunt_clip); it is longer by _longer
+## seconds, and everything that waits for its end comes so much later.
+var clip := D7TauntAnim.NAME
+var _longer := 0.0
+
+
+## Draft 20 (D20Taunt): numbers of the rooftop fight instead of the same keys.
+var own := {}
+
+
+func cooldown() -> float:
+	return float(own.get("cooldown", super()))
+
+
+## Draft 20: whom the power-up goes to if nobody was countered.
+func leg_target() -> D4Driver:
+	if is_instance_valid(power_target) and power_target is D4Driver:
+		return power_target
+	return fight.nearest_driver(fight.player.global_position) as D4Driver
+
+
 func _t(key: String) -> float:
-	return float(Config.value("d7_taunt", key))
+	return float(own[key] if own.has(key) else Config.value("d7_taunt", key)) + (_longer if key in ["stun_end", "ability_time", "release_after"] else 0.0)
 
 
 ## Draft 7 fix: the red-glow target when a power-up taunt was pressed (the
@@ -84,8 +105,11 @@ func press() -> bool:
 	if not ready_now() or fight == null or fight.over or fight.finisher_running:
 		return false
 	var p := fight.player
-	if p.start_taunt(D7TauntAnim.NAME) <= 0.0:
+	clip = p.weapon.taunt_clip(D7TauntAnim.NAME) if p.weapon else D7TauntAnim.NAME
+	var lasts := p.start_taunt(clip)
+	if lasts <= 0.0:
 		return false
+	_longer = 0.0 if clip == D7TauntAnim.NAME else maxf(lasts - 3.0, 0.0)
 	power = charged
 	charged = false
 	phase = Phase.ANIMATION
@@ -202,7 +226,7 @@ func _physics_process(delta: float) -> void:
 	# A power-up taunt: the chain follows the kicks.
 	if _chain_due and fight.player.state == D4Player.State.FREE:
 		_start_chain()
-	if not _released and since >= 3.0 and (_attackers_done() or since >= _t("release_after")):
+	if not _released and since >= 3.0 + _longer and (_attackers_done() or since >= _t("release_after")):
 		_released = true
 		(fight.brain as D5Brain).held = false
 		(fight.brain as D5Brain).gap_left = float(Config.value("d5_taunt", "first_wave_after"))
@@ -237,7 +261,7 @@ func _release_attackers() -> void:
 var _creep_from := {}
 func _creep() -> void:
 	var p := fight.player
-	var k := clampf((since - _t("stun_end")) / maxf(3.0 - _t("stun_end"), 0.01), 0.0, 1.0)
+	var k := clampf((since - _t("stun_end")) / maxf(3.0 + _longer - _t("stun_end"), 0.01), 0.0, 1.0)
 	for d in _creep_from.keys():
 		if not is_instance_valid(d) or not d.can_fight():
 			continue

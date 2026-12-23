@@ -28,6 +28,7 @@ const STAND := [Vector2(0.2, 312.6), Vector2(2.0, 313.4), Vector2(-1.6, 313.6), 
 
 var highrise: D19Highrise
 var course: D19Course
+var roof: D20Roof  # Draft 20: the fight on the last roof (null = off: the end card)
 var state := ""
 var player: D19Runner
 var friends: Array[D19Runner] = []
@@ -138,6 +139,11 @@ func build(h: D19Highrise) -> void:
 		r.plain = true
 	if D19RunCam.on():
 		_run_cam = D19RunCam.new()
+	if D20Roof.on() and h.blockade.mafia:
+		roof = D20Roof.new()
+		roof.name = "Roof"
+		add_child(roof)
+		roof.won.connect(_fight_won)
 	player.phase_began.connect(_player_phase)
 	player.landed.connect(_player_landed)
 	player.stepped.connect(func() -> void: AudioCues.play("pk_step" if bool(_c("landing_sounds")) else "footstep", randf_range(0.92, 1.1)))
@@ -422,6 +428,9 @@ func start_play() -> void:
 
 
 func retry() -> bool:
+	if state == "fight" and highrise.blockade.stage != "end":  # Draft 20: only the rooftop fight again
+		roof.retry()
+		return true
 	if state == "" or highrise.blockade.stage == "end":
 		return false
 	var race := highrise.blockade.race
@@ -446,6 +455,10 @@ func skip() -> bool:
 			race.over = false
 			race.drive._black.color.a = 0.0
 			_last_roof()
+		"last" when roof != null:
+			_begin_fight()
+		"fight" when roof != null:
+			roof.skip()
 		_:
 			_no_box()
 			return false
@@ -458,7 +471,8 @@ func step(delta: float) -> void:
 	_t += delta
 	var race := highrise.blockade.race
 	if state != "over":
-		race.drive._black.color.a = move_toward(race.drive._black.color.a, 0.0, delta * 3.0)
+		if not race.drive.over:
+			race.drive._black.color.a = move_toward(race.drive._black.color.a, 0.0, delta * 3.0)
 	race._flash.color.a = move_toward(race._flash.color.a, 0.0, delta * 0.8)
 	match state:
 		"look":
@@ -480,7 +494,9 @@ func step(delta: float) -> void:
 				player.step(delta)
 		"last":
 			_step_last(delta)
-	_dig(state == "last" or state != "look" and player.p.z > 269.0)
+		"fight":
+			_step_fight()
+	_dig(state in ["last", "fight"] or state != "look" and player.p.z > 269.0)
 	_step_camera(delta)
 	_step_blur(delta)
 
@@ -1135,6 +1151,8 @@ func _last_roof() -> void:
 	jump = {}
 	_set_state("last")
 	highrise._runs.clear()
+	if roof:
+		roof.prepare()
 	course.lay_weapons()
 	for r: D4Rig in _wet_ones():  # (after SKIP too: he was in the pool)
 		D19Wet.soak(r)
@@ -1217,10 +1235,14 @@ func _step_last(_delta: float) -> void:
 		AudioCues.play("door_slam")
 		var door := D19Course.DOOR
 		highrise._start(boss, [_on_last(door.x - 0.6, _s0(D19Course.DOOR.z)), _on_last(door.x + 3.4, _s0(D19Course.DOOR.z) + 0.6)], _f("leader_speed"), 0.0, _boss_stands)
+		if roof:  # Draft 20: three more men come out behind him
+			for i in highrise.blockade.mafia.newcomers.size():
+				var z := _s0(D19Course.DOOR.z)
+				highrise._start(highrise.blockade.mafia.newcomers[i], [_on_last(door.x - 0.6, z), _on_last(door.x + 1.5, z + 0.3 * (i - 1)), _on_last(door.x + [2.3, 1.9, 2.9][i], z + [-1.3, 1.9, -2.6][i])], _f("leader_speed"), D20Roof._f("newcomers_apart") * (i + 1), _boss_stands)
 		_view_last(Vector3(door.x + 7.4, 10.15, _s0(D19Course.DOOR.z) + 2.0), Vector3(door.x + 1.0, 9.55, _s0(D19Course.DOOR.z)), 46.0, Vector3(door.x + 3.6, 11.6, _s0(D19Course.DOOR.z) + 2.4))
 		_talk(_c("leader_lines"), _face_off)
 	elif _shot == "face" and _t > _f("face_seconds") and highrise.blockade.stage == "run":
-		highrise.blockade._end()
+		_begin_fight()
 	if _shot in ["arms", "leader"]:
 		for i in pack.size():
 			var r := pack[i].rig
@@ -1249,9 +1271,54 @@ func _face_off() -> void:
 		highrise._show(highrise.blockade.mafia.gang[0], _on_last(-3.2, 298.6))
 		D18Stand.play(highrise.blockade.mafia.gang[0])
 		highrise.blockade.mafia.gang[0].rotation.y = highrise.site.basis.get_euler().y
+	if roof:
+		for i in highrise.blockade.mafia.newcomers.size():
+			var n: D4Rig = highrise.blockade.mafia.newcomers[i]
+			highrise._show(n, _on_last([-4.6, -2.0, -5.6][i], [298.0, 297.6, 299.4][i]))
+			n.rotation.y = highrise.site.basis.get_euler().y
+			n.play("fight_idle")
 	AudioCues.play("fight_start")
 	_view_last(Vector3(3.6, 10.7, 317.2), Vector3(-0.6, 9.1, 304.0), 58.0, Vector3(0.0, 13.0, 309.5))
 
+
+## Draft 20: the fight on this roof (D20Roof), or the end card. The fight scripts keep
+## everybody at height 0, so the whole city is moved up or down until the roof lies there.
+func _begin_fight() -> void:
+	if roof == null or roof.state != "":
+		if roof == null:
+			highrise.blockade._end()
+		return
+	_no_box()
+	_set_state("fight")
+	highrise._runs.clear()
+	var mafia := highrise.blockade.mafia
+	for r: D4Rig in mafia.gang + mafia.others + mafia.newcomers:
+		if r != mafia.gang[0]:
+			highrise._hide(r)
+	highrise._hide(player.rig)
+	var middle := Transform3D(Basis(), D19Course.at(Vector3(0, 8.4, 297.0) + D19Course.END))
+	highrise.blockade.race.drive.global_position.y -= (course.global_transform * middle).origin.y
+	var people: Array[D4Rig] = []
+	for i: int in [2, 1, 3, 4]:  # Arjun first, as in every list of names (D19Blockade: Vikram sits first)
+		people.append(highrise.blockade.people[i])
+	roof.begin((course.global_transform * middle).orthonormalized(), mafia.gang[0], people)
+
+
+func _step_fight() -> void:
+	if roof.session and roof.session.player:  # his light goes with him
+		_light.global_position = roof.session.player.global_position + Vector3(0.0, 4.2, 0.0)
+
+
+func _fight_won() -> void:
+	if roof.capture:  # Draft 20 step 7: the picture is black already
+		highrise.blockade._end(1.0)
+		roof.capture.queue_free()
+		return
+	await get_tree().create_timer(1.2).timeout
+	if roof.session:
+		roof.session.hud.visible = false
+		roof.session.running = false
+	highrise.blockade._end()
 
 # --- the camera ----------------------------------------------------------------------------------------------------------------
 
@@ -1374,7 +1441,7 @@ func _follow_light() -> void:
 
 ## Nobody stands right before the camera while he runs.
 func _clear_view(cam: Camera3D) -> void:
-	if state == "last" or state == "caught" or state == "look":
+	if state in ["last", "caught", "look", "fight"]:
 		return
 	var ahead := -cam.global_basis.z
 	for r in friends + pack:

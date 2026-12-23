@@ -5178,3 +5178,161 @@ The designer's wishes after playing it. The course is now about 410 m (`FINISH` 
 **If something looks wrong:** folds up on the spot: `tone`, `push_feet`. Flies too far: `push_hit`, `push_death`. Through the windscreen he now lies 6 to 7 m past the car (the old clip: about 19 m): to slide further, raise the 0.75 at `brake()` in `d19_race.gd` `_step_body()`. Jerk when he gets up: `back_seconds`, `_step_back()`. Dragged from the wrong place: `_fit_body()`. Too heavy on the phone: `[d19_detail] ragdolls`, `ragdoll_firm`. Everything as before: `[d19_ragdoll] enabled = false`.
 
 Pictures: `docs/draft19/m9_windscreen.jpg`, `m9_kick.jpg`, `m9_knockdown.jpg`, `m9_drag.jpg`.
+
+## 2026-12-23: DRAFT 20 step 1: stick combat and the new fight feel, in a test arena (waiting for the designer's test)
+
+**Decisions by the designer:** the demo reel (0:37 to 0:44) is the machete reference for step 4; in Groom's Rage nothing breaks the stick and nothing is counted; the boss's machetes stay on the roof as pickups; all proposed items approved.
+
+**The videos.** Stick (SIFU staff): staff as tall as a man, a blow every 0.3 to 0.4 s, low sweep with a full turn, push kick over the stick, spin into a deep bow stance, smash down on one knee, white star and ring at the hit. Fists: a blow every 0.25 to 0.4 s, the man hit goes solid red for a tenth of a second, yellow spikes, pale blue sparks behind him, dust, ring and blue ghost on a long dash. Machete (for step 4): high side kick, stab backwards on one knee, low lunge slash, slash up, spinning cut, straight stab down.
+
+**Built** (used only by a scene that adds the nodes: the yard fight has neither):
+- `scripts/draft20/d20_moves.gd` `D20Moves`: clips "stick/..." (slash, side, rise, kick, spin, jab, thrust, smash, low, block, hold, blocked, take, idle, walk, run). Each key: pose, turn, where the stick is, both grips.
+- `scripts/draft20/d20_stick.gd` `D20Stick`: model, hands put on the stick after the animation (`_onto()`), pale swish (`_draw_swish()`).
+- `scripts/draft20/d20_weapon.gd` `D20Weapon`: `take()`, `next_move()`, `block()`, `stops()`, `_wear_out()`, `_label()` (COUNTER becomes BLOCK with a stroke per block left). A tap blocks 0.7 s, holding the button keeps it up. With "!" or a spark the same button counters.
+- `scripts/draft20/d20_feel.gd` `D20Feel`: `_flash()`, `_star()`, `_sparks()`, `_on_dash()`, `_ghost()`, `_jump()` and the faster pace.
+- Hooks: `d4_player.gd` (`State.BLOCK`, `weapon`, `lunge_pace`), `d4_driver.gd` (`thrown`), `d4_animations.gd` (`more`, `clip_of()`), `d19_moves.gd` (`extra`).
+- `d4_blur.gd` `_afterimage()`: the shadow under his feet is no longer copied into the blue afterimage (it showed as a blue square since Draft 19). This one also shows in the yard.
+- Cues: `stick_swing`, `stick_hit`, `stick_hit_heavy`, `stick_block`, `stick_break`, `stick_take`, `feel_dash` (`make_supercar_sounds.gd` `_wood()`, `_swish()`).
+- Arena: `scenes/test/stick_arena.tscn` (F6). Keys only there: 6 stick now, 1 nothing breaks, 2 nearly broken, 3 feel off or on (then R), G / H they strike.
+
+**Settings** (`data/draft4.cfg`): `[d20_stick]`, `[d20_block]`, `[d20_feel]`, each with `enabled`; stick names added to `[d4_freeflow] body_moves`.
+
+**Checked:** on HIGH and LOW: pickup, breaks at exactly 30 hits and at 3 blocks, 29 hits and 2 blocks leave it whole, back after its wait (the 20 s was shortened in the test), taunt and finisher break it, nothing breaks or counts with `unbreakable`, forced blows (as charges and combos deal) blocked, "!" still counters. Fists in the arena: a blow every 0.29 s, 0.37 s with the feel off. Flash 0.06 to 0.09 s. Knock-down HIGH and death LOW in the finisher arena as in Draft 19. Fixed on the way: flash, zoom and streaks ended at once in the freeze of a hit (`_process()` now uses the real clock).
+**Not checked:** a phone; sounds by ear; a whole fight by hand; real charges, grabs and combos against the block; the yard played through.
+**Not taken from the fist video:** slide tackle launch, blows in the air, slam.
+
+**If something looks wrong:** hands off the stick: `D20Stick._onto()`, FIST. Pose: `D20Moves` POSES. Too hard or easy to block: `[d20_block] time`. Too fast: `[d20_feel] pace`, `lunge_pace`. Too much on a phone: `streak_heavy` 0, `dust`, `sparks`, `[d20_stick] splinters`.
+
+Pictures: `docs/draft20/s1_stick_chain.jpg`, `s1_fist_hit.jpg`, `s1_sweep_smash_block.jpg`.
+
+## 2026-12-23: DRAFT 20 step 2: the rooftop fight; obstacles, parkour in combat, staff moves, clash sparks (waiting for the designer's test)
+
+**The fight** (after the parkour's last scene; arena: `scenes/test/roof_arena.tscn`, F6)
+- `scripts/draft20/d20_roof.gd` `D20Roof`: who fights (CAST), where they stand, `_enter()`, `_join()` (two reserves come in below 8 active), `_keep_on_roof()`, `retry()` (only this fight), `skip()`. `d20_roof_session.gd`: the yard's combat without call, autos, clock and police. `d20_enemy.gd` `D20Enemy`: 6 strikes, then 4, then open for the finisher; armed blows.
+- Hooks: `d19_parkour.gd` (`_last_roof()`, `_begin_fight()`, `_step_fight()`, `_fight_won()`), `d5_session.gd` (`add_parts()`), `d19_mafia.gd` (`newcomers`), `d4_hud.gd` (`left_text`).
+- **Obstacles and parkour** (designer's request): 12 low things on the roof (LOW in `d20_roof.gd`). `d20_parkour.gd` `D20Parkour`: running at one vaults it, dash dives or spins over it, wall flip, rolls and flips, vault then blow (`across()`), flying kicks at far men. Enemies vault too (`D20Enemy._look_ahead()`).
+
+**The staff, after the designer's videos** (`scripts/draft20/d20_staff.gd` `D20Staff`)
+- Bo staff video: DANCE = the whole move, clip "stick/flourish" (4.1 s), at every pickup (`D20Weapon._dance()`). Everybody else slow meanwhile (`D4Fight.others_slow`, `D4Driver._update_slow()`, friends by `onlookers`); he cannot be hit; Attack pressed during it comes out after it (`D4Player.attack()`).
+- Its moves as blows (STRIKES): wheel, shoulder, palm, heli; reap in turn with the old low sweep.
+- Monkey video: MONKEY, clip "stick/taunt" (5.4 s for the video's 9), his taunt with a stick (`D7Taunt.press()`, `D20Weapon.taunt_clip()`). The taunt's effect is the same; everything that waits for the clip's end comes later (`_longer`). At SLAM the stick goes into the ground (`D20Feel.slam()`). The stick breaks after a taunt, as the design document says.
+- Sword and spear video: flip (over in the air, then the slam); clash sparks (`D20Feel.clash()`), white crescent behind the stick (`d20_swish.gd` `D20Swish`), armed enemies meet some blows with their weapon ("arm/parry", `D20Enemy.take_strike()`; the blow counts all the same, no red flash and no blood, `d6_blood.gd` `_on_hit()`), faster blows.
+- **Fluid** (`D20Staff.fluid()`): limbs glide from pose to pose, the chest goes with the stick, feet stay on the ground; `D19Loose` springs on the Player (`D20Weapon._process()`).
+- **Blur and warp** of the picture behind the stick: the shader in `d20_swish.gd`.
+
+**Settings** (`data/draft4.cfg`): `[d20_roof]`, `[d20_parkour]`, `[d20_staff]`, `[d20_clash]`, each with `enabled`; `[d20_stick] chain`, `counter_moves`, `swish_*`; `[d20_feel] pace`. No new sound files; the cues `pk_slow_in`, `pk_slow_air`, `pk_slow_out`, `pk_land_heavy`, `stick_swing`, `stick_block` are used again.
+
+**Later requests of the designer**
+- No body spin in the pickup dance: `D20Staff.STAND_SWAY` (he sways 9 degrees); the taunt keeps its turns.
+- Clear trails: `scripts/draft20/d20_trail.gd` `D20Trail` (`copy()` = his body and suit in the pose of that moment, `fade()` = blur, warp, a very light blue). Used by `d4_blur.gd` `_afterimage()` (when `D4Blur.clear`) and `d20_feel.gd` `_ghost()`. `[d20_trail]`.
+- **The yard fight has the hand-to-hand upgrade too**: `d5_session.gd` `upgrade()`, called in `main.gd` `_make_fight()`. It adds `D20Feel` (pace, red flash, sparks, clear trails, loose limbs) and `D20Parkour` without a roof (rolls, flips, flying kicks, sprint; no vaults, no wall flip; he stops at men, walls and autos, `step()`). The escape run after the fight keeps the old dash. The tutorial is as it was. Off: `[d20_feel] in_yard = false`.
+- Fewer triangles: clothes with lighter versions inside for men far away (`assets/models/*_lod.res`, made by `scripts/tools/make_clothes_lods.gd`, `D19Clothes._model()`, `[d19_clothes] lods`); on LOW the sun's shadow in one part (`[d20_roof] low_shadow_parts = 0`).
+
+**Checked** (scripts, on the laptop): rooftop rules on HIGH and LOW (10 + 2, reserves join below 8, 6 then 4 strikes, RETRY, won after 12); stick rules on HIGH (before the last changes); real route from the parkour: HIGH 589,807 triangles at most, 80 fps; LOW 252,859, 117 fps (limits 1,000,000 and 350,000). Yard, 16 s each on HIGH and LOW: 144 and 163 fps, at most 334,422 and 203,358 triangles, RETRY and the start of the escape work. Pickup dance, taunt, blows and trails filmed and looked at.
+**Not checked:** a phone; sounds by ear; a whole fight by hand; the yard fight won by fighting; finishers in the yard with the upgrade; running (not dashing) in the escape; trails on LOW by eye.
+
+**If something looks wrong:** still stiff or too rubbery: `[d20_staff] glide`, `glide_strikes`, `sway`, `loose_stick`, `loose_fists`. Dance too long: `flourish_speed`. Others too slow or too fast in it: `others_speed`. Pose or stick wrong: the row of that second in DANCE or MONKEY (the video's seconds stand there). Crescent, blur, warp: `[d20_stick] swish_color`, `swish_blur`, `swish_warp`. Sparks: `[d20_clash]`. Too many parries: `parry`. Trails: `[d20_trail] tint`, `blur`, `warp`, `life`. Yard too fast: `[d20_feel] pace` (roof and yard) or `in_yard`.
+**To tone down on a phone:** `[d20_stick] swish_steps`, `swish_time` (they read the picture behind them), `[d20_clash] streaks`, `glitter`, `[d20_roof] onlooker_shadows` (off already).
+
+Pictures: `docs/draft20/s2_pickup_dance.jpg`, `s2_staff_taunt.jpg`, `s2_roof_stick_fight.jpg`, `s2_clear_trail.jpg`, `s2_yard.jpg`.
+
+## 2026-12-23: DRAFT 20 step 3: the friends fight; enemies and friends jump over things (waiting for the designer's test)
+
+**The friends**
+- `scripts/draft20/d20_friends.gd` `D20Friends`: gives each friend an enemy of his own, up to 4 at once, and always leaves at least 2 for Player 1 (`_physics_process()`, `_nearest_for()`). `leave()`: RETRY, their bodies go back without the blood.
+- `scripts/draft20/d20_friend.gd` `D20Friend` (a `D5Ally`): combos of 2 or 3 blows (`_strike()`, `_land_blow()`), blocks (`take_hit()`), down on one knee for 3 s after a hard blow (clip "fd/knee", KNEE), picks up a stick (`_look_for_stick()`, at most 2 friends at once), which breaks as Player 1's does (`D20Weapon.snap()`). Never dies. Slow in every slow motion (`_slow_now()`).
+- `d20_enemy.gd`: `foe` = the friend he fights: no attacker's place round Player 1, `_think()` of his own, `hard`, `answer()` (strikes back after the friend's combo), `take_friend_blow()` (a friend's blow counts half).
+- **Decided by me:** friends never give the finishing blow; who is ready for the finisher is left to Player 1.
+- `d5_ally.gd`: `rig` may be any `D4Rig`. `d20_roof_session.gd` makes the friends; `[d20_friends] enabled = false` = they only look on.
+
+**Designer: enemies got stuck on obstacles, they should parkour over them**
+- `scripts/draft20/d20_vault.gd` `D20Vault` (enemies and friends): hurdle, side vault left and right, kong, step on top, dive; armed: side vault or step on top. Before, they jumped only straight towards Player 1, and only with one move each.
+- `D20Enemy._jump()` first tries to jump, whatever he is doing (also sideways, also on the way to help somebody); if he cannot, `D20Roof.way_round()` leads him round it, and he keeps the end he chose (`kept`). `d4_driver.gd`: hook `_busy()`; the yard is as it was.
+
+**Checked** (scripts, on the laptop): 40 s with Player 1 standing still on HIGH and 30 s with him fighting on LOW: 4 enemies busy, Player 1 has up to 3 or 4 attackers, no friend out, off the roof or inside a thing; they strike, bleed, kneel and block; nobody is finished without Player 1; beaten and RETRY. Player 1 beside 8 different obstacles, 3 runs: held up 0.04 to 0.21 % of the time (up to 0.60 % before), hardly ever by an obstacle; 31 to 36 jumps a run (18 to 25 before). Rooftop rules (LOW) and stick rules (HIGH) again. Real route, before the change to the jumps: HIGH 526,096 triangles, 79 fps; LOW 336,426, 95 fps.
+**Not checked:** a phone; sounds by ear; a whole fight by hand; finishers and Level 2 beside the friends by eye.
+
+**If something looks wrong:** friends too strong or weak: `[d20_friends] damage`, `rest_min`, `rest_max`, `answer`, `hard_share`, `block`. Too few enemies for Player 1: `for_player`, `busy`. Too many sticks gone: `sticks`. Stuck again: `D20Roof.way_round()`, `D20Vault.start()`. Jumps too fast: `[d20_parkour] enemy_over_speed`.
+**To tone down on a phone:** `[d20_friends] sticks` (their swishes), `busy`.
+
+**For the next steps:** the designer's video "Fight Like Anime! Sword Fight Practice, Toru x Fik-Shun Part 3" is how the mini boss's quick time event should be (step 6); its moves also for the machete (step 4).
+
+Pictures: `docs/draft20/s3_friends.jpg`, `s3_enemy_jumps.jpg`.
+
+## 2026-12-23: DRAFT 20 step 4: the machete, the throw, new finishers; SKIP RACE; car doors kicked open (waiting for the designer's test)
+
+**The machete** (`scripts/draft20/d20_weapon.gd`, `d20_machete.gd`, `d20_blade.gd`, `[d20_machete]`)
+- An enemy with a machete drops it at his last knockdown or when he is out. Player 1 picks it up bare-handed (not with a stick in hand). It never breaks. Counter as with bare hands, no block.
+- Own moves (`chain`, `counter_moves`), after the student reel 0:37 to 0:44 and the Toru x Fik-Shun video. Every cut bleeds (`bleed`, `bleed_big`).
+- Sounds: `blade_swing`, `blade_hit`, `blade_clash`, `blade_take`, `blade_throw`, `blade_catch` (`make_supercar_sounds.gd`).
+
+**The throw** (`d20_throw.gd`): button THROW or key Z. It flies at one part of the body (`parts`), arrives point first, goes in (`deep`), stays a moment (`stuck`, `hit_slow`), blood and a wound there (`throw_pool`, `throw_drops`), then flies back into the hand. A normal enemy is out. Wait `throw_wait` = 10 s (chosen by Claude, as the key).
+
+**Finishers on the roof** (`d20_finish.gd`, `d20_cut.gd`, `[d20_finish]`)
+- Stick: strike on the head, he kneels, the stick is planted through him; the stick is used up. Level 2: thrown through head, chest or stomach; pinned to a wall or off the roof.
+- Machete: hug and through the stomach, he sinks down, the machete is kept. Level 2: the throw cuts off head, arm or leg at the joint; the machete stays on the ground.
+- Bare hands, Level 2 car throw: off the roof (`d15_power_l2.gd _step throw`, `fall_off`).
+- Gore off: a heavy knockout instead, no blood, nothing cut.
+
+**SKIP RACE** (`scripts/draft19/d19_race.gd skip_to_scene`, `[d19_race] skip_button, skip_text, skip_before`): a button during the race and on the GAME OVER card. Black for a moment, then right before the row of autos: the cutscene starts by itself about 2 seconds later.
+
+**Doors kicked open** (new `scripts/draft19/d19_door.gd`; `d19_crawl.gd` clips kick, out_low; `d19_blockade.gd _get_out, _crawl_way, _cut`; `[d19_crawl] kick, door_angle, close_seconds`): the doors are cut out of the wreck's own mesh. Two kicks from inside, the second one throws the door open with glass; then hands first out of the doorway and round the door. The fifth man uses a door that is already open. The first camera now stands beside and behind the door. Sounds: `heavy_hit`, `door_slam`, `car_crash_2`, `glass_break`.
+
+**Checked:** the machete rules on HIGH and LOW; the stick rules, the rooftop rules (LOW) and the friends (LOW) before the last three changes; a 24 s mixed fight HIGH and LOW in the arena (125 and 146 fps, 447,713 and 113,980 triangles); each finisher filmed, gore off too; the throw into chest and head after the change; SKIP RACE from the race (HIGH) and from GAME OVER (LOW); the doors filmed HIGH and LOW, all four open, and gone again after a reset.
+**Not checked (tests skipped on the designer's wish):** the whole route from the race to the rooftop fight after these changes, its triangles and fps; the yard fight; the Level 2 cut and the pinned stick after the aiming change were filmed on one side only; GAME OVER skip after hiding "KEEP UP WITH ARJUN!"; the sounds by ear; a phone.
+
+**If something looks wrong:** the machete misses the body: `d20_throw.gd _goal, _joint, _fly_out`. Level 2 cut beside the joint: `d20_finish.gd _aim_at, _cut_at`. Skip lands in a wrong place: `skip_to_scene`, `skip_before`. Somebody sticks out of the car while kicking: `d19_crawl.gd SEAT`, poses cock and hit. Doors: `D19Door._in_door` (which part of the car is door); `[d19_crawl] kick = false` = as before.
+
+**To tone down on a phone:** `[d20_machete] throw_drops, bleed_big`; `[d19_crawl] kick`.
+
+Pictures: `docs/draft20/s4_throw_hit.jpg`, `s4_l2_machete.jpg`, `s4_l2_stick.jpg`, `s4_skip_race.jpg`, `s4_kick_door.jpg`.
+
+## 2026-12-23: DRAFT 20 step 5: disarm counter, team attack, Groom's Rage, the taunt by weapon (waiting for the designer's test)
+
+**Disarm counter** (`d20_weapon.gd note_counter, disarm, _step_takes`; `d4_player.gd counter, _land_counter`; `[d20_disarm]`): Counter pressed in the last `in_time` = 0.25 s before the blow takes the enemy's weapon; it spins into Player 1's hand. With full hands he only knocks it away (a machete lies there for pickup). An enemy's short stick becomes a normal long one in his hands, without the dance.
+
+**Team attack** (new `d20_team.gd`, `[d20_team]`, key C, button TEAM ATTACK): every 11 to 17 s a friend with empty hands holds the man he fights for 5 s, marked HIT HIM. The button sends Player 1 there for one big blow (`moves`, by weapon): a whole knockdown at once. An ordinary blow on the held man does the same. Friend's new state: `D20Friend.Act.HOLD`.
+
+**Groom's Rage** (new `d20_rage.gd`, `[d20_rage]`, key X, button RAGE): the thin red bar under the health fills by hits, counters, team attacks and a successful taunt. Full: 8 s, 1.35 times as fast, every blow counts double (`d20_enemy.gd take_strike`), nothing breaks or counts on the stick (`D20Weapon.unbreakable`), flames and a red edge. RETRY empties it.
+
+**The taunt** (new `d20_taunt.gd`, `[d20_taunt]`; hooks in `d7_taunt.gd own, leg_target`, `d6_leg_strike.gd start, _kicks, _kick`)
+- 5 s of reckless enemies after it, next one after 20 s (the yard keeps its own numbers).
+- The three lines, one by Player 1, another by the nearest friend.
+- Every counter in it takes the weapon; the first that lands fills a quarter of the Rage bar.
+- Stick: the counters hit with it and it breaks when the taunt is over (before, it broke at once). Power-up: thrusts against the chest instead of the kicks.
+- Machete: hangs on his back while he smokes (`d20_stick.gd stow_in`). Power-up: flies in a circle through every countered man and back (`circle, _begin_leg, _cut`); this replaces the kicks.
+
+**Checked:** disarm, Rage and team rules on HIGH and LOW; taunt and power-up filmed with stick and machete, team attack bare-handed and with the machete; 35 s mixed fight with all of it: HIGH 123 fps, 482,763 triangles; LOW with gore off 179 fps, 134,145 triangles, no blood. Again: machete rules, rooftop rules, yard fight, no errors.
+**Not checked:** team attack with the stick on film; bare-handed power-up in step 5; the sounds by ear; the whole route from the race; a phone.
+
+**If something looks wrong:** disarm too easy or too hard: `[d20_disarm] in_time`. Rage too often: `per_hit, per_counter`. The circling machete misses: `d20_taunt.gd _physics_process`. The friend stands wrong while holding: `[d20_team] behind`. The machete floats off his back: `d20_stick.gd _process_modification_with_delta`, last number of `on`.
+
+**To tone down on a phone:** `[d6_flames] flames, sparks` (Rage), `[d20_rage] edge_color` (alpha 0 = no red edge), `[d20_clash]` sparks.
+
+Pictures: `docs/draft20/s5_*.jpg`.
+
+## 2026-12-23: DRAFT 20 steps 6 and 7: mini boss duel, quick time event, Mafia Boss (Draft 20 complete)
+
+**Dash to a side** (designer's wish): the side flip is out in the yard and on the roof; the plain quick dash plays (`d20_parkour.gd dash`, `[d20_parkour] side_flip = false`). Rolls forward and back flips stay.
+
+**The duel** (new `scripts/draft20/d20_duel.gd`, `d20_boss.gd`, `d20_boss_moves.gd`; `[d20_duel]`, `[d20_boss]`)
+- Starts by itself when all 12 are down (`D20Roof.over -> start_duel`). Half of the lost health comes back (`heal_share`), a 3 s picture, "Ivaga nan saradi!", a red health bar at the top. The friends stand back (`D20Friend._watch`, `watch_from`).
+- The mini boss: 30 strikes of health. Counter 2, heavy 1.5, power-up kick 3, Rage double. Level 2 and a thrown machete take a third. He falls at each third. Never below 15 % (`_lose`, `quick_time_at`).
+- Red "!" and DASH: cannot be countered, blocked or stopped (`swing`, `D20Weapon.stops`). The others can be countered. After 2 to 5 blows in a row he answers with one that blows do not stop (`patience`, `angry_red`).
+- Two machetes: a last-moment counter takes the left one, the next the right one, then he uses his fists (`offer_blade, blade_gone`). They stay on the roof.
+- Level 2 against him is always the punch without gore (`d15_power_l2.gd available, _gore`).
+- Losing: RETRY starts only the duel (`D20Duel.restart`).
+
+**The quick time event** (new `d20_qte.gd`, `[d20_qte]`): DODGE (Space), ATTACK (F), GRAB (Q) or the button on the screen; 2 real seconds each, everything else at 0.12 speed. A miss costs 4 % of the health and plays that step again. Low, close, tilted pictures as in the Toru x Fik-Shun video. Then the knife, Arjun's hand, the throw off the roof. Gore off: no blood, he lands on an awning.
+
+**The Mafia Boss** (new `d20_capture.gd`, `[d20_capture]`): out of breath, the door, seven men in black with pistols, the boss in golden yellow with chains, rings and bracelets, "Go get them", hands up, all leave (friends first, boss last), black, TO BE CONTINUED. SKIP AREA in the fight or the duel leads to this scene; in the scene to the end card.
+
+**Fixed on the way:** on the real route the friends came as Vikram, Arjun, Sameer, Kiran, so names in the taunt were swapped (`d19_parkour.gd _begin_fight`, now Arjun first). The black behind the end card stays black (`d19_parkour.gd step`).
+
+**Checked:** 19 duel rules on HIGH and LOW; a played duel (HIGH 127 fps, 455,037 triangles); the quick time event with every button missed once, gore off; the Mafia Boss scene (HIGH 155 fps, 328,688; LOW 164 fps, 223,200 triangles); the real route from the last roof to the end card on HIGH (491,542 triangles in the quick time event) and LOW (263,446); the four dashes on the roof; the stick, friends and yard checks again.
+**Not checked:** the duel played by hand; sounds by ear; a phone (no APK, on the designer's wish).
+
+**If something looks wrong:** duel too long or short: `[d20_boss] health`; too hard: `red_damage, red_share, wait_min, wait_max`; red blows too fast: `red_windup`. Quick time event too fast: `[d20_qte] seconds`. Somebody stands wrong in a picture: the places in `d20_qte.gd _set_up` and `d20_capture.gd FIVE, DOOR`. Arena `scenes/test/roof_arena.tscn` (F6): B duel, N quick time event, M Mafia Boss.
+**To tone down on a phone:** `[d20_boss] red_glow`, `[d20_capture] men`.
+
+Pictures: `docs/draft20/s6_*.jpg`, `s7_*.jpg`.

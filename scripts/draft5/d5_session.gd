@@ -46,6 +46,12 @@ func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_dir
 	Config.override("reinforcements", "call_time", Config.value("d5_call", "call_time"))
 	Config.override("reinforcements", "autos_arrive_time", Config.value("d5_call", "autos_arrive_time"))
 	super(player_at, driver_at, road_point, road_direction)
+	add_parts(road_point, road_direction)
+
+
+## Everything on top of the Draft 4 fight (also used by the rooftop fight, D20RoofSession,
+## which has no reinforcements).
+func add_parts(road_point: Vector3, road_direction: Vector3) -> void:
 	# The wave brain replaces the Draft 4 brain.
 	var old := fight.brain
 	fight.brain = D5Brain.new()
@@ -77,8 +83,9 @@ func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_dir
 	crowd.name = "Crowd"
 	add_child(crowd)
 	crowd.begin(fight, Vector3(road_point.x, 0.0, road_point.z), road_direction.normalized())
-	reinforcements.arrived.connect(func() -> void: crowd.arrive_from_autos(reinforcements.npc_autos()))  # (Draft 14: not the blocking autos)
-	if D14Arrivals.wanted():  # Draft 14 U2: two autos block the road, two cars bring two NPCs
+	if reinforcements:
+		reinforcements.arrived.connect(func() -> void: crowd.arrive_from_autos(reinforcements.npc_autos()))  # (Draft 14: not the blocking autos)
+	if reinforcements and D14Arrivals.wanted():  # Draft 14 U2: two autos block the road, two cars bring two NPCs
 		arrivals = D14Arrivals.new()
 		arrivals.name = "Arrivals"
 		add_child(arrivals)
@@ -173,6 +180,27 @@ func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_dir
 	add_child(blood)
 	blood.watch(fight)
 	Personality.watch(fight, execution, ending)  # Draft 6 Milestone 7: the personality meter
+
+
+## Draft 20 (designer): the hand-to-hand fighting of the rooftop in the yard too: D20Feel
+## (pace, red flash, sparks, clear trails, loose limbs) and D20Parkour (rolls, flips, flying
+## kicks, sprint). Called by main.gd; the tutorial stays as it was. [d20_feel] in_yard.
+func upgrade() -> void:
+	if not D20Feel.on() or not bool(Config.value("d20_feel", "in_yard")):
+		return
+	var feel := D20Feel.new()
+	add_child(feel)
+	feel.watch(fight, camera)
+	if not D20Parkour.on():
+		return
+	if D19Moves._lib == null:
+		await D19Moves.prepare(player.rig, get_tree())  # (a little a frame)
+	if not is_inside_tree() or not is_instance_valid(player):
+		return
+	var moves := D20Parkour.new()
+	moves.name = "Parkour"
+	add_child(moves)
+	moves.watch(player, null)
 
 
 ## Drivers get the Draft 5 rig.
