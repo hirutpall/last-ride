@@ -1,0 +1,256 @@
+class_name D22Mate
+extends Node3D
+## Draft 22: a friend in the palace. "tied" on a chair until Player 1 frees him; then he follows:
+## he goes along Player 1's own trail (D22Story.frames) some steps behind, and copies every jump,
+## climb and flight of it exactly, a moment later. `scripted`: D22Climb or D22Story moves him.
+## Numbers: [d22_story] gap, late.
+
+var story: D22Story
+var who := 0              # 0 Arjun, 1 Vikram, 2 Sameer, 3 Kiran (D18Suit.friend)
+var number := 0           # first or second behind him
+var rig: D4Rig
+var follows := false
+var scripted := false
+var gun: Node3D           # Arjun, once he has it
+var pack: Node3D          # a parachute on his back
+var wing: MeshInstance3D
+var _cloth: ArrayMesh    # of his parachute, kept
+var cur := 0.0            # where he is on the trail
+
+var _speed := 0.0
+var _along := 0.0        # metres of the trail behind him
+var _aside := Vector3.ZERO
+var _off := Vector3.ZERO
+var _copying := false
+var _flown := false
+var _script := 0
+
+
+func make(s: D22Story, i: int) -> void:
+	story = s
+	who = i
+	name = str((Config.value("d22_story", "names") as Array)[i])
+	rig = D4Rig.new()
+	rig.setup(HumanoidRig.Look.PLAYER, Config.value("d18_opening", "friend_shirts")[i], false, Config.value("d18_opening", "friend_trousers")[i])
+	add_child(rig)
+	D18Suit.friend(rig, i)
+	D21Moves.give(rig)
+	D22Moves.give(rig)
+	D22Doings.give(rig)
+	D22Doings.give(story.walk.rig)
+	D19Moves.give(rig)
+	story.watch.palace.shape_light(rig)
+
+
+func take_gun() -> void:
+	if gun:
+		return
+	D20Capture._give_pistol(rig)
+	gun = rig.find_child("Pistol", true, false)
+	(gun as MeshInstance3D).mesh = D22Pistol.mesh()
+	story.watch.palace.shape_light(gun.get_parent())
+
+
+func look(d: Vector3) -> void:
+	rig.basis = Basis(Vector3.UP, atan2(-d.x, -d.z))
+
+
+func ahead() -> Vector3:
+	return -rig.basis.z
+
+
+func begin_script() -> void:
+	scripted = true
+	_script += 1
+	_copying = false
+	_off = Vector3.ZERO
+	_aside = Vector3.ZERO
+	rig.anim.speed_scale = 1.0
+
+
+## Back to following, from where he is.
+func end_script() -> void:
+	scripted = false
+	join()
+
+
+## On to the trail at the place nearest to him, rather a late one.
+func join() -> void:
+	_copying = false
+	_speed = 0.0
+	var n := story.frames.size()
+	var best := n - 1
+	var least := INF
+	for i in range(n - 1, maxi(n - 400, -1), -1):
+		var d := position.distance_to(story.frames[i]["p"])
+		if d < least - 0.05:
+			least = d
+			best = i
+	cur = story.base + maxi(best, 0)
+
+
+func _wear() -> void:
+	_flown = false
+	if pack == null:
+		pack = D22Chute.give_pack(rig)
+		story.watch.palace.shape_light(pack.get_parent())
+
+
+func _undress() -> void:
+	if pack:
+		pack.get_parent().queue_free()
+		pack = null
+
+
+func step(delta: float) -> void:
+	if not follows or scripted or story.frames.is_empty():
+		return
+	var end := story.base + story.frames.size() - 1
+	cur = clampf(cur, story.base, end)
+	var f: Dictionary = story.frames[int(cur) - story.base]
+	if f["busy"]:
+		_copy(f, end, delta)
+		return
+	if _copying:  # (a move is over)
+		_copying = false
+		rig.basis = Basis(Vector3.UP, atan2(rig.basis.z.x, rig.basis.z.z))
+		rig.anim.speed_scale = 1.0
+	_off = _off.move_toward(Vector3.ZERO, delta * 2.0)
+	_drop_wing()
+	if pack and _flown and not f["fly"] and story.landed():
+		_undress()
+	# Along the trail, so many metres behind.
+	var last: Dictionary = story.frames[-1]
+	var behind: float = last["dist"] - f["dist"]
+	var gap := D22Story._f("gap") * (number + 1)
+	if story.jump_between(int(cur)):  # he has gone on over something: close up
+		gap = minf(gap, 0.5 + 0.5 * number)
+	var want := 0.0
+	if behind > gap:
+		want = clampf((behind - gap) * 2.6 + 0.6, 0.8, 9.5)
+	_speed = move_toward(_speed, want, delta * (26.0 if want > _speed else 14.0))
+	if _speed < 0.35 and want == 0.0:
+		_speed = 0.0
+	if absf(_along - float(f["dist"])) > 3.0:
+		_along = f["dist"]
+	_along = maxf(_along, f["dist"]) + _speed * delta
+	while cur < end and _speed > 0.0:
+		var g: Dictionary = story.frames[int(cur) + 1 - story.base]
+		if g["busy"]:
+			if story.clock - float(g["t"]) > D22Story._f("late") * (number + 1):
+				cur = int(cur) + 1
+			break
+		if g["dist"] > _along:
+			break
+		cur = int(cur) + 1
+	f = story.frames[int(cur) - story.base]
+	var to: Vector3 = f["p"]
+	_step_aside(to, delta)
+	var before := position
+	position = position.move_toward(to + _aside, (maxf(_speed, 2.4) + 2.5) * delta)
+	var gone := Vector3(position.x - before.x, 0, position.z - before.z)
+	_show(gone, delta)
+
+
+## The same move as his, from the same place.
+func _copy(f: Dictionary, end: int, delta: float) -> void:
+	if not _copying:
+		_copying = true
+		_speed = 0.0
+	rig.anim.speed_scale = 1.0
+	var steps := delta * Engine.physics_ticks_per_second
+	cur = minf(cur + steps, end)
+	f = story.frames[int(cur) - story.base]
+	var flying: bool = f["fly"]
+	_flown = _flown or flying
+	var side: Vector3 = (f["b"] as Basis).x
+	side.y = 0.0
+	var wide := 0.0
+	if flying:
+		wide = D22Story._f("apart") if f["wing"] != null else 1.6 if float(f["p"].y) < D22Lake.TOP + 20.0 else 2.6
+		if side.length() < 0.3:
+			side = Vector3.RIGHT
+	_off = _off.move_toward(side.normalized() * wide * (1.0 if number == 0 else -1.0), delta * 4.5)
+	_aside = _aside.move_toward(Vector3.ZERO, delta * 3.0)
+	var was := position.y
+	position = position.move_toward(f["p"] + _off + _aside, 60.0 * delta)
+	if flying and position.y < D22Lake.TOP + 1.0 and not D22Lake.over(position):  # (on the shore he stays above the ground)
+		var y := story.walk._floor(position, 1.2, 0.6)
+		if y > -INF:
+			position.y = maxf(position.y, y)
+	rig.basis = f["b"]
+	var clip: String = f["clip"]
+	if clip != "":
+		if rig.anim.assigned_animation != clip or not rig.anim.is_playing():
+			rig.play(clip)
+		rig.anim.seek(minf(f["pos"], rig.length_of(clip) - 0.01), false)
+	if f["wing"] != null:
+		if wing == null:
+			wing = MeshInstance3D.new()
+			if _cloth == null:
+				_cloth = D22Chute._wing_shape()
+			wing.mesh = _cloth
+			wing.top_level = true
+			wing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(wing)
+			AudioCues.play("hit_cloth", 0.6)
+		wing.transform = f["wing"]
+		wing.position += _off
+	else:
+		_drop_wing()
+	var lake := story.watch.palace.lake
+	if flying and lake and was >= D22Lake.SURFACE and position.y < D22Lake.SURFACE and D22Lake.over(position):
+		lake.splash(position, 1.0)
+		AudioCues.play("pool_splash", randf_range(0.9, 1.0))
+		D19Wet.soak(rig)
+		_undress()
+
+
+func _drop_wing() -> void:
+	if wing == null:
+		return
+	var w := wing
+	wing = null
+	var tw := create_tween().set_parallel()
+	tw.tween_property(w, "position", w.position + ahead() * 14.0 + Vector3.UP * 2.0, 2.2)
+	tw.tween_property(w, "scale", Vector3.ONE * 0.03, 2.2).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+	tw.chain().tween_callback(w.queue_free)
+
+
+## Out of the way when Player 1 or the other friend stands where he is.
+func _step_aside(to: Vector3, delta: float) -> void:
+	var push := Vector3.ZERO
+	for p: Vector3 in story.others(self):
+		var d := position - p
+		if absf(d.y) > 1.2:
+			continue
+		d.y = 0.0
+		if d.length() < 0.85:
+			push += (d.normalized() if d.length() > 0.05 else rig.basis.x * (1.0 if number == 0 else -1.0)) * (0.85 - d.length())
+	if push != Vector3.ZERO:
+		var next := _aside + push.limit_length(1.0) * delta * 6.0
+		if next.length() < 1.3 and story.free_from(to, to + next):
+			_aside = next
+	elif _speed > 0.5:
+		_aside = _aside.move_toward(Vector3.ZERO, delta * 1.2)
+
+
+func _show(gone: Vector3, delta: float) -> void:
+	var pace := gone.length() / maxf(delta, 0.001)
+	var w := story.walk
+	var clip := "pal/low" if w.bent or w.cover.on and not w.cover.tall or w.fighting else "idle"
+	if pace > 0.35:
+		var a := atan2(-gone.x, -gone.z)
+		rig.rotation.y = lerp_angle(rig.rotation.y, a, 1.0 - exp(-12.0 * delta))
+		clip = "pk/sprint" if pace > 6.2 else "hg/run" if pace > 2.7 else "pal/creep" if clip == "pal/low" else "walk"
+	elif w.at.distance_to(position) < 6.0:
+		var d := w.facing
+		rig.rotation.y = lerp_angle(rig.rotation.y, atan2(-d.x, -d.z), 1.0 - exp(-2.5 * delta))
+	if rig.current() != clip:
+		rig.play(clip)
+	var one: float = {"pk/sprint": 5.6, "hg/run": D21Moves.PACE["run"], "pal/creep": D22Moves.PACE["creep"], "walk": 1.4}.get(clip, 0.0)
+	rig.anim.speed_scale = clampf(pace / one, 0.5, 2.0) if one > 0.0 else 1.0
+
+
+func muzzle() -> Vector3:
+	return gun.global_transform * Vector3(0, 0.045, -0.36) - Vector3.UP * story.watch.global_position.y if gun else position + Vector3.UP * 1.4

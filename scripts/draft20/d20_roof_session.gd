@@ -86,12 +86,12 @@ func start_roof(r: D20Roof, player_at: Vector3, look_at_: Vector3) -> void:
 		parkour = D20Parkour.new()
 		add_child(parkour)
 		parkour.watch(player, roof)
-	if D20Friends.on():
+	if D20Friends.on() and roof.wants("friends"):
 		friends = D20Friends.new()
 		add_child(friends)
 		friends.begin(roof, self)
 		weapon.onlookers = []  # (they are slow by themselves: D20Friend._slow_now)
-	if D20Rage.on():
+	if D20Rage.on() and roof.wants("rage"):
 		rage = D20Rage.new()
 		add_child(rage)
 		rage.watch(self)
@@ -99,7 +99,7 @@ func start_roof(r: D20Roof, player_at: Vector3, look_at_: Vector3) -> void:
 		team = D20Team.new()
 		add_child(team)
 		team.watch(self)
-	if D20Taunt.on():
+	if D20Taunt.on() and roof.wants("gags"):
 		gags = D20Taunt.new()
 		add_child(gags)
 		gags.watch(self)

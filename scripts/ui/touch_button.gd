@@ -11,6 +11,7 @@ signal released
 const MOUSE_ID := -100
 
 var held := false
+var latch := false  # Draft 22: one tap keeps it on, the next tap ends it (so that the thumb is free)
 
 var _touch := -1
 var _style: StyleBoxFlat
@@ -71,13 +72,26 @@ func _notification(what: int) -> void:
 
 func _press(id: int) -> void:
 	_touch = id
+	if latch and held:
+		let_go()
+		return
 	held = true
 	_refresh()
 	pressed.emit()
 
 
+## Off again, also when it had been latched.
+func let_go() -> void:
+	if held:
+		held = false
+		_refresh()
+		released.emit()
+
+
 func _release() -> void:
 	_touch = -1
+	if latch and is_visible_in_tree():
+		return
 	held = false
 	_refresh()
 	released.emit()

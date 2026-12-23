@@ -808,6 +808,10 @@ func _step_nitro(delta: float, braking: bool) -> void:
 	var ask := nitro_on() and nitro_input() and not braking and not over
 	if burning and nitro <= 0.0:
 		_spent = true  # empty: let go before it lights again
+		if _buttons.has("NITRO") and (_buttons.NITRO as TouchButton).latch:
+			(_buttons.NITRO as TouchButton).let_go()
+	elif _buttons.has("NITRO") and (_buttons.NITRO as TouchButton).latch and (braking or over or not burning and nitro <= _n("least")):
+		(_buttons.NITRO as TouchButton).let_go()
 	elif not nitro_input():
 		_spent = false
 	burning = ask and not _spent and nitro > (0.0 if burning else _n("least"))
@@ -996,6 +1000,11 @@ func _show_ui() -> void:
 		m.set_shader_parameter("streaks", k * _n("streaks"))
 
 
+## GAS is held with the right thumb: NITRO sits on the left, one tap lights it (another puts it out).
+static func _nitro_left() -> bool:
+	return Config.has_value("d18_nitro", "left_side") and bool(Config.value("d18_nitro", "left_side"))
+
+
 func _build_ui() -> void:
 	if nitro_on():
 		var under := CanvasLayer.new()
@@ -1016,7 +1025,7 @@ func _build_ui() -> void:
 	var list: Array = [["LEFT", "<", 200.0, Color(0.25, 0.3, 0.4), Vector2(50, -260), 0.0], ["RIGHT", ">", 200.0, Color(0.25, 0.3, 0.4), Vector2(290, -260), 0.0],
 			["GAS", "GAS", 230.0, Color(0.2, 0.6, 0.25), Vector2(-290, -300), 1.0], ["BRAKE", "BRAKE", 180.0, Color(0.8, 0.2, 0.15), Vector2(-510, -240), 1.0]]
 	if nitro_on():
-		list.append(["NITRO", str(Config.value("d18_nitro", "button")), 200.0, Color(0.1, 0.4, 0.95), Vector2(-275, -530), 1.0])
+		list.append(["NITRO", str(Config.value("d18_nitro", "button")), 200.0, Color(0.1, 0.4, 0.95), Vector2(170, -490) if _nitro_left() else Vector2(-275, -530), 0.0 if _nitro_left() else 1.0])
 	for item: Array in list:
 		var b := TouchButton.new()
 		b.setup(item[1], item[2], item[3])
@@ -1028,6 +1037,7 @@ func _build_ui() -> void:
 		b.offset_top = item[4].y
 		b.offset_right = item[4].x + item[2]
 		b.offset_bottom = item[4].y + item[2]
+		b.latch = item[0] == "NITRO" and _nitro_left()
 		_ui.add_child(b)
 		_buttons[item[0]] = b
 	_speed_label = _text("", 58, Color.WHITE)

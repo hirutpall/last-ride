@@ -39,6 +39,7 @@ var _pause_level: Label
 var _guide: Control  # Draft 14 U7: the Combat Guide while open
 var _gore: Control  # Draft 15: the GORE options page while open
 var _banner_tween: Tween
+var _palace_button: Button  # Draft 22, testing: to the palace and back
 var _icon: LevelIcon
 
 
@@ -237,6 +238,8 @@ func _build_ui() -> void:
 		items.append(["GORE", _open_gore])  # Draft 15: the GORE options
 	if Config.has_value("d18_skip", "enabled") and bool(Config.value("d18_skip", "enabled")):
 		items.append([str(Config.value("d18_skip", "button")), _skip_area])  # Draft 18: for testing
+	if Config.has_value("d22_test", "enabled") and bool(Config.value("d22_test", "enabled")):
+		items.append([str(Config.value("d22_test", "button")), _palace])  # Draft 22: for testing, until the story goes there
 	if D18StreetLights.on():
 		items.append([D18StreetLights.button_text(), D18StreetLights.next_level])  # Draft 18
 	if not items.is_empty():
@@ -254,6 +257,9 @@ func _build_ui() -> void:
 			b.add_theme_font_size_override("font_size", 28)
 			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			b.pressed.connect(item[1])
+			if item[1] == _palace:
+				b.name = "Palace"
+				_palace_button = b
 			if item[1] == D18StreetLights.next_level:
 				b.name = "StreetLights"
 				b.custom_minimum_size.x = 440
@@ -284,6 +290,8 @@ func toggle_pause() -> void:
 	var tree := get_tree()
 	tree.paused = not tree.paused
 	_pause_panel.visible = tree.paused
+	if _palace_button:
+		_palace_button.text = str(Config.value("d22_test", "back" if _in_palace() else "button"))
 	_pause_level.text = "Personality: %s" % level()
 	_pause_level.visible = not LevelIcon.d14()  # Draft 14: no personality text
 
@@ -295,6 +303,22 @@ func _skip_area() -> void:
 	var scene := get_tree().current_scene
 	if scene and scene.has_method("skip_area"):
 		scene.skip_area()
+
+
+func _in_palace() -> bool:
+	return get_tree().current_scene != null and get_tree().current_scene.scene_file_path == str(Config.value("d22_test", "scene"))
+
+
+## Draft 22 (testing): to the palace, or from there back to the start of the game.
+func _palace() -> void:
+	var to := "res://scenes/main.tscn" if _in_palace() else str(Config.value("d22_test", "scene"))
+	get_tree().paused = false
+	_pause_panel.visible = false
+	D17GameSpeed.reset()
+	AudioCues.stop_all()
+	if to == "res://scenes/main.tscn":
+		D18Story.suit = false
+	get_tree().change_scene_to_file(to)
 
 
 ## Draft 14 U7: the Combat Guide over the pause menu.

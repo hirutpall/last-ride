@@ -186,6 +186,10 @@ func _build_ui() -> void:
 		_drag_rest = 0.7)
 	_run_button = _button(str(_c("run_button")), 250.0, Color(0.15, 0.55, 0.3), Vector2(-310, -320), 1.0)
 	_jump_button = _button(str(_c("jump_button")), 270.0, Color(0.95, 0.45, 0.05), Vector2(-720, -170), 0.5)
+	# RUN is held with the right thumb: JUMP comes up under the left one, above the stick.
+	var left := bool(_c("jump_left_side"))
+	if left:
+		_side(_jump_button, float(_c("jump_left")), 270.0)
 	_jump_button.pressed.connect(press_jump)
 	_ring = Ring.new()
 	_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -194,6 +198,8 @@ func _build_ui() -> void:
 	_ring.offset_top = -205
 	_ring.offset_right = -415
 	_ring.offset_bottom = 135
+	if left:
+		_side(_ring, float(_c("jump_left")) - 35.0, 340.0)
 	_ui.add_child(_ring)
 	if not DisplayServer.is_touchscreen_available():
 		for e: Array in [[str(_c("run_key")), -310, 1.0, -62], [str(_c("jump_key")), -720, 0.5, 140]]:
@@ -213,6 +219,13 @@ func _build_ui() -> void:
 	_gap = _label(34, 0.0, 26)
 	_hint = _label(52, 0.0, 250)
 	_show_jump(false)
+
+
+static func _side(c: Control, x: float, wide: float) -> void:
+	c.anchor_left = 0.0
+	c.anchor_right = 0.0
+	c.offset_left = x
+	c.offset_right = x + wide
 
 
 func _button(text: String, wide: float, color: Color, at: Vector2, down: float) -> TouchButton:

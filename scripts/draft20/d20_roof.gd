@@ -64,6 +64,11 @@ static func on() -> bool:
 	return Config.has_value("d20_roof", "enabled") and bool(Config.value("d20_roof", "enabled"))
 
 
+## Which parts of the rooftop fight are made (the palace leaves some out: D22Arena).
+func wants(_part: String) -> bool:
+	return true
+
+
 static func _f(key: String) -> float:
 	return float(Config.value("d20_roof", key))
 

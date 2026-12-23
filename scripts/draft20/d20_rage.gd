@@ -44,6 +44,8 @@ func watch(s: D20RoofSession) -> void:
 	fight.counter_landed.connect(func(_d: Node3D, _place: int) -> void: add(_f("per_counter")))
 	_flames = D6Flames.new()
 	player.add_child(_flames)
+	if bool(Config.value("d22_streak", "in_rage")):  # Draft 22: the liquid light trails
+		D22Streak.on(player, player.rig, func() -> bool: return active, float(Config.value("d22_streak", "rage_bright")), 0.06)
 	if not InputMap.has_action("grooms_rage"):
 		InputMap.add_action("grooms_rage")
 		var k := InputEventKey.new()

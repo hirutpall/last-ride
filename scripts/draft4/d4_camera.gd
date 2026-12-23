@@ -439,6 +439,8 @@ func _find_vehicles() -> void:
 	var near := float(Config.value("d17_vehicles", "search_radius"))
 	for body: Node in root.find_children("*", "StaticBody3D", true, false):
 		var sb := body as StaticBody3D
+		if sb.collision_layer == D22Palace.LAYER:
+			continue  # (Draft 22: the palace, thousands of boxes, none of them a vehicle)
 		if not sb.is_visible_in_tree() or sb.global_position.distance_to(p) > near:
 			continue
 		for c: Node in sb.get_children():
