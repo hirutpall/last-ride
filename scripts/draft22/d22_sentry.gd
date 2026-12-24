@@ -16,11 +16,17 @@ var rig: D4Rig         # made when Player 1 first comes near
 var mode := Mode.ROUND
 var notice := 0.0
 var held := false      # in a take down, or in the fight
+var lured := false     # whistled in (D22Calls): he does not notice Player 1 in his cover before he has looked round inside
+var gone := false      # (a body) taken away, Player 1 is far off (D22Watch._take_away)
 var found := false     # (a body) somebody has seen it
 var careful := 0.0     # seconds he stays awake after a body was found in his house
 var lamp := false      # always with his torch on (roofs)
 var roused := false     # he sat or slept and has heard something: from now on he stands
 var shown := false
+var armed := true      # false: Player 1 threw his gun at him, his own one lies on the floor
+var weapon := "gun"    # what he fights with: "gun", "stick", "machete", "fists" ([d22_melee] hands)
+var hits := 0          # bullets in his body (D22Pistol.strike)
+var surprised := false # the first one came before he knew of him
 var stun := 0.0        # seconds he can do nothing (hit in the body)
 var corpse: Node3D     # from the fight: the enemy who lies there instead of `rig`
 
@@ -37,6 +43,8 @@ var _owed := 0.0        # seconds not yet stepped (far away)
 var _icon: Label3D
 var _torch: Node3D
 var _beam: SpotLight3D
+var _cone: MeshInstance3D
+var _fit := 0.0
 
 
 func setup(w: D22Watch, i: int, house_: int, level_: int, round_: Array) -> void:
@@ -46,6 +54,9 @@ func setup(w: D22Watch, i: int, house_: int, level_: int, round_: Array) -> void
 	_round = round_
 	_level0 = level_
 	name = "Sentry%02d" % (i + 1)
+	if Config.has_value("d22_melee", "enabled") and bool(Config.value("d22_melee", "enabled")):
+		var hands: Array = Config.value("d22_melee", "hands")
+		weapon = str(hands[number % hands.size()])
 	reset()
 
 var _level0 := 0
@@ -56,6 +67,8 @@ func reset() -> void:
 	if is_instance_valid(corpse):
 		corpse.queue_free()
 	corpse = null
+	gone = false
+	lured = false
 	mode = Mode.ROUND
 	held = false
 	found = false
@@ -63,6 +76,14 @@ func reset() -> void:
 	careful = 0.0
 	roused = false
 	stun = 0.0
+	hits = 0
+	D22Wounds.clear(rig)
+	D22Env.whole(rig)
+	if has_meta("pool"):
+		if is_instance_valid(get_meta("pool")):
+			(get_meta("pool") as Node).queue_free()
+		remove_meta("pool")
+	arm(true)
 	_hunt = 0.0
 	_at = 0
 	level = _level0
@@ -78,6 +99,10 @@ func make() -> void:
 	rig = D22Guard._man(number)
 	add_child(rig)
 	D20Capture._give_pistol(rig)
+	arm(armed)
+	D20Moves.give_armed(rig)
+	if weapon in ["stick", "machete"]:
+		D22Arena.give_weapon(rig, weapon)
 	D21Moves.give(rig)
 	D19Moves.give(rig)
 	var c := D20Capture.new()
@@ -96,8 +121,14 @@ func make() -> void:
 		var t := D22Guard.torch(self)
 		_torch = t[0]
 		_beam = t[1]
+		for n in _torch.get_children():
+			if n is MeshInstance3D and _cone == null:
+				_cone = n
 	D22Doings.give(rig)
 	D22Moves.give(rig)
+	D22Hands.give(rig)
+	if weapon == "gun" and D22Reload.allowed() and not self is D22SniperMan and D22Reload._f("smg_every") > 0.0 and number % int(D22Reload._f("smg_every")) == 0:
+		D22Reload.give_smg(rig)
 	_icon.visible = false
 	_torch.visible = false
 	if watch.instinct and watch.instinct.on:
@@ -108,6 +139,8 @@ func make() -> void:
 
 ## Drawn or not (D22Watch decides); an unseen one costs nothing.
 func show_him(yes: bool) -> void:
+	if gone:
+		return
 	if yes and rig == null and corpse == null:
 		if not watch.may_make():
 			return
@@ -120,8 +153,56 @@ func show_him(yes: bool) -> void:
 		rig.process_mode = Node.PROCESS_MODE_INHERIT if yes else Node.PROCESS_MODE_DISABLED
 
 
+## His body, the blood under it: away. reset() brings him back.
+func vanish() -> void:
+	gone = true
+	shown = false
+	visible = false
+	if rig:
+		rig.queue_free()
+		rig = null
+	if is_instance_valid(corpse):
+		corpse.queue_free()
+	corpse = null
+	if has_meta("pool"):
+		if is_instance_valid(get_meta("pool")):
+			(get_meta("pool") as Node).queue_free()
+		remove_meta("pool")
+
+
+## The light of his torch ends at the wall before him, it does not come out behind it.
+func _fit_torch() -> void:
+	var tip := position + basis * _torch.position
+	var b := basis * _torch.basis
+	var far := 13.0
+	var cone := 5.0
+	var start := position + Vector3.UP * _torch.position.y
+	var h := watch.ray(start, tip)
+	if not h.is_empty():  # the lamp itself is in the wall
+		far = 0.1
+		cone = 0.0
+	else:
+		for e: Vector2 in [Vector2.ZERO, Vector2(0.144, 0), Vector2(-0.144, 0), Vector2(0, 0.144), Vector2(0, -0.144)]:  # its middle and its edges
+			var d := (b * Vector3(e.x, e.y, -1.0))
+			var w := watch.ray(tip, tip + d * (13.0 if e == Vector2.ZERO else 5.0))
+			if not w.is_empty():
+				var m: float = -(b.inverse() * (w["position"] - tip)).z
+				cone = minf(cone, m)
+				if e == Vector2.ZERO:
+					far = m + 0.25
+	_beam.spot_range = far
+	_beam.visible = cone > 0.0
+	_cone.visible = cone > 0.15
+	_cone.scale = Vector3.ONE * maxf(cone, 0.1) / 5.0
+
+
 func alive() -> bool:
 	return mode != Mode.DOWN
+
+
+## Flat on his belly behind his cover (D22Shootout "prone").
+func lying() -> bool:
+	return rig != null and str(rig.anim.assigned_animation).begins_with("pal/prone")
 
 
 func ahead() -> Vector3:
@@ -179,6 +260,11 @@ func step(delta: float) -> void:
 	careful = maxf(careful - delta, 0.0)
 	if _torch:
 		_torch.visible = lamp or awake() or mode in [Mode.GO, Mode.SEARCH] or watch.palace.light_at(position) < 0.25 and doing() not in ["smoke", "phone", "tv", "doze", "talk"]
+	if _torch and _torch.visible and shown:
+		_fit -= delta
+		if _fit <= 0.0:
+			_fit = 0.12
+			_fit_torch()
 	if mode == Mode.SEEN:
 		_face(_to(watch.walk.at), delta, 9.0)
 		return
@@ -303,7 +389,9 @@ func _step_hunt(delta: float) -> void:
 
 func _watch(delta: float) -> void:
 	var what := doing()
-	if what != "doze" and watch.can_be_seen() and in_sight():
+	if lured and not (mode in [Mode.LOOK, Mode.GO] or mode == Mode.SEARCH and _t < float(Config.value("d22_calls", "unaware"))):
+		lured = false
+	if not (lured and watch.walk.cover.on) and what != "doze" and watch.can_be_seen() and in_sight():
 		var k := clampf(position.distance_to(watch.walk.at) / range_(), 0.0, 1.0)
 		var quick := (1.5 if watch.walk.running else 1.0) * (D22Watch._f("awake_quick") if awake() else 0.55 if what in ["tv", "phone", "talk"] else 1.0)
 		notice = minf(notice + delta / lerpf(D22Guard._f("near_seconds"), D22Guard._f("far_seconds"), k) * quick, 1.0)
@@ -358,6 +446,13 @@ func _show(text: String, color: Color, size: float) -> void:
 	_icon.modulate = color
 	_icon.scale = Vector3.ONE * size
 	_icon.visible = true
+
+
+func arm(yes: bool) -> void:
+	armed = yes and weapon == "gun"
+	var gun := rig.find_child("Pistol", true, false) as Node3D if rig else null
+	if gun:
+		gun.visible = armed
 
 
 func put_down() -> void:

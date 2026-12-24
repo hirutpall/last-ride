@@ -21,4 +21,4 @@ func _ready() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.pressed and not event.echo and event.keycode == KEY_R:
-		get_tree().reload_current_scene()
+		D22Swap.again(get_tree())

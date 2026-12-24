@@ -22,6 +22,8 @@ var _turn := 0.0
 
 func begin(w: D22Walk) -> void:
 	walk = w
+	if D22Pistol.allowed() and not D22Pistol.in_library():  # (the first take down gives it to him)
+		done[0] = true
 	for i in D22Plan.GOALS.size():
 		var g: Array = D22Plan.GOALS[i]
 		var n := Node3D.new()
@@ -101,11 +103,13 @@ func _process(delta: float) -> void:
 		_wait = float(Config.value("d22_map", "again"))
 		var from := walk.at
 		var l := walk.level()
-		var r := walk.palace.routes
+		var r := walk.palace.routes.twin()  # (its own grids: the guards look for ways in the others at the same time)
+		var there := now.map(func(i: int) -> Vector3: return where(i))
 		_task = WorkerThreadPool.add_task(func() -> void:
 			var all: Array = []
-			for i in now:
-				var w := r.way(l, from, int(D22Plan.GOALS[i][2]), where(i))
+			for k in now.size():
+				var i := now[k]
+				var w := r.way(l, from, int(D22Plan.GOALS[i][2]), there[k])
 				all.append([i, w, D22Routes.length(w) if not w.is_empty() else INF])
 			_found = all)
 
@@ -121,8 +125,11 @@ func _take(now: Array[int]) -> void:
 			best = f
 		if f[0] == goal:
 			mine = f
-	if best.is_empty():
+	if best.is_empty():  # no way on foot from here: at least where it is
 		line = []
+		if not now.is_empty():
+			goal = now[0]
+			metres = walk.at.distance_to(where(goal))
 		return
 	if not mine.is_empty() and mine[2] < best[2] + float(Config.value("d22_map", "stay")):
 		best = mine

@@ -18,6 +18,9 @@ var held := {}                   # goal number -> {mate, chair, ropes, at, to}
 var frames: Array[Dictionary] = []
 var base := 0
 var clock := 0.0
+var go_now := true               # false: the friend waits behind his man until Player 1 is at the other
+var _jump := -1                  # the trail where he left the ground for the long way down
+var _jump_t := 0.0
 var solo := false                # what he does now nobody copies
 var talking := false
 var ended := false
@@ -131,6 +134,10 @@ func _men_round(p: Vector3, l: int, n: int) -> void:
 		var q: Vector3 = places[k][0]
 		var pair := places.size() > (k ^ 1)
 		var d: Vector3 = ((places[k ^ 1][0] - q) if pair else (q - p)).normalized()
+		if not pair:  # alone: not with his face to the wall
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 7 + k
+			d = watch._open_way(rng, q)
 		var g := D22Sentry.new()
 		watch.add_child(g)
 		g.setup(watch, watch.guards.size(), -1, l, [[q, 60.0, d, "talk" if pair else "stand"]])
@@ -328,6 +335,12 @@ func _note(busy: bool) -> void:
 		base += 1800
 
 
+## Gun taunt, close kill, finisher, taking a gun: that is his alone, the friends do not play it after him.
+func _he_kills() -> bool:
+	var p := watch.pistol
+	return p != null and (p.rush != null and (p.rush.on or p.rush.solo) or p.env != null and p.env.on or p.disarm != null and p.disarm.on)
+
+
 ## Is there a jump or a climb between his place on the trail and the end of it?
 func jump_between(i: int) -> bool:
 	var f := frames[i - base]
@@ -372,6 +385,7 @@ func place_mates() -> void:
 		m.look(walk.facing)
 		m.cur = base
 		m._copying = false
+		m._path = []
 		m._off = Vector3.ZERO
 
 
@@ -401,11 +415,20 @@ func _physics_process(delta: float) -> void:
 		place_mates()
 	_was = p
 	var clip := String(walk.rig.anim.assigned_animation)
-	var alone := solo or watch.take.at_it and (clip.begins_with("hg/") or clip.begins_with("pal/")) or watch.sniper and watch.sniper._down
+	var alone := solo or watch.take.at_it and (clip.begins_with("hg/") or clip.begins_with("rush/") or clip.begins_with("pal/")) or watch.sniper and watch.sniper._down or _he_kills()
+	if walk.flying:  # the jump, the parachute, the dive: always for all three
+		alone = false
+		if _jump < 0:
+			_jump = base + frames.size()
+			_jump_t = clock
+	else:
+		_jump = -1
 	if not alone:
 		if walk.busy or frames.is_empty() or p.distance_to(frames[-1]["p"]) > 0.03:
 			_note(walk.busy)
 	for m in mates:
+		if _jump >= base and _jump < base + frames.size() and m.follows and clock - _jump_t > _f("late") * (m.number + 1) + 0.5 and (m.scripted or m.cur < _jump or not m._path.is_empty()):
+			m.jump_after(_jump)
 		m.step(delta)
 	_with_the_gun(delta)
 
@@ -431,9 +454,27 @@ func _gunman() -> D22Mate:
 	return null
 
 
-## The guard who stands beside `g`, when Arjun can take him.
+## Who takes `g`: a friend who can run straight to him, else Arjun, who has a gun.
+func _helper(g: D22Sentry) -> D22Mate:
+	for m in mates:
+		if m.follows and not m.scripted and not m._copying and m.position.distance_to(walk.at) < _f("chain_far") and not _run_to(m, g).is_empty():
+			return m
+	return _gunman()
+
+
+## His way to him: straight, or not far round through a door. [] = none.
+func _run_to(m: D22Mate, g: D22Sentry) -> Array:
+	if absf(m.position.y - g.position.y) > 0.8:
+		return []
+	if watch.ray(m.position + Vector3.UP, g.position + Vector3.UP).is_empty():
+		return [[g.level, g.position]]
+	var w := watch.way(D22Routes.level_of(m.position.y), m.position, g.level, g.position)
+	return w if not w.is_empty() and D22Routes.length(w) < _f("chain_far") else []
+
+
+## The guard who stands beside `g`, when a friend can take him.
 func partner(g: D22Sentry) -> D22Sentry:
-	if _gunman() == null:
+	if mates.is_empty():
 		return null
 	var best: D22Sentry = null
 	var least := _f("chain_reach")
@@ -444,22 +485,22 @@ func partner(g: D22Sentry) -> D22Sentry:
 		if d < least and watch.ray(g.position + Vector3.UP * 1.5, o.position + Vector3.UP * 1.5).is_empty():
 			least = d
 			best = o
-	return best
+	return best if best and _helper(best) else null
 
 
-## While Player 1 takes one by hand: Arjun does the same; from above he shoots.
+## While Player 1 takes one by hand: a friend does the same; Arjun shoots from above, or when he cannot get there.
 func chain(g: D22Sentry, from_above: bool) -> void:
-	var m := _gunman()
+	var m := _gunman() if from_above else _helper(g)
 	if m == null:
 		return
 	watch.sniper.say(_s("chain_said"))
 	_hold(g)
-	var free := absf(m.position.y - g.position.y) < 0.8 and watch.ray(m.position + Vector3.UP, g.position + Vector3.UP).is_empty()
-	if from_above or not free:
+	var way := _run_to(m, g)
+	if m.gun and (from_above or way.is_empty()):
 		await get_tree().create_timer(0.35, false).timeout
 		await _shoot(m, g)
 		return
-	await choke(m, g)
+	await choke(m, g, way)
 
 
 func _hold(g: D22Sentry) -> void:
@@ -473,7 +514,7 @@ func _hold(g: D22Sentry) -> void:
 
 
 ## `m` runs in behind him, an arm round his neck (as D22Take._choke).
-func choke(m: D22Mate, g: D22Sentry) -> void:
+func choke(m: D22Mate, g: D22Sentry, round_ := []) -> void:
 	var was := m.scripted
 	m.begin_script()
 	_hold(g)
@@ -482,6 +523,14 @@ func choke(m: D22Mate, g: D22Sentry) -> void:
 	if not free_from(g.position, spot - way * 0.1):  # (a wall behind him: from the other side)
 		way = -way
 		spot = g.position - way * 0.4
+	for e: Array in round_.slice(0, -1):  # through a door first
+		var leg: Vector3 = e[1] - m.position
+		if leg.length() > 0.2 and Vector2(leg.x, leg.z).length() > 0.05:
+			m.look((leg * Vector3(1, 0, 1)).normalized())
+			m.rig.play("pk/sprint", 1.4)
+			var walk_ := m.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+			walk_.tween_property(m, "position", e[1], leg.length() / 8.5)
+			await walk_.finished
 	var from := m.position
 	var d := (spot - from) * Vector3(1, 0, 1)
 	var secs := clampf(d.length() / 8.5, 0.1, 0.8)
@@ -493,6 +542,11 @@ func choke(m: D22Mate, g: D22Sentry) -> void:
 	tw.tween_property(m, "position", spot, secs)
 	await tw.finished
 	m.look(way)
+	if not go_now:  # he waits for Player 1: both at the same moment
+		m.rig.play("pal/tall")
+		var until := clock + 3.0
+		while not go_now and clock < until:
+			await get_tree().physics_frame
 	g.rotation.y = atan2(-way.x, -way.z)
 	g.position = spot + way * 0.4
 	var fast := D22Walk._p("takedown_speed")
@@ -545,10 +599,12 @@ func _shoot(m: D22Mate, g: D22Sentry) -> void:
 	AudioCues.play("sc_blowoff_1", 2.2)
 	watch.pistol.trace(m.muzzle(), chest, Color(1.0, 0.85, 0.5, 0.35), 0.35)
 	watch.pistol._blood(chest)
+	D22Wounds.hit(g.rig, "chest", watch.to_global(chest), d)
 	if g.alive():
 		watch.pistol.kill(g, false)
 	print("[D22Story] %s shot %s (d22_story.gd _shoot)" % [m.name, g.name])
 	await get_tree().create_timer(0.4, false).timeout
+	m.shot()
 	if not was:
 		m.end_script()
 
@@ -590,6 +646,7 @@ func _miss(m: D22Mate, g: D22Sentry) -> void:
 	if h.has("position"):
 		watch.pistol.at_wall(h["position"], h["normal"])
 	await get_tree().create_timer(0.4, false).timeout
+	m.shot()
 	m.end_script()
 
 
@@ -635,6 +692,13 @@ func landed() -> bool:
 	return not walk.flying
 
 
+## The first one lies somewhere else now: theirs too (_mind_the_sniper).
+func lay_again() -> void:
+	for n in _packs:
+		n.queue_free()
+	_packs.clear()
+
+
 ## One for each friend, beside the first.
 func _lay_packs(s: D22Sniper) -> void:
 	var c := (D22Tower.AT - s.chute.pack.position) * Vector3(1, 0, 1)
@@ -643,7 +707,8 @@ func _lay_packs(s: D22Sniper) -> void:
 		var n := MeshInstance3D.new()
 		n.mesh = D22Chute._pack()
 		add_child(n)
-		n.position = s.on_roof(s.chute.pack.position + c.rotated(Vector3.UP, 0.9 if m.number == 0 else -0.5) * (1.25 + 0.2 * m.number)) + Vector3.UP * 0.08
+		var p := s.chute.pack.position - Vector3.UP * 0.08 + c.rotated(Vector3.UP, 0.9 if m.number == 0 else -0.5) * (1.25 + 0.2 * m.number)
+		n.position = (p if s.chute.is_low() else s.on_roof(p)) + Vector3.UP * 0.08
 		n.basis = Basis(Vector3.UP, 0.5 + m.number) * Basis(Vector3.RIGHT, -PI / 2)
 		_packs.append(n)
 
@@ -658,26 +723,32 @@ func _dress() -> void:
 func _put_on(m: D22Mate, n: Node3D) -> void:
 	if n and not walk.flying and m.position.distance_to(n.position) < 14.0:
 		m.begin_script()
-		var to := n.position * Vector3(1, 0, 1) + Vector3.UP * D22Tower.top()
+		var mine := m._script
+		var to := n.position - Vector3.UP * 0.08
 		var d := (to - m.position) * Vector3(1, 0, 1)
 		if d.length() > 0.2:
 			m.look(d.normalized())
 			m.rig.play("hg/run")
 			var tw := m.create_tween()
 			tw.tween_property(m, "position", to, clampf(d.length() / 5.0, 0.1, 1.6))
-			await tw.finished
-		m.rig.play("pk/pickup")
-		await get_tree().create_timer(0.45, false).timeout
-		AudioCues.play("cloth_change", 1.2)
-		m.end_script()
+			while tw.is_running() and m._script == mine:
+				await get_tree().process_frame
+			tw.kill()
+		if m._script == mine:
+			m.rig.play("pk/pickup")
+			await get_tree().create_timer(0.45, false).timeout
+			AudioCues.play("cloth_change", 1.2)
+		if m._script == mine:
+			m.end_script()
 	if n:
 		n.queue_free()
-	m._wear()
+	if m.pack == null:
+		m._wear()
 
 
 ## Does he want to the pool on the roof? (D22Chute flies there by itself in the end.)
 func to_pool() -> bool:
-	return not guide.done.has(_goal("door")) and mates.size() > 0 and not watch.sniper.man.alive()
+	return (not guide.done.has(_goal("door")) or watch.sniper.chute.from_lift) and mates.size() > 0 and not watch.sniper.man.alive()
 
 
 # --- the door on the roof: as far as it goes now -------------------------------------------------------------------------------------------------

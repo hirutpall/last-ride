@@ -37,6 +37,7 @@ var cover: D22Cover
 var parkour: D22Parkour
 var dive: D22Dive        # into the lake (null = no lake)
 var chute: D22Chute      # the sniper's parachute (null = none)
+var dodge: D22Dodge      # out of the way of bullets (null = off)
 var streak: D22Streak
 var enemies: Array = []  # guards (Node3D); near one of them he goes bent low by himself
 var bent := false
@@ -164,11 +165,17 @@ func level() -> int:
 
 # --- walking ----------------------------------------------------------------------------------------------------
 
+static func level_of(p: Vector3) -> int:
+	return clampi(roundi(p.y / D22Plan.STORY), 0, 2)
+
+
 func _physics_process(delta: float) -> void:
 	if ui == null:
 		return
 	light = move_toward(light, palace.light_at(at), delta * 5.0)
 	if busy:
+		if fighting and _run.latch and _run.held and _run._touch == -1 and gun and (gun.rush and gun.rush.on or gun.env and gun.env.on or gun.disarm and gun.disarm.on):
+			_run.let_go()   # (after a kill he walks again, calm, until SPRINT is pressed anew)
 		return
 	if gun and gun.aiming:
 		gun.step(delta, _wish())
@@ -206,7 +213,7 @@ func _physics_process(delta: float) -> void:
 func _automatic(delta: float) -> Dictionary:
 	var v := body.get_real_velocity()
 	var wish := _wish()
-	if not running or not body.is_on_floor() or not D22Parkour.auto() or Vector2(v.x, v.z).length() < 3.6 and _straight == 0.0 and not (climb and climb.on_ledge()) or wish.length() < 0.7 or wish.normalized().dot(facing) < 0.95:
+	if not running or gun and not gun.fetch.is_empty() or not body.is_on_floor() or not D22Parkour.auto() or Vector2(v.x, v.z).length() < 3.6 and _straight == 0.0 and not (climb and climb.on_ledge()) or wish.length() < 0.7 or wish.normalized().dot(facing) < 0.95:
 		_straight = 0.0
 		return {}
 	_straight += delta
@@ -257,18 +264,25 @@ func _wish() -> Vector3:
 		v = _touch.move_vector
 	if v == Vector2.ZERO and keyboard:
 		v = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if gun and not gun.fetch.is_empty():  # (on his way to ammunition that was tapped)
+		if v == Vector2.ZERO:
+			return gun.fetch_wish()
+		gun.fetch = {}
 	return Vector3(v.x, 0, v.y).rotated(Vector3.UP, yaw).limit_length(1.0)
 
 
 func _step_walk(delta: float) -> void:
 	var way := _wish()
+	var fetching := gun != null and not gun.fetch.is_empty()
 	var ground := body.is_on_floor()
 	_rest = _rest + delta if way.length() < 0.2 else 0.0
 	if _run.latch and _run.held and _rest > 0.4 and _run._touch == -1:
 		_run.let_go()
-	running = (sprint or _run.held or (keyboard and Input.is_key_pressed(KEY_SHIFT))) and way.length() > 0.2
-	fast = running and _open
+	running = (sprint or _run.held or (keyboard and Input.is_key_pressed(KEY_SHIFT)) or fetching and fighting and _p("fetch_runs") > 0.0) and way.length() > 0.2
+	fast = running and _open and not fetching
 	var want := (D22Parkour.speed() if fast else _p("sprint")) if running else _p("sneak") if bent else _p("walk")
+	if dodge:
+		want *= lerpf(1.0, D22Dodge._f("limp_run" if running else "limp_walk"), dodge.limps)
 	_speed = move_toward(_speed, want * way.length(), delta * (16.0 if fast else 14.0))
 	var clip := "pal/low" if bent else "idle"
 	if way.length() > 0.12:
@@ -280,6 +294,8 @@ func _step_walk(delta: float) -> void:
 	var go := way.normalized() * _speed
 	if ground and go != Vector3.ZERO:
 		go = _mind_the_edge(go)
+	if dodge:
+		go += dodge.push(delta)
 	body.velocity.x = go.x
 	body.velocity.z = go.z
 	if ground:
@@ -307,6 +323,8 @@ func _step_walk(delta: float) -> void:
 		rig.position = at
 		_land(fallen)
 		return
+	if fallen > 0.25:
+		touch_down(sqrt(2.0 * GRAVITY * fallen))
 	if gun and _speed < 0.3 and gun.blind_clip() != "":
 		clip = gun.blind_clip()
 		facing = Vector3.FORWARD.rotated(Vector3.UP, gun.blind_yaw())
@@ -316,12 +334,14 @@ func _step_walk(delta: float) -> void:
 	if not bent and _noise <= 0.0 and _air == 0.0 and _speed > 0.5:
 		_noise = 1.9 if fast else 1.15 if running else 0.78
 		step_sound(1.12 if fast else 1.0)
+	if fighting and gun and gun.rush and not gun.bare():
+		clip = D22Rush.stance(clip)
 	if rig.current() != clip:
 		if clip != "pk/leap":
 			rig.play(clip)
 		elif rig.anim.assigned_animation != clip:  # (it plays once and stays)
 			rig.play(clip, 1.0, 0.3)
-	var pace: float = {"pk/sprint": 5.6, "hg/run": D21Moves.PACE["run"], "pal/creep": D22Moves.PACE["creep"], "walk": 1.4}.get(clip, 0.0)
+	var pace: float = {"pk/sprint": 5.6, "hg/run": D21Moves.PACE["run"], "pal/creep": D22Moves.PACE["creep"], "walk": 1.4, "rush/fight_go": D22Rush.PACE["fight_go"], "rush/rush": D22Rush.PACE["rush"]}.get(clip, 0.0)
 	rig.anim.speed_scale = maxf(_speed / pace, 0.4) if pace > 0.0 else 1.0
 	rig.position = at
 	rig.rotation.y = atan2(-facing.x, -facing.z)
@@ -388,6 +408,11 @@ func _floor(p: Vector3, up: float, down: float) -> float:
 	return h["position"].y if not h.is_empty() and h["normal"].y > 0.6 else -INF
 
 
+var _chest: SphereShape3D
+var _nudge := Vector3.ZERO
+var _head_bone := -1
+
+
 ## Can he stand here?
 func _fits(p: Vector3) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
@@ -395,6 +420,34 @@ func _fits(p: Vector3) -> bool:
 	q.transform.origin = p + Vector3.UP * (TALL / 2 + 0.06)
 	q.collision_mask = D22Palace.LAYER
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## So far (flat) somebody who stands at `p` must go to be out of the walls and frames; `wide` = half his body.
+func out_of_walls(p: Vector3, wide := 0.24) -> Vector3:
+	if _chest == null:
+		_chest = SphereShape3D.new()
+	_chest.radius = wide
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _chest
+	q.collision_mask = D22Palace.LAYER
+	var gone := Vector3.ZERO
+	for i in 3:
+		var pushed := false
+		for y: float in [0.95, 1.45]:
+			var c := p + gone + Vector3.UP * y
+			q.transform.origin = c
+			var h := get_world_3d().direct_space_state.get_rest_info(q)
+			if h.is_empty():
+				continue
+			var d: Vector3 = (c - h["point"]) * Vector3(1, 0, 1)
+			var n: Vector3 = h["normal"] * Vector3(1, 0, 1)
+			if n.length() < 0.3:
+				continue
+			gone += n.normalized() * clampf(wide - d.length() + 0.005, 0.0, wide)
+			pushed = true
+		if not pushed:
+			break
+	return gone
 
 
 ## How far he can go that way on this height.
@@ -538,11 +591,24 @@ func _clear_arc(a: Vector3, b: Vector3) -> bool:
 	return true
 
 
+## A real throw: only its beginning and the pull of the ground decide the way.
 static func _arc(a: Vector3, b: Vector3, k: float) -> Vector3:
-	var rise := maxf(0.55 + (b.y - a.y) * 0.5, 0.35)
-	var p := a.lerp(b, k)
-	p.y = lerpf(a.y, b.y, k * k if b.y < a.y else k) + 4.0 * rise * k * (1.0 - k)
-	return p
+	return D22Parkour.throw(a, b, _airborne(a, b), k)
+
+
+## So long he is in the air.
+static func _airborne(a: Vector3, b: Vector3) -> float:
+	var up := b.y - a.y
+	var t := maxf(Vector2(b.x - a.x, b.z - a.z).length() / 6.4, 0.56)
+	if up > 0.0:
+		return maxf(t, 0.3 + sqrt(2.0 * up / D22Parkour.PULL))
+	return maxf(t, 0.18 + sqrt(-2.0 * up / D22Parkour.PULL))
+
+
+## Down on his feet at so many m/s: the knees give way (D22Legs), the picture sinks a little.
+func touch_down(speed: float) -> void:
+	D22Legs.of(self).take(speed)
+	jolt(clampf(speed * 0.02, 0.0, 0.16))
 
 
 # --- the moves ----------------------------------------------------------------------------------------------------
@@ -655,6 +721,10 @@ func _vault(a: Dictionary) -> void:
 	_face(d)
 	var wall: Vector3 = a["wall"]
 	var fast := running
+	var o := parkour.over(1.6)
+	if o.get("how", "on") != "on":
+		await parkour.go_over(o)
+		return
 	await _glide(Vector3(wall.x, at.y, wall.z) - d * 0.45, 0.06 if fast else 0.14, 0.0)
 	rig.play("pk/vault", 1.7 if fast else 1.35, 0.1)
 	AudioCues.play("hit_cloth", 1.05)
@@ -662,6 +732,7 @@ func _vault(a: Dictionary) -> void:
 	var t := 0.24 if fast else 0.32
 	await _glide(over, t, 0.0)
 	await _glide(a["to"], t, 0.0)
+	touch_down(3.4)
 
 
 func _climb(a: Dictionary) -> void:
@@ -683,8 +754,12 @@ func _jump(a: Dictionary) -> void:
 	var far := d.length()
 	_face(d.normalized())
 	var down := from.y - to.y
-	var t := clampf(far / 6.2, 0.42, 0.85) + clampf(down * 0.05, 0.0, 0.3)
-	rig.play("pk/leap", 1.0 / t, 0.12 / t if running else 0.0)
+	var t := _airborne(from, to)
+	if not running:  # from standing he sinks into his knees first
+		rig.play("pk/gather", 1.6, 0.0)
+		await get_tree().create_timer(0.14).timeout
+	var skip := 0.12 if running else 0.0   # (the clip ends when he is down)
+	rig.play("pk/leap", (rig.length_of("pk/leap") - skip) / t, skip)
 	AudioCues.play("dash_whoosh", 1.0)
 	var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tw.tween_method(func(k: float) -> void:
@@ -698,6 +773,11 @@ func _jump(a: Dictionary) -> void:
 		await _glide(at + facing * _room(at, facing, 2.4), 0.7, 0.0)
 	else:
 		AudioCues.play("pk_land", randf_range(0.93, 1.06))
+		touch_down(D22Parkour.PULL * t / 2.0 + down / t)
+		var on := minf(_room(at, facing, 1.5), 1.5) if running else 0.0
+		if on > 0.5:  # and on he runs out of it
+			rig.play("pk/recover", rig.length_of("pk/recover") / 0.34, 0.0)
+			await _glide(at + facing * on, on / 5.2, 0.0)
 
 
 func jolt(much: float, pinch := 0.0) -> void:
@@ -728,9 +808,36 @@ func _ball_way(a: Vector3, move: Vector3) -> float:
 	return get_world_3d().direct_space_state.cast_motion(q)[0]
 
 
+## His head bends forward: at a wall his body is drawn so far back that it does not go in. He himself stays where he is.
+func _head_off_the_wall(delta: float) -> void:
+	if busy or flying or on_ladder or cover.on or not body.is_on_floor():
+		_nudge = Vector3.ZERO
+		return
+	var want := Vector3.ZERO
+	var sk := rig.skeleton
+	if _head_bone < 0:
+		_head_bone = sk.find_bone(D4Rig.B + "Head")
+	var head := (sk.global_transform * sk.get_bone_global_pose(_head_bone)).origin - rig.global_position
+	var flat := Vector3(head.x, 0, head.z)
+	if flat.length() > 0.12:
+		var d := flat.normalized()
+		var from := at + Vector3.UP * head.y
+		var h := _ray(from, from + d * (flat.length() + 0.14))
+		if not h.is_empty():
+			want = -d * minf(flat.length() + 0.14 - from.distance_to(h["position"]), 0.3)
+	_nudge = _nudge.lerp(want, 1.0 - exp(-18.0 * delta))
+	if want == Vector3.ZERO and _nudge.length() < 0.004:
+		_nudge = Vector3.ZERO
+	else:
+		rig.position = at + _nudge
+
+
 func _process(delta: float) -> void:
 	if ui == null or scoped or filmed:
 		return
+	_head_off_the_wall(delta)
+	if gun and gun.env and gun.env.on:  # (the world is slowed, he and the camera are not)
+		delta /= maxf(Engine.time_scale, 0.02)
 	delta = minf(delta, 0.1)
 	_untouched += delta
 	var aim := gun.blend if gun else 0.0
@@ -749,7 +856,7 @@ func _process(delta: float) -> void:
 	var from := at + Vector3.UP * minf(up, 1.3)
 	from += (_pivot - from) * _ball_way(from, _pivot - from)
 	_side = lerpf(_side, cover.side() if cover.on else _c("side"), 1.0 - exp(-5.0 * delta))
-	var side := turn.x * (lerpf(_side, gun.side(), aim) if gun else _side)
+	var side := turn.x * (lerpf(_side, gun.side(), aim) if gun else _side) * (1.0 - gun.pick_k if gun else 1.0)
 	from += side * _ball_way(from, side)
 	var all := Basis.from_euler(Vector3(pitch, yaw, 0))
 	var far := fast and running

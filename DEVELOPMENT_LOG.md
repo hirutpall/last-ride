@@ -5573,3 +5573,223 @@ Test scene: `scenes/test/palace_walk.tscn` (F6). Pictures: `docs/draft22/step6b_
 - **Not checked:** by hand, on a phone, how it sounds; SPRINT's tap in the palace with a real finger (only the button alone).
 - **If something looks wrong:** locks too easily -> `lock_degrees, lock_near` smaller; hard to leave -> `lock_wide` smaller, `lock_drag` bigger; jumps to the head too soon -> `head_catch`; a tap shoots a lamp by mistake -> `tap_px, tap_seconds`; ring too strong -> `ring`; stash in a bad place -> `D22Stash._lay, _front`; roof too bright -> `pool_light, pool_lamps`; arm looks wrong -> "one" in `GUN_TOPS`.
 - **To tone down on a phone:** `[d22_lights] ring = 0` (no rings), `[d22_fort] pool_light = 0`, fewer `pool_lamps`.
+
+## 2026-12-23 — Draft 22: reloads, gun taunt with close kills, hands with fingers, showcase (not committed)
+
+Learnt from the user's three reference videos (movement only; nothing copied). After the user's correction ("not exactly as the videos, too close, incomplete") all of it was rebuilt from the frames, about 0.05 to 0.15 s apart.
+
+**What is new**
+- **Hands with fingers** — `scripts/draft22/d22_hands.gd` (`D22Hands.give`, `pose`, `POSES`): Player 1 with the pistol, friends with guns and palace guards; poses rest, open, fist, hold, cup, over, clutch, grip, loose, check. Switch `[d22_reload] hands`.
+- **Reloads** — `scripts/draft22/d22_reload.gd` (`MOVES`: every key stands in the SECONDS OF THE VIDEO; `_time`, `_at`, `_flow`, `_spot`, `_way_of`):
+  - "player": gun upright, magazine from the hip, flip of the wrist throws the empty one out, new one in from below, cupped, slide pulled from above, low, **the gun hops up in the open hand (`slip`), is caught from the top, slide back a little, he looks into the chamber, hops back into the grip**, both hands, head up. On every reload and when he picks the pistol up, standing and crouching.
+  - "pistol", "smg", "rifle", "bolt": guards, friends, sniper; Player 1 picking up the rifle.
+  - Times `[d22_reload] player, player_ready, pistol, smg, rifle, bolt, rifle_quick`; how often `guard_shots, friend_shots, rifle_shots`; every third guard has a submachine gun (`smg_every`, same bullets and damage).
+- **Gun taunt** — `scripts/draft22/d22_rush.gd`, `[d22_rush]`: in a shoot-out TAUNT (key E, purple button), then SHOOT (reads COUNTER) once per man, up to 4. `KILLS` holds for each kill the ways of both, the gun, the left hand, the guard's hands, the shots; `_hold_at` = where the palm touches, `_spot_on` = what he aims at, `_dies` = how they fall. Afterwards nearest cover (`_cover`, `cover_near`) or where he came from, then a reload.
+- **Showcase** — `scripts/test/d22_showcase.gd` (`SHOW`): `scenes/test/gun_arena.tscn` with F6, or MOVES / key M in the palace test scene.
+- Contact at arm's length lives in D22Reload too: `hold_on`, `hold_right`, `point`, `look_at_place`, `hit` (a blow swings back and head).
+
+**Checked on the laptop:** compile; all 17 showcase moves, closing it restores the game, TRY IT; arena scene opens by itself; taunt in hall, courtyard and upper floor (3/3, 2/2, 3/3 killed, ends in cover, reloads, free again); pistol lesson, aim lock, human shield, shoot-out, sniper, story with two friends, one-handed shot. Pictures `docs/draft22/step6c_*.png`.
+**Not checked:** by hand; on a phone; not in APK 220. The sniper's rifle and bolt reloads were only seen in the showcase, not compared picture by picture.
+
+**If something looks wrong**
+- A hand misses the gun / magazine: the key at that second in `D22Reload.MOVES[...]["left"]`; the finger pose in `"hand"`.
+- Too fast / slow: `[d22_reload] player` etc.; only the hop and chamber look: `"pace"` in MOVES "player".
+- Too near / far at a kill: `"me"` and `"he"` in `D22Rush.KILLS` (metres). A hand misses the man: `_hold_at`.
+- Camera at the kills: `[d22_rush] camera_*`; guards waiting right before it are hidden in `D22Rush._process`.
+
+**Phone, to tone down:** `[d22_reload] hands = false`, `smg_every = 0`, `lies` shorter, `heard` smaller; `[d22_rush] most`, `shot_slow`.
+
+## 2026-12-23 — Draft 22: the four close kills as take downs (not committed)
+
+Once Player 1 has the pistol, F / TAKE DOWN plays one of the four gun taunt kills, at random by where he stands to the man.
+- `scripts/draft22/d22_take.gd`: `press` asks `D22Rush.choose`; `_step_to` = the quick step (`gun_tap`), then the kill, or, with the button still pressed, the arm round the neck and the human shield as before.
+- `scripts/draft22/d22_rush.gd`: `choose` (place front / side / behind, random, not the same twice if another one fits, turns the line up to 50 degrees and moves both up to 0.8 m where a wall is near), `_room` (walls, floor edges, other guards), `take`, `kill(…, along, push)`, `solo`, `_look` (camera).
+- `[d22_takedown] gun` (switch), `gun_front`, `gun_side`, `gun_behind` (which kills), `gun_tap`, `gun_lies`, `gun_heard`.
+- As before: without the pistol, from above (DROP ON HIM), the sniper, no room, a low thing between them. No bullet is used.
+
+**Checked on the laptop:** 12 take downs from front, side and behind; the choice for every guard in the palace (a kill fits about 9 times in 10, else the neck hold); human shield, chain with Arjun, sniper, shoot-out, story, gun taunt. Pictures `docs/draft22/step6d_*.png`. **Not checked:** by hand, on a phone; not in APK 220.
+**If something looks wrong:** wrong kill for the place: `gun_*` lists; shield comes too easily / hardly: `gun_tap`; neck hold too often: `gun_lies` smaller, `_room`; falls through a wall: `gun_lies` larger. The console prints which kill and from where. **Phone:** nothing new to draw.
+
+## 2026-12-24 — Draft 22: gun take down power up, both hands on the gun, bullet trails (not committed)
+
+**Gun take down power up** (until Arjun is free): a headshot with the pistol earns ONE. In cover, aim near a guard (gold ring, button GUN TAKE DOWN), press TAKE DOWN / F: he runs out, plays one of the four close kills, then takes the nearest cover or goes back.
+- `scripts/draft22/d22_take.gd`: `earn` (called by `D22Pistol.strike`), `_alone`, `_aimed` (angle, distance, a way on foot), `press` how "power". `scripts/draft22/d22_rush.gd` `dash`; nobody notices him so long (`dashing`, `D22Watch.can_be_seen`); `_others` = cover away from those who are left. `scripts/draft22/d22_marks.gd` gold ring. Not earned in the lesson. A press without a way to him gives the power up back.
+- `[d22_takedown] power, power_degrees, power_far, power_text, power_hint`.
+
+**How Player 1 holds the gun** (replaces the one-handed shot of 2026-12-23): `scripts/draft22/d22_reload.gd` `_both_hands` (after the clip): right arm nearly straight, left hand from below at the magazine; standing before the chest, for a shot up before the eyes, barrel where he aims. Walking / running without a shot: clips "fight_go" and "rush" in `D22Rush` (tops walk_*, run_*): left arm swings, right hand up, elbow bent. Shooting on the move: both hands up, then the left one lets go again. In low cover without AIM and with the human shield as before.
+- `[d22_pistol] both_hands, hold_long, hold_in, hold_low, hold_high, hold_up`.
+
+**Bullet trails**: `D22Pistol.muzzle` and `_streak` = the end of the barrel; without AIM the light waits `hold_up` until his arms are up (the hit counts at once). Guards: `D22Shootout._muzzle`.
+
+**Checked on the laptop:** power up 8 times from tall and low cover, gone with Arjun; every pose from three sides; trail starts within 1.5 cm of the barrel; lesson, aim lock, shield, shoot-out, sniper, story, chain, gun taunt, showcase. Pictures `docs/draft22/step6e_*.png`. **Not checked:** by hand, on a phone; the guards' trails only by code; not in APK 220.
+**If something looks wrong:** left hand beside the gun: `CUP` in d22_reload.gd; gun too high / low: `hold_high`, `hold_low`; trail before the arms are up: `hold_up` larger; power up not offered: no way on foot or further than `power_far`. **Phone:** nothing heavy; `both_hands = false` saves one arm correction.
+
+## 2026-12-24 — Draft 22: the grip corrected (not committed)
+
+- **Standing with the gun:** left arm down, only the right hand up (`D22Rush` TOPS "stand", clip "fight"); this replaces "standing before the chest with both hands" of the entry above.
+- **For a shot:** the left palm grips the right hand from below, fingers round it (`D22Reload.CUP`: contact point, fingers, palm). The left arm used to end about 12 cm short; now `_both_hands` turns the left shoulder forward (`[d22_pistol] hold_turn`) and pulls the gun back until the palm reaches it. `hold_low` now only counts while the arms go up.
+- **Checked on the laptop:** palm on its place (0.000 m) aiming level, up and down; pictures from three sides and close up (`docs/draft22/step6f_grip_close.png`, `step6e_gun_hold_*.png`); trails, aim lock, shoot-out, shield, lesson, recoil, showcase. **Not checked:** by hand, on a phone.
+- **If it looks wrong:** palm too deep / too far under the hand: `CUP` first value (y); arms too bent: `hold_turn` larger.
+
+## 2026-12-24 — Draft 22: shots on the move, flinches, 5 body shots, ammunition, silver bullet (not committed)
+
+- **Shots while walking / running (no AIM, not in cover):** SHOOT hits the nearest guard the way he goes, always in the body, red corners round him. `scripts/draft22/d22_pistol.gd` `_mind_ahead`, `_on_the_move`, `_body_spot`, first part of `shoot`; a guard locked with the dot goes first. `[d22_pistol] walk_lock, walk_lock_degrees, walk_lock_range`. Not in the lesson.
+- **Flinch by body part:** new `scripts/draft22/d22_flinch.gd` (chest, belly, shoulders, arms, legs), on top of his clip; set off by `D22Pistol.strike`. `[d22_flinch] seconds, much, stopped`.
+- **Body shots:** a guard who is alert dies of the 5th (`body_shots`), one taken by surprise of the 2nd in time (`body_shots_surprised`, `[d22_pistol] second_in`). Count: `D22Sentry.hits`, `surprised`; `_alert`. A headshot still kills.
+- **Ammunition:** every guard down drops 5 (`drop_chance, drop_min, drop_max`), glowing (`shaders/d22_ammo_glow.gdshader`, `drop_glow`). A tap / click: he walks there and takes it, runs in a shoot-out (`_ammo_under`, `go_for`, `fetch_wish`, `D22Walk._wish`; `tap_ammo*`); the stick ends it; same storey only. Taunt with a kill: the boxes fly to him, together +20 (`ammo_to_him`, `gain`, `D22Rush._end`; `taunt_bullets`). `spare_most` 40 -> 99, else the +20 would often not fit.
+- **Bullet:** new `scripts/draft22/d22_trail.gd` + `shaders/d22_bullet.gdshader`: solid glowing silver bullet, warped and blurred clear air behind it; also guards and friends. The hit counts at once, the bullet is only seen a little later. `[d22_trail]`.
+
+**Checked on the laptop:** shots walking, running, sideways; dead after 5 / 2; drop, tap, walk, +5, stick; taunt 3 kills +20; shoot-out won with body shots (15 and 31 s; lowest health 0.70 and 0.11) and with headshots (21 s); one body-shot run was not over after 48 s; lesson, aim lock, shield, sniper, power up, friends, showcase. **Not checked:** by hand, on a phone. **Known:** a test sometimes hangs while Godot closes, after all checks and clean up (seen before these changes too; cause not found).
+**If it looks wrong:** wrong man: `walk_lock_degrees`; flinch too big: `much`; trail too strong: `warp`, `blur`, `clear`.
+**Phone:** the trail reads the screen picture (blur 5 samples): lower `wide`, `seconds`, or `[d22_trail] enabled = false` (old line of light); `drop_glow = 0`; `bullet_halo = 0`.
+
+## 2026-12-24 — Draft 22: 60 bullets at most, slow motion reload at every pick-up, the empty gun is thrown (not committed)
+
+- **Bullets:** 12 in the gun, then he reloads; at most 48 besides = 60. Pick-ups fill up to that (first the spare ones, then the gun), the rest stays on the floor. `scripts/draft22/d22_pistol.gd` `room`, `_put`, `gain`; `[d22_pistol] magazine = 12, spare_most = 48`.
+- **Pick-up:** pistol, rifle and any gun from the floor: he stands and reloads at his own speed, everything else at a tenth; the camera comes round to his front and back. `D22Pistol.show_reload`, `_pick_view`; `D22Sniper._pick`; the slow motion is "d22_pick" in `D17GameSpeed`. `[d22_reload] pick_slow, pick_camera, pick_near`.
+- **No bullet at all:** SHOOT becomes THROW: the gun flies at the head of the guard he is locked on (else the nearest before him, 14 m): knocked back on his back for 2.9 s, his gun lies glowing on the floor with 8 bullets. Player 1 takes it by walking over it or a tap; else the guard runs to it (`D22Shootout` states "down", "fetch"; `knocked`). A shoot-out in which nobody has a gun any more is over; guards who are left get a new one. Clips "gun_throw", "v_knock" in `D22Rush.CLIPS`; `throw_gun`, `_fly_gun`, `_knock`, `_drop_gun`, `_take_gun`; `D22Sentry.arm`; `[d22_throw]`. Not at the sniper, not in the lesson. Without a gun: no AIM, TAUNT, gun take down or shield.
+
+**Checked on the laptop:** 12 / 48, full, partly full, reload after 12 shots; pick-up of pistol, rifle and guard's gun (3.6 / 2.4 s, speed back to 1); throw in a shoot-out and at a guard who knows nothing; guard gets his gun back, Player 1 is first; lesson, shoot-out, shield, sniper, power up. **Not checked:** by hand, on a phone.
+**If it looks wrong:** game stays slow: print `D17GameSpeed.factors`; throw not offered: `_throw_target` (distance, wall before his head). **Phone:** nothing heavy.
+
+## 2026-12-24 — Draft 22: guards use real cover, shoulders at the wall, muzzle flashes, recoil up to the head, blood, English friends (not committed)
+
+- **Guards in cover:** at a wall, pillar or door they stand with their back to it, gun up, look round the edge, turn out, shoot, turn back; behind crates and pots they sit or crouch with their back to it, turn round low, rise and shoot over it. `scripts/draft22/d22_shootout.gd` `_cover_at` (finds the wall, its edge and height), `_back_to`, `_lean`, `_find`, new state "peek" in `_step`; clips `pal/wall`, `pal/crouch0..3` in `d22_moves.gd` (tops "wall", "tucked"; legs "back", "floor", "sit"). `[d22_shootout] back_to, back_off, peek_seconds`. No real cover near: as before.
+- **Shoulders at the cover (player and guards):** `D22Cover.reach` measures how far the body reaches to the wall in the pose, `lean`, `_close` move the drawn body there; player poses "hand", "flat" changed. `[d22_cover] lean, gap`. The feet of the hall pillars are slimmer (`d22_palace.gd _hall`), door frames 2 cm flatter (`_frame`), the stone piers of the big building are solid now (`d22_fort.gd`).
+- **Bullet trail** thinner: `[d22_trail] wide` 0.17 -> 0.065.
+- **Muzzle flash:** new `scripts/draft22/d22_flash.gd`, `shaders/d22_flash.gdshader`, for every gun from `D22Pistol.trace`. `[d22_flash]`.
+- **Recoil:** every hit in the body of an alert guard lifts the sight; after the 4th it is on his head, the 5th is a headshot (AIM, dot and on the move; in a shoot-out that one flies exactly). `D22Pistol.climbed`, `_climb`, `_body_spot`. `[d22_climb]`. As a headshot it also gives the gun takedown power up.
+- **Blood:** new `scripts/draft22/d22_wounds.gd`, `shaders/d22_wound.gdshader`, `d22_blood_pool.gdshader`: hole in the head with blood pouring out, soaked and dripping stains where the body is hit, a pool under the dead. Also gun takedowns and Arjun's shots. Follows the GORE menu (GORE, Blood and gore, Blood drops), never for under 18. `[d22_wounds]`. The old big red balls are small drops now (`_blood`).
+- **Friends speak English** with the player in the palace: `[d22_story] lines_*` (before: Kannada in English letters).
+
+**Checked on the laptop:** cover in the hall, courtyard and first floor from the side; shoulder joints 9 to 11 cm from the surface; 4 body + 1 head in 8 of 8 rounds (6 to 16 m) and again after the blood; flash from three sides; head hole, five body wounds, pool, clean after a new start, GORE off and "Blood and gore" off = nothing, instinct and back; shoot-outs won in 8 to 22 s; throw, shield, lesson, gun taunt, gun takedowns, ammunition, friends. **Not checked:** by hand, on a phone.
+**If it looks wrong:** guard stands off the wall or in it: `D22Cover.BODY` (radii), `back_off`; he never uses walls: `_cover_at` returns {} (edge or height); fifth not in the head: `D22Sentry.hits`, `surprised` (a surprised guard still dies of 2); no blood: GORE menu, age, `D22Wounds.allowed`.
+**Phone:** `[d22_wounds] enabled`, `pour`, `burst`, `pools` (each bloody guard is drawn once more); `[d22_flash] light = 0`; `[d22_trail]` as before.
+
+## 2026-12-24 — Draft 22: environmental finishers, first-time hints, knees that take the landing, slide over things, shield reacts to bullets (not committed)
+
+- **Environmental finishers (pink icons, tap or B):** new `scripts/draft22/d22_env.gd` (`D22Env`), after 2 hits in the body of a guard at something (`plan`): lying down = head crush (`_stomp`, `_crush`), wall (`_smash`), pillar (`_smash`), crouching behind something = over it and a shot in the eye (`_vault`). A wall with another one across (at most `hall_wide`) = one foot on that one, off it, headshot on landing (`_across`, `_kick`; clips `pk/towall`, `pk/offwall` of the parkour scene). Then he takes that cover. World and guard at `slow`, Player 1 at full speed; at the guard only that one at `enemy_speed`. `[d22_env]`.
+- **Run-up:** sprint, and over crates, tables and low walls near his way, a hand on them (`_by_way`, `[d22_env] detour`). No flips and no plain jumps (removed: the user found them needless).
+- **Lying guards:** `[d22_shootout] prone` (share), `D22Shootout._prone_at`, `_lie`; clips `pal/prone*`.
+- **First time of a fighting move:** new `scripts/draft22/d22_first.gd` (`D22First`): slow motion, hint at the top, the button or icon glows until it is pressed; once each, kept in `user://techniques.cfg` (delete it: all again). A new move: add its name to `OFFERS`, `_can`, `_ring`, call `first.done(id)`, texts `<id>_big / _small`. `[d22_first]`.
+- **A guard who knows nothing** needs 5 body shots too: `[d22_flinch] body_shots_surprised = 5` (before: 2). The pistol lesson asks for five.
+- **Landing:** new `scripts/draft22/d22_legs.gd` (`D22Legs`): the speed he comes down with goes into a spring, hips down, feet stay, back leans in. Set off by `D22Walk.touch_down` from jumps, falls, `D22Parkour.play`, finishers. The jump of the button is a real throw now (`D22Walk._arc`, `_airborne`), sinks before it from standing, runs on out of it. `[d22_legs]`.
+- **Slide:** `pk/slide` in `scripts/draft19/d19_moves.gd` (poses slup, slsit, sldrop); way `D22Parkour.slide_way`; left palm on the top. Chosen in `D22Parkour.over`; `[d22_parkour] slide_high`; thin rails (under 0.3 m) and higher things: vault or both hands.
+- **Human shield:** every bullet jerks his body where it hits, with blood; the blow goes into Player 1 (lean, twist, knees) and pushes both back. `D22Shield.hit(from)`, `D22Flinch` area "torso"; `[d22_shield] jerk, jerk_him, push, knees`.
+
+**Checked on the laptop:** all finishers frame by frame (head 13 cm from the stone = touching); hints for cover, taunt, wall, pillar, vault; exactly 5 shots; slide, kong, jump, 2 m drop (37 cm into the knees); shield hits (head moves 0.22 m, pushed 0.18 m); lesson, climb, taunt kills, take down power, throw, GORE off, story; shoot-outs won in hall, courtyard, first floor (one hall run was not over after 48 s, the next was won in 15 s).
+**Not checked:** by hand, on a phone; hints for power, drop, chain, behind, pull, shield, throw; what prone guards do through a long shoot-out; the Draft 19 parkour scene keeps its own landing.
+**If it looks wrong:** no icon: `D22Env.plan` returns {} (distance `far`, no room, `thing_near`); runs into something: `_straight`, `_by_way`; world stays slow: `D17GameSpeed.factors` ("d22_env", "d22_first"); knees too deep or bouncing: `[d22_legs] give, most, damp`; hovers over or sinks into the table: `D22Parkour.SEAT`.
+**Phone:** nothing heavy; `[d22_wounds]` as before, `[d22_env] stain_seconds`.
+
+## 2026-12-24 — Draft 22: restart crash, open combat, take his gun, pocketed bullets, hints rewind, quick reload (not committed)
+
+- **Restart crash:** the old scene left the tree while its waiting code (`await physics_frame`) ran once more = script error; run from the editor that halts game and editor. New `scripts/draft22/d22_swap.gd` (`D22Swap.again`, `to`), used by all restart buttons (`main.gd _restart`, `personality.gd`, the test scenes). Never call `reload_current_scene` directly.
+- **Open combat:** being seen no longer starts a fist fight. `D22Shootout.wants`, `_start`, `_add`, `_join` (who sees it comes in), `_charge`, `_strike` (guards without a gun run up and hit). Who has what: `[d22_melee] hands`, `D22Sentry.weapon`. `[d22_shootout] open, join, join_most`.
+- **Fists only** when Player 1 has no gun and none of them has one: `D22Shootout._mind_fists` -> `D22Arena.fight_here`.
+- **Player 1 without a gun:** they shoot. New `scripts/draft22/d22_disarm.gd` (`D22Disarm`): F or the red button (TAKE GUN; SHOOT too after a throw) within `reach`: he runs up, left hand on the wrist, fist in the face, takes the gun; the guard falls and has only his fists. A guard without a gun: HIT, dead after `blows`. Chosen in `D22Take._look`. `[d22_disarm]`; hints `[d22_first] disarm_*, fist_*`.
+- **Every gun he takes is the silenced pistol** (`D22Pistol.gets`), 8 bullets; the first one also ticks off the goal PISTOL, bullets lie there instead.
+- **Dead guards drop their gun** (`leave_ammo` -> `_drop_gun`, `dead_drop, drop_min, drop_max`); who had none drops bullets.
+- **Bullets without a gun** go into his pocket and count for the next gun (`_mind_ammo`, `_got`, `hint_pocket`).
+- **Nobody stands idle in a fist fight:** `D22Arena._nobody_waits`, `_late_ones`; `[d22_fight] idle_most, join, join_most`.
+- **A hint that goes wrong** goes back to where it began: `D22First._remember`, `put_back`, `_judge`; `[d22_first] tries, health`. Nothing done before it is lost.
+- **Reload in a fight** 1.5 s instead of 3.5, he can shoot after 0.8 s: `[d22_reload] player_fast`; the slow motion reload at a pick-up stays 3.5 s (`player`).
+
+- **Bullet trails** thinner again: `[d22_trail] wide` 0.065 -> 0.026, `bullet_thick` 0.022, `bullet_halo` 0.2.
+
+**Checked on the laptop:** restart in many states also in a copy run from the editor (after the fix no freeze), also in the middle of a disarm; seen without a gun = they shoot, a gun taken after 1.8 s with full health; disarm after a throw; hands touch (left on his wrist all the time, right at the gun); three blows kill; all without guns = fists, all four strike; dropped gun and pocketed bullets counted; hint of the disarm; hints that go wrong; reload 1.5 s, pick-up 3.4 s in slow motion; lesson, story, shield, five shots.
+**Not checked:** by hand, on a phone.
+**If it looks wrong:** no TAKE GUN: `D22Disarm.target` (reach, wall between, he lies stunned); hands miss: `ME`, `HE`, `LEFT` in `d22_disarm.gd`; fists although one has a gun: `_mind_fists`; a guard waits: `idle_most`; fight too hard: `[d22_shootout] join_most`, `[d22_melee]` damage (fists, stick, machete).
+**Phone:** `join_most` in `[d22_shootout]` and `[d22_fight]` (men at once), `men_max`; the rest is light.
+
+## 2026-12-24 — Draft 22: no pistol in the library, the first take down gives it (not committed)
+
+- `[d22_pistol] in_library = false` (true = as before). The pistol, its mark and the goal PISTOL are gone (`D22Pistol._lay_pistol`, `D22Guide.begin`); the first goal is ARJUN. Start hint: `[d22_walk] hint`.
+- **First take down** (from behind, out of cover, from above), whatever the guard carried: he has the silenced pistol, 12 + 8 bullets, with the slow motion reload: end of `D22Take.press` -> `D22Pistol.take`. This guard leaves nothing else. Taking a gun in a fight (`D22Disarm`) works as before and also counts as the first gun.
+- **Pistol lesson:** no longer in the library; it begins when nobody is after him and a guard who knows nothing is in sight, `near` to `far` metres: `D22Pistol._mind_lesson`, `D22Lesson.find_guards`, `[d22_lesson]`.
+- Test scene: P / PISTOL gives the pistol at once.
+
+**Checked on the laptop:** take down of a guard with a gun and one with a machete, lesson on another guard, nobody in sight = no lesson yet, story, disarm without a gun. **Not checked:** by hand, on a phone; take down from above or out of cover as the very first one.
+**If it looks wrong:** no gun: `first_gun` in `d22_take.gd press`; the lesson never comes: `find_guards` (distance, wall, somebody alarmed).
+
+## 2026-12-24 — Draft 22: lag, crash and missing goal after freeing Arjun; taunt only against men one sees (not committed)
+
+- **Cause of all three:** the map looks for its golden line on a second thread (`scripts/draft22/d22_guide.gd`) in the SAME path grids the guards use on the main thread. Two searches at the same time in one `AStarGrid2D` never end: no goal on the map, memory filling up (3.6 GB in 5 s in the test), stutter, crash. It could happen at any time, most of all in a fight.
+- **Fix:** `D22Routes.twin()` = grids of its own for the map; `D22Routes.block` keeps them alike (used by `D22Watch._block`). Rule: never use `palace.routes.grids` / `way` outside the main thread. If there is no way on foot the goal is still shown, straight there (`D22Guide._take`).
+- **Friends** no longer copy the gun taunt, close kills, finishers and the disarm (`D22Story._he_kills`); a move library a friend does not have is given to him (`D22Mate._copy`); `D4Rig.play` warns only once per missing move (before: up to once a frame, slow in the editor).
+- **Gun taunt:** only men in the picture, on his floor, with a clear way (`D22Rush._seen`, `_path`; `[d22_rush] round_most`). Before each kill the room is checked as in the take downs (`choose`); no room: a shot in the head from where he is (`_shoot_him`).
+
+**Checked on the laptop:** map thread against the main thread for 20 s: before 0 ways found and memory filling, now about 8000, none wrong; frames after a taunt with Arjun free: 17 per second before, 116 now; goal KIRAN shown; 21 taunts in random places: no wall crossed, all in the picture. In a copy of the editor (Arjun freed, shoot-out, taunts) nothing crashed in 80 s.
+**Not checked:** by hand, on a phone. Running past another man standing in the way still goes through him.
+**If it looks wrong:** "Nobody in sight to taunt" too often: `_seen`, `round_most`; goal missing: `D22Guide._found`, `_task`.
+
+## 2026-12-24 — Draft 22: he dodges bullets, hidden health, wounds, ammo reading, reload icon, burst to bullets (not committed)
+
+- **Bullets** (`scripts/draft22/d22_dodge.gd`, new; called from `D22Shootout._shoot`, `D22Sniper.shoot_player`): every shot is a real line. One that would go through him costs hidden health ([d22_shootout] damage, [d22_sniper] damage) and he gets out of it by himself (`_dodge`): body = half turn from the waist up (`waist`, `tilt`), legs and hips only about 14 degrees, small step aside; at a sprint always forward; head = bends in slow motion (`slow`, `slow_seconds`, through D17GameSpeed). In cover, or in a move of his own, he can only bend.
+- **Blur** on him alone: `_mind_smear`, `shaders/d22_smear.gdshader`, `[d22_dodge] blur`.
+- **Under 15 / 10 / 5 / 0** (`visible`, `leg`, `chest`): arm, leg (limps: `Bend`, `limp_walk`, `limp_run`), chest, head = dead (`_hits`). One stage at a time. Wounds go when he has recovered (`clean`).
+- **Health bar** only after a blow by hand (`bar_seconds`; `D22Sniper._mind_health`). Red edge under 15.
+- **Hint after the first death** (`explain`, `hint_big`, `hint_small`), once: `techniques.cfg` "bullets".
+- **Ammo** (`scripts/draft22/d22_mag.gd`, new; `[d22_mag]`): reading at the bottom, no number on SHOOT; reload icon beside the gun as soon as a bullet is missing (tap, key I, middle mouse button); empty = by himself. First time: hint "reload" (`D22First`).
+- **Calm:** he walks, only SPRINT makes him run (`[d22_player] fetch_runs`); SPRINT that was left on ends with a kill (`D22Walk._physics_process`). Legs closer together: `[d22_player] legs_close` (`D22Rush.close`), for standing, aiming, crouching, dodging and his close kills.
+- **Bullets tapped in a shoot-out** (`D22Env.fetch`, `_scoop`; `[d22_env] fetch, fetch_far, fetch_slow`): burst there in slow motion, over things on the way, sweeps them up, behind the nearest cover. A gun when he has none: the same with its slow reload. Outside a fight he walks there as before.
+
+**Checked on the laptop:** last runs, 70 shots aimed at him (stand, walk, sprint, aim; standing and aiming before the small lean was added): none through him. All wounds, limp, death, hint, bar after a blow. Reload by tap, key, by itself. Burst 5 to 13 m, 20 times: no wall crossed, all picked up, 19 times in cover, once not (cause not looked into). Free fight 35 s: 92 to 112 frames a second. Older moves again: taunt, disarm, throw, reload, pick-up.
+**Not checked:** by hand, on a phone, the sniper's shots, going over a crate during the burst.
+**If it looks wrong:** dodge starts too late: `lead`; passes too near: `clear`, `clear_head`; too much slow motion: `at_head`, `slow_seconds`; icon in the way: `[d22_mag] beside`; legs: `legs_close`.
+**Phone, to tone down:** `[d22_dodge] blur = 0` first (reads the picture 13 times and the depth), then `slow = 1`.
+
+## 2026-12-24 — Draft 22: half turn without a leg move (not committed)
+
+- `scripts/draft22/d22_dodge.gd`: no clip and no push aside any more. Standing, walking or running goes on; only the upper body turns (`[d22_dodge] waist`, `tilt`), the hips a little (`hips`, 0.4 of it while he moves). Bullets at his body go at shoulder height, `SHOULDER` metres beside his middle, through the shoulder he turns away (`shot`, `_beside`). A small push only when he has changed his pace after a shot from far away. Replaces the leg part, the step aside and `clear` of the entry above.
+- **If it looks wrong:** bullet too near: `SHOULDER`; turned too far or too little: `waist`, `hips`; the turn itself: `Bend._process_modification_with_delta`.
+- Phone: nothing new.
+- **Checked on the laptop:** the clip of the legs goes on while standing, walking, running. Last runs: walking and aiming 28 shots, none through him; sprinting 14 shots, one grazed him by 2 cm (at a sprint he moves about 15 cm in one frame). Free fight 35 s, 107 frames a second. Not checked: by hand, on a phone.
+
+## 2026-12-24 — Draft 22: lag at Arjun, Arjun follows, doorway take downs, CHAIN ASSASSINATE, WHISTLE, bodies vanish, nobody in walls (not committed)
+
+- **Lag:** `D22Watch._find_bodies` worked out the light (all 214 lamps) for every body AND every guard, four times a second: 58 ms with 10 bodies, 134 ms with 25. Now once for each body and only for guards near enough: about 3 ms.
+- **Bodies vanish** (`D22Watch._take_away`, `D22Sentry.vanish`): `[d22_watch] bodies_gone` metres away and out of sight, with their blood. 0 = never. Ammunition stays.
+- **Arjun did not follow:** a taunt or a kill leaves a hole in Player 1's trail; over 3 m the friend's progress was set back every frame for good. `D22Mate._cross`, `_go_round`: he walks round to the trail through the doors; the same when he has been stuck for `[d22_story] stuck` seconds.
+- **Torch through the wall beside Arjun:** `D22Sentry._fit_torch` ends light and cone at the wall; a lone guard beside a friend looks where there is room (`D22Story._men_round`).
+- **Take downs:** reach from behind `[d22_takedown] behind_reach` 1.75 (was 1.35), out of cover `cover_reach` 2.4 (was 1.8), round a door frame `door_reach` 2.7 (`D22Take.corner`).
+- **CHAIN ASSASSINATE** (`scripts/draft22/d22_calls.gd`, new; `[d22_calls] pair_*`): golden button over two guards together, when a friend is near; tap or F. `D22Take.both`, `_run_up`; `D22Story._helper`, `_run_to`, `choke`; the friend waits behind his man until Player 1 is there (`go_now`). Any friend, not only Arjun.
+- **WHISTLE** (same file, `door`, `_find_caller`, `whistle`; `whistle_*`, `slow`, `slow_seconds`, `again`, `inside`): back to the wall beside a doorway, a guard on the other side: blue button over him, slow motion when he walks by; tap or K. He comes in and does not notice Player 1 in cover for `unaware` seconds. First time hints "chain", "whistle" (`D22First`). The sound is made in code (`_whistle`).
+- **No run into cover** after the taunt (`[d22_rush] cover_after = false`) and the wall smash (`[d22_env] stay_after`): `D22Rush.stay`.
+- **Nobody in walls:** `D22Walk.out_of_walls` (gun kills `D22Rush.kill`, friends `D22Mate`), cover places of guards beside a pilaster `D22Shootout._clear`, his head when he stands or creeps at a wall `D22Walk._head_off_the_wall`.
+- **Script error fixed:** a fight that ended while a bullet was on its way (`D22Dodge.shot`).
+
+**Checked on the laptop:** 12 bodies: 200 frames a second as with none. Arjun stays with him after a hole in the trail. Chain: 8 pairs, both dead within 0.5 s. Whistle: at 14 different doors he came in and was taken down; at one more another guard outside saw Player 1 first; not offered where there is no short way in (balconies). Doorway take downs at 8 doors. Hips, chest and heads of all men near were watched in every physics step: clean in the chain, taunts, wall smash and a shoot-out; only when the test itself put him down at a wall his head touched it for some frames.
+**Not checked:** by hand, on a phone, arms and guns in walls (only hips, chest, head), the vault, pillar and floor finishers against walls.
+**If it looks wrong:** button over guards missing: `D22Calls.ready_`, `_find_pair`; whistle missing: `D22Calls.door` (`door_near`), `whistle_far`; friend far away: "[D22Mate]" in the output.
+**Phone:** `bodies_gone` smaller; `[d22_calls]` costs little; `_fit_torch` 5 rays for each torch in sight, 8 times a second.
+
+## 2026-12-24 — Draft 22: both friends always jump with him; wall leaps on the tower (not committed)
+
+- **Friends left on the roof:** they copy Player 1's trail. In the user's run something from before (roof fight, chain, fetching) held them up; which one exactly is not proven, the user's run could not be repeated. Two weak spots closed: on the tower they no longer look for a way on the palace floors (`D22Mate._cross`), and beside a wall they need not reach the exact spot (`_go_round`). **Safety net:** `D22Story._physics_process` (`_jump`, `_jump_t`) always records the flight, and whoever has not left the roof with him is put on the jump at once: `D22Mate.jump_after`, delay `[d22_story] late`. `_put_on` stops when something else takes over.
+- **Wall to wall climb** (`D22Climb._chimney`, moves 4, 13, 19 of `D22Tower.ROUTE`): the one-legged wall leap of the alley in the parkour scene. New clip `wallwall` in `d19_moves.gd` (offwall and upwall in one, same poses): right foot on the right wall, left foot on the left one, last leap to the edge. The walls are at his sides, before he faced them. `[d22_climb] leap_seconds, leap_wall, leap_room`; the walls stand 3 m apart (`D22Tower.GAP`, was 2.2).
+
+**Checked on the laptop:** the ending normally, after a roof fight, jumping at once after putting the pack on, after a hole in the trail, and with one friend put 111 m away on the ground and the other halfway down: parachutes, water and out of it for both, each time. All three wall climbs and the moves before and after them, friends after him too; the foot is within 2 cm of the wall.
+**Not checked:** by hand, on a phone.
+**If it looks wrong:** a friend stays behind: the line "[D22Mate] … was not with him at the jump" in the output says what held him up. Foot in or off the wall: `leap_wall`. Too fast or slow: `leap_seconds`.
+**Phone:** nothing new that costs.
+
+## 2026-12-24 — Draft 22: three parachutes where the lift stops (not committed, NOT TESTED at the user's wish)
+
+- Sniper dead and one jump already made: at every ride up three parachutes lie where the lift stops (storey 14). `D22Climb._lift` calls `D22Chute.at_lift`; the friends' two: `D22Story.lay_again`, `_lay_packs`. Climbs he on without one, they lie on the roof again (`D22Chute._process`, `roof_at`).
+- With a parachute he may jump from any ledge of the tower above `[d22_chute] ledge_from` (`_offer_jump`). From there it opens at `open_low` metres at the latest, and with the friends he flies to the pool by himself, also after the roof door was reached (`from_lift`, `D22Story.to_pool`).
+- Switch: `[d22_chute] at_lift`. Texts: `hint_lift`, `hint_window`.
+
+**If it looks wrong:** nothing lies there: `at_lift` (needs `jumps` > 0; it prints "[D22Chute] parachutes where the lift stops"). No JUMP OFF on the ledge: `_offer_jump`. Opens too low or misses the pool: `open_low`. A test for it lies ready in the scratchpad (glift.gd), it was not run to the end.
+**Phone:** nothing that costs.
+
+## 2026-12-24 — Draft 22: saved (commit)
+
+All entries above marked "not committed" since c1c43ee are in this commit. Not tried in the game: the parachutes at the lift. Not on a phone: everything after APK 220.
+
+**What can be toned down for a phone, heaviest first (new since c1c43ee):**
+1. Effects that read the screen: `[d22_trail] enabled, wide, seconds` (bullet trails), `[d22_dodge] blur` (0 = off).
+2. Wounds and blood: `[d22_wounds] enabled, pour, burst, pools` (12), `pool_seconds`; each bloody guard is drawn once more. `[d22_env] stain_seconds` (40).
+3. Men at once in a fight: `[d22_shootout] men_max` (5), `join_most` (6).
+4. Bodies: `[d22_watch] bodies_gone` (26 m).
+5. Light per shot: `[d22_flash] light` (0 = none); `[d22_pistol] drop_glow`.

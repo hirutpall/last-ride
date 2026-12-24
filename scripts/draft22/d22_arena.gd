@@ -18,6 +18,9 @@ var _nav: D22Nav
 var _holder: Node
 var _lights := 0.0
 var _men: Array[D22Sentry] = []
+var _more: Array[D22Sentry] = []   # who has fought already (D22Shootout): they are all in it
+var _joins := 1.0
+var _idle := {}                    # enemy -> [his punches, seconds without a new one]
 
 
 static func on() -> bool:
@@ -54,6 +57,9 @@ func _choose(seen_by: D22Sentry) -> Array:
 				room += 1
 	most = clampi(room / 24, 1, most)
 	var list: Array[D22Sentry] = [seen_by]
+	for g in _more:
+		if g != seen_by and g.alive():
+			list.append(g)
 	for g in watch.nearest(walk.at, _n("radius")):
 		if g != seen_by and list.size() < most:
 			list.append(g)
@@ -95,7 +101,8 @@ func _door(here: Vector2i, mine: int) -> Vector3:
 
 # --- it begins ---------------------------------------------------------------------------------------------------------------
 
-func fight_here(w: D22Watch, seen_by: D22Sentry) -> void:
+func fight_here(w: D22Watch, seen_by: D22Sentry, more: Array[D22Sentry] = []) -> void:
+	_more = more
 	watch = w
 	walk = w.walk
 	name = "PalaceFight"
@@ -155,7 +162,7 @@ func fight_here(w: D22Watch, seen_by: D22Sentry) -> void:
 	var b := session.fight.brain as D5Brain
 	b._w.wave_gap = _n("wave_gap")
 	b.gap_left = _n("first_gap")
-	b._attackers = int(_n("attackers"))
+	b._attackers = maxi(int(_n("attackers")), chosen.size())
 	b._fill_delay = _n("fill_delay")
 	var arms: Array = Config.value("d22_fight", "weapons")
 	for i in chosen.size():
@@ -189,6 +196,12 @@ func _enter_man(g: D22Sentry, at: Vector3, weapon: String) -> void:
 	if gun:
 		gun.queue_free()
 	D19Moves.give(body)
+	var had := body.find_child("Held", true, false)
+	if had:
+		had.get_parent().remove_child(had)
+		had.queue_free()
+	if g.weapon in ["stick", "machete"]:
+		weapon = g.weapon
 	if weapon != "":
 		give_weapon(body, weapon)
 	var e := D22Foe.new()
@@ -208,6 +221,9 @@ func _physics_process(delta: float) -> void:
 	_keep(session.player)
 	for d: Node3D in session.fight.drivers:
 		_keep(d)
+	if state == "fight":
+		_late_ones(delta)
+		_nobody_waits(delta)
 	_lights += delta
 	if _lights > 0.05:
 		var p := session.player.global_position + Vector3.UP * base
@@ -216,6 +232,49 @@ func _physics_process(delta: float) -> void:
 		if cam:
 			watch.palace.rim.basis = Basis.from_euler(Vector3(deg_to_rad(-14.0), cam.global_rotation.y + 1.9, 0))
 		_lights = 0.0
+
+
+## Guards who see the fight come in too, as long as there is room for one more.
+func _late_ones(delta: float) -> void:
+	_joins -= delta
+	if _joins > 0.0 or box.has_area():
+		return
+	_joins = 0.6
+	var up := 0
+	for e: D4Driver in enemies:
+		up += 0 if e.out else 1
+	var most := int(_n("join_most"))
+	if up == 0 or up >= most:
+		return
+	var p := session.player.global_position + Vector3.UP * base
+	for g in watch.nearest(p, _n("join")):
+		if g.held or not g.alive() or g.level != level or g in _men or g is D22SniperMan or g.doing() == "doze" or not watch.clear_line(level, g.position, p):
+			continue
+		_men.append(g)
+		g._rouse()
+		g.held = true
+		var arms: Array = Config.value("d22_fight", "weapons")
+		_enter_man(g, g.position, str(arms[g.number % arms.size()]))
+		(session.fight.brain as D5Brain)._attackers = maxi(int(_n("attackers")), up + 1)
+		print("[D22Arena] %s joins (d22_arena.gd _late_ones; [d22_fight] join, join_most)" % g.name)
+		return
+
+
+## Whoever has not struck for a while, though he could, strikes now, whatever the waves say.
+func _nobody_waits(delta: float) -> void:
+	var f := session.fight
+	if _n("idle_most") <= 0.0 or f.over or f.finisher_running or not f.brain.enabled or (f.brain as D5Brain).held or f.player.is_defeated():
+		return
+	for e: D4Driver in enemies:
+		var i: Array = _idle.get_or_add(e, [e.punches, 0.0])
+		if e.punches != i[0] or not e.can_fight() or e.state != D4Driver.State.IDLE:
+			_idle[e] = [e.punches, 0.0]
+			continue
+		i[1] += delta
+		if i[1] > _n("idle_most") and e.mind != D4Driver.Mind.ATTACKING and not e.hit_locked() and not f.player.is_queued(e):
+			i[1] = _n("idle_most") * 0.4
+			e.has_slot = true
+			e._begin_attack(false)
 
 
 ## Nobody goes through a wall or over an edge, whatever moves him.

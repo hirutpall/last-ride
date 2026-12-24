@@ -62,7 +62,7 @@ func _ready() -> void:
 	info.add_theme_constant_override("outline_size", 6)
 	layer.add_child(info)
 	roof.won.connect(func() -> void:
-		roof.session.restart_requested.connect(func() -> void: get_tree().reload_current_scene())
+		roof.session.restart_requested.connect(func() -> void: D22Swap.again(get_tree()))
 		roof.session.hud.show_end_screen("TO BE CONTINUED", "The end of Draft 20.", "AGAIN"))
 	roof.begin(Transform3D.IDENTITY, boss, friends)
 
@@ -127,6 +127,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			roof.session.taunt.cooldown_left = 0.0
 		KEY_R:
 			if roof.state == "won":
-				get_tree().reload_current_scene()
+				D22Swap.again(get_tree())
 			else:
 				roof.retry()

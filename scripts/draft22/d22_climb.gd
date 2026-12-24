@@ -240,10 +240,13 @@ func _go(who: D22Mate, list: Array) -> void:
 		var a1 := atan2(-d.x, -d.z)
 		if who == null:
 			walk.facing = d.normalized()
+		if m.has("begin"):
+			(m["begin"] as Callable).call()
+		var quick := maxf(secs / float(m.get("turn", 0.12)), 1.0)
 		var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		tw.tween_method(func(k: float) -> void:
 			var p: Vector3 = (m["way"] as Callable).call(k) if m.has("way") else from.lerp(m["to"], k) + Vector3.UP * float(m.get("arc", 0.0)) * 4.0 * k * (1.0 - k)
-			var b := Basis(Vector3.UP, lerp_angle(a0, a1, minf(k * maxf(secs / 0.12, 1.0), 1.0)))
+			var b := Basis(Vector3.UP, lerp_angle(a0, a1, minf(k * quick, 1.0)))
 			if m.has("tilt"):
 				b *= m["tilt"].call(k)
 			_put(who, p, b), 0.0, 1.0, secs)
@@ -369,28 +372,56 @@ func _swing(m: Array) -> void:
 	])
 
 
-## Kicking himself up between two walls.
+## Up between two walls: the one-legged wall leap of the alley in the parkour scene (D19Runner._alley), from wall to
+## wall, on the left wall with the left leg, on the right one with the right leg. The walls are at his sides.
 func _chimney(m: Array) -> void:
 	var side: int = m[1]
 	var d := D22Tower.along(side)
-	var v := _v(null, side)
+	var o := D22Tower.way_out(side)
+	var v0 := _v(null, side)
+	var v := clampf(v0, D22Tower.CORE + _f("leap_room"), D22Tower.OUT - 0.35)
 	var y := float(m[4]) * H
 	var top := float(m[5]) * H
-	var a := func(h: float) -> Vector3: return D22Tower.spot(side, m[2] - 0.34, v, h)
-	var b := func(h: float) -> Vector3: return D22Tower.spot(side, m[2] - 1.86, v, h)
-	var foot: Vector3 = a.call(y)
+	var gap := _f("leap_wall")
+	var spot := func(first: bool, h: float) -> Vector3: return D22Tower.spot(side, m[2] - gap if first else m[2] - D22Tower.GAP + gap, v, h)
+	var first_r := d.dot((-o).cross(Vector3.UP)) > 0.0  # the wall he runs at is at his right when he looks at the tower
+	var secs := _f("leap_seconds")
+	var edge := D22Tower.spot(side, m[2], v, top)
+	var hang := _hang(edge, d)
+	var low := y + 1.2
 	var list: Array = []
-	if walk.at.distance_to(foot) > 0.3:
-		list.append({"clip": "pk/sprint", "pace": 1.4, "secs": walk.at.distance_to(foot) / 7.5, "to": foot, "d": d})
-	list.append({"clip": "pk/wallrun", "secs": 0.34, "to": a.call(y + 1.9), "d": d, "cue": "dash_whoosh"})
-	var last := top - _reach
-	var n := 4
+	var off := D22Tower.spot(side, m[2] - 1.35, v, y)
+	if walk.at.distance_to(off) > 0.25:
+		list.append({"clip": "pk/sprint", "pace": 1.4, "secs": walk.at.distance_to(off) / 7.0, "to": off, "d": d})
+	list.append({"clip": "pk/towall" + ("_r" if first_r else ""), "secs": secs * 0.9, "d": -o, "turn": 0.22, "cue": "dash_whoosh", "way": _hop(off, spot.call(true, low), 0.25)})
+	var n := 3
 	for i in range(1, n + 1):
-		var h := lerpf(y + 1.9, last, float(i) / n)
-		var over_there := i % 2 == 1
-		list.append({"clip": "pk/walljump", "secs": 0.3, "to": b.call(h) if over_there else a.call(h), "arc": 0.12, "d": -d if over_there else d, "from": 0.12, "cue": "dash_whoosh" if over_there else "footstep"})
-	list.append_array(_pull(D22Tower.spot(side, m[2], v, top), d, 0.9, 0.46, true))
+		var from_first := i % 2 == 1
+		var a: Vector3 = spot.call(from_first, lerpf(low, hang.y, float(i - 1) / (n + 1)))
+		var b: Vector3 = spot.call(not from_first, lerpf(low, hang.y, float(i) / (n + 1)))
+		list.append({"clip": "pk/wallwall" + ("_r" if from_first == first_r else ""), "secs": secs, "d": -o, "cue": "dash_whoosh", "way": _hop(a, b, 0.25),
+				"begin": _kick.bind(a, d if from_first else -d)})
+	var last: Vector3 = spot.call(false, lerpf(low, hang.y, float(n) / (n + 1)))
+	list.append({"clip": "pk/toedge" + ("" if first_r else "_r"), "secs": secs * 0.85, "d": d, "turn": 0.3, "cue": "dash_whoosh", "way": _hop(last, hang, 0.12), "begin": _kick.bind(last, -d)})
+	list.append({"clip": "pk/grab", "secs": 0.12, "to": hang, "d": d, "cue": "grab_grunt"})
+	list.append_array(_pull(edge, d, 0.9, 0.46, true))
 	await _go(null, list)
+
+
+## Off one wall and on to the other: quick over, and he hangs for a moment when the foot is on it.
+func _hop(a: Vector3, b: Vector3, arc: float) -> Callable:
+	return func(k: float) -> Vector3:
+		var p := a.lerp(b, smoothstep(0.06, 0.84, k))
+		p.y = lerpf(a.y, b.y, k) + arc * 4.0 * k * (1.0 - k)
+		return p
+
+
+## His foot pushes off the wall that stands in the direction `d`.
+func _kick(p: Vector3, d: Vector3) -> void:
+	AudioCues.play("footstep", 0.9)
+	_dust(p + d * _f("leap_wall") + Vector3.UP * 0.4, -d)
+	walk.jolt(0.06)
+
 
 
 ## Through the window, feet last.
@@ -697,6 +728,8 @@ func _lift(_m: Array) -> void:
 			_put(ms[i], o + spots[i + 1] + Vector3.UP * y, Basis(Vector3.UP, PI))
 		look.call(), 0.0, 1.0, secs)
 	await tw.finished
+	if watch.sniper and watch.sniper.chute and not watch.sniper.man.alive():
+		watch.sniper.chute.at_lift(o + Vector3.UP * y1)
 	# There: the doors open, a guard before them; the first friend is quicker.
 	_slide("cabin", true, 0.3)
 	_slide(D22Tower.LIFT[1], true, 0.3)

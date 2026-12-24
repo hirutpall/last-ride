@@ -12,6 +12,9 @@ enum State { NONE, FALL, GLIDE }
 var walk: D22Walk
 var sniper: D22Sniper
 var worn := false
+var jumps := 0
+var from_lift := false    # this time he jumped from a ledge, not from the roof
+var roof_at := Vector3.ZERO
 var pack: Node3D          # lying on the roof
 var state := State.NONE
 var seconds := 0.0        # in the air
@@ -72,19 +75,45 @@ static func give_pack(rig: D4Rig) -> Node3D:
 	return m
 
 
-## It lies on the roof at `p`.
-func lay(p: Vector3) -> void:
+## It lies on the roof at `p`; `low`: right there, where the lift stops.
+func lay(p: Vector3, low := false) -> void:
+	if not low:
+		p = sniper.on_roof(p)
+		roof_at = p
 	if pack == null:
 		pack = MeshInstance3D.new()
 		(pack as MeshInstance3D).mesh = _pack()
 		add_child(pack)
 		_ring = sniper.ring()
 		add_child(_ring)
-	pack.position = sniper.on_roof(p) + Vector3.UP * 0.08
+	pack.position = p + Vector3.UP * 0.08
 	pack.basis = Basis(Vector3.UP, 0.5) * Basis(Vector3.RIGHT, -PI / 2)
-	_ring.position = sniper.on_roof(p) + Vector3.UP * 0.03
+	_ring.position = p + Vector3.UP * 0.03
 	pack.visible = true
 	_ring.visible = true
+
+
+## The lift comes up again after the first jump: this time they lie there, he need not climb once more.
+func at_lift(floor_: Vector3) -> void:
+	if jumps == 0 or worn or pack == null or not Config.has_value("d22_chute", "at_lift") or not bool(Config.value("d22_chute", "at_lift")):
+		return
+	lay(floor_ + Vector3(1.9, 0, 2.3), true)
+	if sniper.watch.story:
+		sniper.watch.story.lay_again()
+	sniper.say(str(Config.value("d22_chute", "hint_lift")))
+	print("[D22Chute] parachutes where the lift stops (d22_chute.gd at_lift; [d22_chute] at_lift)")
+
+
+## He climbed on without one: they lie on the roof again.
+func _process(_delta: float) -> void:
+	if pack and pack.visible and is_low() and sniper.on_top(walk.at):
+		lay(roof_at)
+		if sniper.watch.story:
+			sniper.watch.story.lay_again()
+
+
+func is_low() -> bool:
+	return pack != null and pack.position.y < sniper.height() - 1.0
 
 
 ## How far he is from the one that lies there; INF = none.
@@ -99,12 +128,13 @@ func wear() -> void:
 	_on_back = give_pack(walk.rig)
 	walk.palace.shape_light(_on_back.get_parent())
 	AudioCues.play("cloth_change", 1.1)
-	sniper.say(str(Config.value("d22_chute", "hint_worn")))
+	sniper.say(str(Config.value("d22_chute", "hint_window" if is_low() else "hint_worn")))
 
 
 ## The blue button at the low wall round the roof.
 func _offer_jump() -> Dictionary:
-	if not worn or walk.scoped or not sniper.on_top(walk.at):
+	var ledge := walk.at.y > _f("ledge_from") and walk.climb != null and walk.climb.on_ledge() and not D22Tower.inside(walk.at)
+	if not worn or walk.scoped or not sniper.on_top(walk.at) and not ledge:
 		return {}
 	var best := -1
 	var least := 2.2
@@ -120,6 +150,8 @@ func _offer_jump() -> Dictionary:
 
 
 func jump() -> void:
+	jumps += 1
+	from_lift = not sniper.on_top(walk.at)
 	_out = walk.action["out"]
 	heading = atan2(-_out.x, -_out.z)
 	var d := D22Tower.OUT - (walk.at - D22Tower.AT).dot(_out)
@@ -227,7 +259,7 @@ func _let_go() -> void:
 	walk.far_view = 0.0
 	await walk.dive.fall(D22Lake.MID + f * 0.5)
 	_buttons(true)
-	lay(pack.position)
+	lay(roof_at)
 	landed.emit()
 
 
@@ -251,7 +283,7 @@ func _into_water() -> void:
 	walk.dive._turn(Vector3.FORWARD.rotated(Vector3.UP, heading))
 	await walk.dive.plunge(clampf(-_v.y / 9.0, 0.4, 0.9))
 	_buttons(true)
-	lay(pack.position)
+	lay(roof_at)
 	landed.emit()
 
 
@@ -266,7 +298,7 @@ func _physics_process(delta: float) -> void:
 		var drift := walk._wish() * 5.0 if _t > 1.0 else Vector3.ZERO  # he can lean a little to one side
 		_v.x += drift.x * delta
 		_v.z += drift.z * delta
-		if _t > _f("open_after") or _t > 0.8 and _v.y < 0.0 and walk._floor(walk.at, 0.0, _f("open_above")) > -INF:
+		if _t > _f("open_after") or _t > 0.8 and from_lift and walk.at.y < _f("open_low") or _t > 0.8 and _v.y < 0.0 and walk._floor(walk.at, 0.0, _f("open_above")) > -INF:
 			open()
 	elif auto:
 		if _to_lake(delta):
@@ -377,7 +409,7 @@ func _land() -> void:
 		else:
 			AudioCues.play("pk_land")
 			await get_tree().create_timer(0.15).timeout
-	lay(pack.position)
+	lay(roof_at)
 	landed.emit()
 
 

@@ -4,7 +4,8 @@ extends Node3D
 ##   Q cover (again: to the next one)   H hit what is before him, as a bullet would (8 break wood, 1 a pot)
 ##   F take down (behind a guard, out of cover, from above), the sniper's rifle   Tab Survival Instinct
 ##   G the guards see and hear nothing (to look at them in peace), again: they do   T to the foot of the tower with both friends, again: its roof
-##   P to the pistol; then right mouse button aim, left (or F) shoot; keep F pressed in a take down: human shield   O every fight a shoot-out
+##   P gives the pistol; then right mouse button aim, left (or F) shoot; keep F pressed in a take down: human shield   O every fight a shoot-out
+##   M the gun moves to look at (D22Showcase)
 ##   Space climb, jump, over, down (the blue button says which)   1 .. 9, 0, - , = go to a house   R again
 
 const KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS, KEY_EQUAL]
@@ -16,6 +17,7 @@ var map: D22Map
 var watch: D22Watch
 var story: D22Story
 var ready_ := false
+var show_: D22Showcase  # the gun moves to look at
 
 
 func _ready() -> void:
@@ -52,6 +54,7 @@ func _ready() -> void:
 	if Config.has_value("d22_test", "bar") and bool(Config.value("d22_test", "bar")):
 		_make_bar()
 	ready_ = true
+	_begin_show()
 	var l := Label.new()
 	l.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	l.offset_top = -40
@@ -60,7 +63,19 @@ func _ready() -> void:
 	walk.ui.add_child(l)
 	while true:
 		await get_tree().create_timer(0.5).timeout
-		l.text = "%d fps   %s   Q cover   Space climb   F take down   Tab instinct   G guards blind%s   T tower   P pistol   1 to = house   R again" % [Engine.get_frames_per_second(), _where(), " ON" if watch and watch.blind and watch.arena == null else ""]
+		l.text = "%d fps   %s   Q cover   Space climb   F take down   Tab instinct   G guards blind%s   T tower   P pistol   M moves   1 to = house   R again" % [Engine.get_frames_per_second(), _where(), " ON" if watch and watch.blind and watch.arena == null else ""]
+
+
+func _begin_show() -> void:
+	if watch and watch.pistol:
+		show_ = D22Showcase.new()
+		add_child(show_)
+		show_.begin(walk)
+
+
+func _show_moves() -> void:
+	if show_:
+		show_.toggle()
 
 
 static func _w(key: String) -> String:
@@ -96,7 +111,7 @@ func _make_bar() -> void:
 	row.add_theme_constant_override("separation", 14)
 	walk.ui.add_child(row)
 	var bs: Array[Button] = []
-	for what: Callable in [_to_tower, _blind, _again, _to_pistol, _shoot_out]:
+	for what: Callable in [_to_tower, _blind, _again, _to_pistol, _shoot_out, _show_moves]:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(170, 64)
@@ -106,12 +121,13 @@ func _make_bar() -> void:
 		row.add_child(b)
 		bs.append(b)
 	bs[2].text = _w("again")
+	bs[5].text = _w("moves")
 	while is_instance_valid(row):
 		bs[0].text = _w("roof" if _by_tower() else "tower")
 		bs[3].text = _w("pistol")
 		bs[3].visible = watch != null and watch.pistol != null and not watch.pistol.has
 		bs[4].text = _w("shoot_always" if D22Shootout.always else "shoot_some")
-		bs[4].visible = watch != null and watch.pistol != null and watch.pistol.has
+		bs[4].visible = watch != null and watch.pistol != null and watch.pistol.has and not D22Shootout.open()
 		bs[1].text = _w("guards_off" if watch and watch.blind and watch.arena == null else "guards_on")
 		await get_tree().create_timer(0.2).timeout
 
@@ -135,6 +151,10 @@ func _to_tower() -> void:
 func _to_pistol() -> void:
 	if walk.busy or watch and (watch.arena or watch.shootout):
 		return
+	if not D22Pistol.in_library():
+		if watch and watch.pistol and not walk.busy:
+			watch.pistol.take()
+		return
 	var p := D22Guide.place(0)
 	for i in 16:
 		var q := p + Vector3(2.6, 0, 0).rotated(Vector3.UP, TAU * i / 16.0)
@@ -155,7 +175,7 @@ func _blind() -> void:
 func _again() -> void:
 	D17GameSpeed.reset()
 	AudioCues.stop_all()
-	get_tree().reload_current_scene()
+	D22Swap.again(get_tree())
 
 
 func _where() -> String:
@@ -182,6 +202,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if event.keycode == KEY_R:
 		_again()
+	if event.keycode == KEY_M:
+		_show_moves()
+	if show_ and show_.on:
+		return
 	if event.keycode == KEY_G:
 		_blind()
 	if event.keycode == KEY_T:

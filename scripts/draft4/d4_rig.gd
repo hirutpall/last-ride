@@ -129,9 +129,14 @@ func setup(look: Look, shirt: Color, towel := false, trouser_color := Color(0, 0
 ## Plays a move by name (see D4Animations.LIST). `speed` scales its playback.
 ## `from` (seconds into the clip) starts it part-way, and restarts it even
 ## if it is already playing (e.g. a second hit reaction).
+static var _missed := {}
+
+
 func play(anim_name: String, speed := 1.0, from := -1.0) -> void:
 	if not anim.has_animation(anim_name):
-		push_warning("D4Rig: no animation '%s'" % anim_name)
+		if not _missed.has(anim_name):  # (once: every line of it costs time)
+			_missed[anim_name] = true
+			push_warning("D4Rig: no animation '%s'" % anim_name)
 		return
 	if ragdoll and ragdoll.keeps(anim_name):
 		return  # he lies as he fell

@@ -212,6 +212,11 @@ func _show_light() -> void:
 func shoot_player() -> void:
 	AudioCues.play("pool_boom", 1.5)
 	print("[D22Sniper] shot at Player 1 at %s (d22_sniper.gd; [d22_sniper] aim_seconds, damage)" % str(walk.at.snapped(Vector3.ONE * 0.1)))
+	if walk.dodge and watch.palace:
+		for g in watch.guards:
+			if g is D22SniperMan:
+				walk.dodge.shot(g, (g as D22SniperMan).gun(), (g as D22SniperMan).gun, 1.0, _f("damage"), walk.cover.on, func() -> void: pass)
+				return
 	hurt(_f("damage"))
 
 
@@ -222,6 +227,8 @@ func hurt(much: float, text := "lost_text") -> void:
 	walk.health = maxf(walk.health - much, 0.0)
 	AudioCues.play("player_hurt")
 	walk.jolt(0.3, 4.0)
+	if walk.dodge and text == "struck_text":
+		walk.dodge.struck()
 	_hurt.modulate.a = 1.0
 	if walk.health <= 0.0:
 		_fall(text)
@@ -231,8 +238,9 @@ func _mind_health(delta: float) -> void:
 	_since_hit += delta
 	if _since_hit > _f("heal_after") and not _down:
 		walk.health = minf(walk.health + _f("heal") * delta, 1.0)
-	_hurt.modulate.a = maxf(move_toward(_hurt.modulate.a, 0.0, delta * 1.2), 0.75 * (1.0 - walk.health) if walk.health < 0.45 else 0.0)
-	_bar.visible = walk.health < 1.0
+	var red := D22Dodge._f("visible") if walk.dodge and not walk.dodge.shows_bar() else 0.45
+	_hurt.modulate.a = maxf(move_toward(_hurt.modulate.a, 0.0, delta * 1.2), 0.75 * (1.0 - walk.health) if walk.health < red else 0.0)
+	_bar.visible = walk.health < 1.0 and (walk.dodge == null or walk.dodge.shows_bar())
 	_bar.queue_redraw()
 
 
@@ -246,7 +254,12 @@ func _fall(text := "lost_text") -> void:
 	walk.cover.leave()
 	AudioCues.play("player_death")
 	D19Moves.give(walk.rig)
-	walk.rig.play("hg/choked", 1.6, 1.0)
+	var shot := walk.dodge != null and walk.dodge.in_head
+	if shot:
+		D22Rush.give(walk.rig)
+		walk.rig.play("rush/v_die", 1.0, 0.05)
+	else:
+		walk.rig.play("hg/choked", 1.6, 1.0)
 	walk.hint.text = _t(text)
 	await get_tree().create_timer(1.8).timeout
 	var dark := ColorRect.new()
@@ -256,13 +269,18 @@ func _fall(text := "lost_text") -> void:
 	var tw := create_tween()
 	tw.tween_property(dark, "color:a", 1.0, 0.4)
 	await tw.finished
-	for g in watch.guards:
-		if g.alive():
-			g.reset()
-	walk.health = 1.0
-	walk.put(watch.safe["at"], watch.safe["yaw"])
+	if watch.first and watch.first.goes_back():  # in the middle of a hint: only back to where it began
+		watch.first.put_back()
+	else:
+		for g in watch.guards:
+			if g.alive():
+				g.reset()
+		walk.health = 1.0
+		walk.put(watch.safe["at"], watch.safe["yaw"])
 	walk.hint.text = ""
 	_down = false
+	if walk.dodge:
+		walk.dodge.explain()
 	tw = create_tween()
 	tw.tween_property(dark, "color:a", 0.0, 0.5)
 	tw.tween_callback(dark.queue_free)
@@ -369,7 +387,7 @@ func offer() -> String:
 
 ## The parachute lies nearer than the rifle.
 func _chute_first() -> bool:
-	if chute == null or not on_top(walk.at) or walk.busy:
+	if chute == null or walk.busy:
 		return false
 	var to_gun := rifle.position.distance_to(walk.at) if rifle and rifle.visible else INF
 	return chute.far() < minf(1.7, to_gun)
@@ -401,6 +419,10 @@ func _pick() -> void:
 	_hand = give_rifle(walk.rig)
 	watch.palace.shape_light(walk.rig)
 	AudioCues.play("stick_take", 0.7)
+	if watch.pistol:
+		watch.pistol.show_reload("rifle", _hand, D22Reload._f("rifle_quick"))
+	else:
+		D22Reload.of(walk.rig).start("rifle", _hand, D22Reload._f("rifle_quick"))
 	walk.hint.text = _t("hint_taken") % bullets if bullets > 0 else _t("hint_empty")
 	_forget_hint()
 
@@ -418,6 +440,7 @@ func _drop() -> void:
 	carrying = false
 	dropped += 1
 	if _hand:
+		D22Reload.of(walk.rig).stop()
 		_hand.queue_free()
 		_hand = null
 	_lay(walk.at if on_top(walk.at) else _last_top)
@@ -469,6 +492,7 @@ func _make_screen() -> void:
 
 
 func _raise() -> void:
+	D22Reload.of(walk.rig).stop()
 	if walk.gun:
 		walk.gun.drop_all()
 	walk.cover.leave()

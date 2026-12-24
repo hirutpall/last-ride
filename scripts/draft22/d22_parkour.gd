@@ -9,10 +9,14 @@ extends Node
 const PULL := 14.0  # as D19Runner.GRAVITY
 const TRICKS := ["frontflip", "leap", "sideflip", "splitkick", "leap_r", "spinkick", "gainer"]
 const DROPS := ["frontflip", "fly", "leap", "gainer"]
-const LEAD := {"vault": 1.25, "hurdle": 1.5, "kong": 1.7, "stepon": 1.3, "dive": 2.0, "boxspin": 1.5}
-const LAND := {"vault": 1.35, "hurdle": 1.5, "kong": 1.9, "stepon": 2.0, "dive": 2.0, "boxspin": 2.8}
+## Of a slide: from here to there he sits on it (share of its time); his seat over the top (m).
+const SIT := [0.36, 0.6]
+const SEAT := 0.14
+const LEAD := {"slide": 1.35, "vault": 1.25, "hurdle": 1.5, "kong": 1.7, "stepon": 1.3, "dive": 2.0, "boxspin": 1.5}
+const LAND := {"slide": 1.6, "vault": 1.35, "hurdle": 1.5, "kong": 1.9, "stepon": 2.0, "dive": 2.0, "boxspin": 2.8}
 
 var walk: D22Walk
+var quick := 1.0   # D22Env: the world is slowed, he is not
 var last := ""     # tests: the clip of the last move
 var _count := 0
 var _way := 0      # which way over the next thing
@@ -259,6 +263,11 @@ func over(far: float) -> Dictionary:
 		on.y = top
 		return {"kind": "over", "how": "on", "s0": s0, "to": on, "high": high} if walk._fits(on) else {}
 	var hows: Array = ["hurdle", "vault"] if high < 0.85 and thick < 0.8 else ["vault", "kong", "dive"] if thick < 0.8 else ["kong", "stepon", "dive", "boxspin", "vault"]
+	if thick > 0.3 and high < _k("slide_high"):  # most of the time he slides over it
+		hows = ["slide", "slide", "kong"] if quick != 1.0 or high < 0.6 else ["slide", "kong", "slide", hows[_way % hows.size()], "slide"]
+		hows.append("vault")
+	elif quick != 1.0:  # a finisher (D22Env): only moves with a hand on it, no plain jump
+		hows = ["kong", "vault"] if thick > 0.3 and high > 0.6 else ["vault"]
 	for i in hows.size():
 		var how: String = hows[(_way + i) % hows.size()]
 		if how == "boxspin":  # he lies across it: room at both sides
@@ -296,6 +305,22 @@ func go_over(o: Dictionary) -> void:
 	var m := {"clip": how, "secs": at.distance_to(to) / go, "to": to, "arc": arc, "cue": "dash_whoosh"}
 	if how in ["vault", "stepon", "hurdle"] and _way % 2 == 0:
 		m["clip"] = how + "_r"
+	if how == "slide":
+		m["way"] = slide_way(at, to, float(o["s0"]), float(o["s1"]), high)
+		m["secs"] = at.distance_to(to) / go * 1.06   # (it brakes him a little)
+	if how == "slide" or quick != 1.0 and how in ["vault", "kong"]:  # the gun is in the right hand: the left palm lies on it
+		if how == "vault":
+			m["clip"] = "vault_r"
+		var palm := at + d * (float(o["s0"]) + minf((float(o["s1"]) - float(o["s0"])) * 0.5, 0.35)) - d.cross(Vector3.UP) * (0.34 if how != "kong" else 0.2)
+		palm.y = at.y + high + 0.03
+		var past := at.distance_to(to)
+		var there := Vector2(palm.x - at.x, palm.z - at.z).dot(Vector2(d.x, d.z)) / past
+		var he := D22Reload.of(walk.rig)
+		if how == "slide":
+			palm += d * (float(o["s0"]) + 0.14 - (palm - at).dot(d))
+			there = 0.4
+		m["each"] = func(k: float) -> void:
+			he.hold_on(walk.to_global(palm), smoothstep(there - 0.32, there - 0.14, k) * (1.0 - smoothstep(there + 0.1, there + 0.26, k)), d, Vector3.DOWN)
 	if how == "boxspin":
 		m["secs"] = maxf(at.distance_to(to) / go, float(Config.value("d19_parkour", "spin_seconds")) * 0.75)
 		var mid: float = (float(o["s0"]) + float(o["s1"])) / 2
@@ -315,6 +340,33 @@ func go_over(o: Dictionary) -> void:
 	AudioCues.play("pk_land", 1.05)
 
 
+## The way of a slide: up on to the edge, across it on his seat, off it in a real fall.
+static func slide_way(at: Vector3, to: Vector3, s0: float, s1: float, high: float) -> Callable:
+	var flat := (to - at) * Vector3(1, 0, 1)
+	var far := flat.length()
+	var d := flat / far
+	var x1 := s0 + 0.12
+	var x2 := maxf(s1 - 0.04, x1 + 0.12)
+	var sits := high + SEAT - 0.5       # (0.5: how high the hips are over his place in the pose "slsit")
+	return func(k: float) -> Vector3:
+		var a: float = SIT[0]
+		var b: float = SIT[1]
+		var x: float
+		var y: float
+		if k < a:
+			var u := k / a
+			x = lerpf(0.0, x1, u)
+			y = sits * (1.0 - (1.0 - u) * (1.0 - u))
+		elif k < b:
+			x = lerpf(x1, x2, (k - a) / (b - a))
+			y = sits
+		else:
+			var u := (k - b) / (1.0 - b)
+			x = lerpf(x2, far, u)
+			y = lerpf(sits, to.y - at.y, u * u)
+		return at + d * x + Vector3.UP * y
+
+
 # --- playing them -------------------------------------------------------------------------------------------------
 
 func play(list: Array, d: Vector3) -> void:
@@ -323,7 +375,7 @@ func play(list: Array, d: Vector3) -> void:
 		var clip := "pk/" + str(m["clip"])
 		last = clip
 		var secs := maxf(float(m["secs"]), 0.08)
-		walk.rig.anim.speed_scale = 1.0
+		walk.rig.anim.speed_scale = quick
 		if m.has("pace"):
 			walk.rig.play(clip, float(m["pace"]))
 		else:
@@ -335,8 +387,17 @@ func play(list: Array, d: Vector3) -> void:
 		var from := walk.at
 		var to: Vector3 = m["to"]
 		var arc := float(m.get("arc", 0.0))
-		var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		var was := [walk.at.y, 0.0, 0.0]   # his height, when, how fast it changes
+		var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS if quick == 1.0 else Tween.TWEEN_PROCESS_IDLE).set_speed_scale(quick)
 		tw.tween_method(func(k: float) -> void:
 			walk.at = (m["way"] as Callable).call(k) if m.has("way") else from.lerp(to, k) + Vector3.UP * arc * 4.0 * k * (1.0 - k)
-			walk.rig.position = walk.at, 0.0, 1.0, secs)
+			walk.rig.position = walk.at
+			if k * secs - float(was[1]) > 0.004:
+				was[2] = (walk.at.y - float(was[0])) / (k * secs - float(was[1]))
+				was[0] = walk.at.y
+				was[1] = k * secs
+			if m.has("each"):
+				(m["each"] as Callable).call(k), 0.0, 1.0, secs)
 		await tw.finished
+		if float(was[2]) < -1.0 and not str(m.get("clip")) in ["roll", "rollout"]:  # down on his feet
+			walk.touch_down(-float(was[2]))

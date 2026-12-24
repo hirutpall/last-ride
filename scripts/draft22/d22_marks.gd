@@ -4,6 +4,7 @@ extends Control
 ## he is below; the small up and down arrows of Survival Instinct for guards on other floors.
 
 const RED := Color(1.0, 0.2, 0.12)
+const GOLD := Color(1.0, 0.78, 0.2)  # the power up: from cover
 
 var take: D22Take
 
@@ -32,8 +33,9 @@ func _draw() -> void:
 			var s := cam.unproject_position(p)
 			var r := 13.0 + 2.0 * sin(Time.get_ticks_msec() * 0.008)
 			draw_arc(s, r + 7.0, 0.0, TAU, 28, Color(0, 0, 0, 0.6), 7.0, true)
-			draw_arc(s, r + 7.0, 0.0, TAU, 28, RED, 3.5, true)
-			draw_circle(s, 4.5, RED)
+			var color := GOLD if take.how == "power" else RED
+			draw_arc(s, r + 7.0, 0.0, TAU, 28, color, 3.5, true)
+			draw_circle(s, 4.5, color)
 			if take.how == "drop" and g == take.victim:
 				for k in 2:
 					var a := s + Vector2(0, -r - 34.0 + k * 13.0)

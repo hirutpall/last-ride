@@ -316,7 +316,7 @@ func practice() -> void:
 
 func _restart() -> void:
 	D17GameSpeed.reset()
-	get_tree().reload_current_scene()
+	D22Swap.again(get_tree())
 
 
 ## Milestone 10: a road across the view, [d4_arena] road_distance metres in

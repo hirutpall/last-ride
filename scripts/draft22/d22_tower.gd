@@ -10,6 +10,7 @@ const AT := Vector3(-28, 0, 42)
 const TIERS := 24     # 106 m
 const CORE := 4.5     # half of the house
 const OUT := 6.1      # half with the ledges
+const GAP := 3.0       # between the two walls of the wall leaps ("chimney")
 const PIPE := -3.5    # where along the last side the balcony below the roof is
 const ROOF_SIDE := 3
 const LIFT := [4, 14]
@@ -127,7 +128,7 @@ static func build(p: D22Palace) -> void:
 					box.call("rust", side, m[2] + 0.3 + k * 0.4, m[2] + 0.33 + k * 0.4, OUT, OUT + 0.3, y1 - 0.2, y1 - 0.17, false)
 			"chimney":
 				box.call("concrete", side, m[2], m[2] + 1.5, CORE, OUT, y, y1 - 0.28)
-				box.call("concrete", side, m[2] - 2.6, m[2] - 2.2, CORE, OUT, y + 2.7, y1 + 0.9)
+				box.call("concrete", side, m[2] - GAP - 0.4, m[2] - GAP, CORE, OUT, y + 2.7, y1 + 0.9)
 			"down":
 				box.call("concrete", side, m[2] - 1.2, m[2], CORE, OUT, y1, y - 0.28)
 			"swing":

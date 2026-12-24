@@ -18,7 +18,9 @@ var take: D22Take
 var arena: D22Arena
 var instinct: D22Instinct
 var sniper: D22Sniper
+var calls: D22Calls    # the buttons over two guards and over one who passes a doorway
 var pistol: D22Pistol      # step 5; null = switched off
+var first: D22First        # the hints when a new move is possible for the first time (null = none)
 var story: D22Story        # the friends (null = none)
 var shootout: D22Shootout  # while one goes on
 var safe := {}           # the last quiet place: {at, yaw}; RETRY brings him back there
@@ -27,6 +29,7 @@ var _made := 0
 var _turn := 0
 var _look_turn := 0
 var _noise := 0.0
+var _tidy := 1.0
 var _bodies := 0.0
 var _safe_wait := 0.0
 var _fall := 0.0
@@ -59,6 +62,17 @@ func begin(w: D22Walk) -> void:
 		pistol = D22Pistol.new()
 		add_child(pistol)
 		pistol.begin(self)
+	if pistol and sniper and D22Dodge.allowed():
+		var dodge := D22Dodge.new()
+		add_child(dodge)
+		dodge.begin(self)
+	if pistol and D22Calls.allowed():
+		calls = D22Calls.new()
+		calls.begin(self)
+	if pistol and D22First.allowed():
+		first = D22First.new()
+		add_child(first)
+		first.begin(self)
 	safe = {"at": walk.at, "yaw": walk.yaw}
 
 
@@ -85,7 +99,7 @@ func _plan_rounds() -> void:
 	await get_tree().process_frame
 	_places(rng)
 	_guard_the_fort()
-	if D22Pistol.allowed() and D22Lesson.allowed():
+	if D22Pistol.allowed() and D22Pistol.in_library() and D22Lesson.allowed():
 		D22Lesson.place_guards(self)
 	print("[D22Watch] %d guards, %d of them on roofs, rounds made in %d ms (d22_watch.gd _plan_rounds; [d22_watch] houses, courts)" % [guards.size(), guards.filter(func(g: D22Sentry) -> bool: return g.lamp).size(), Time.get_ticks_msec() - t])
 
@@ -264,7 +278,7 @@ func _block(l: int, p: Vector3, r: float) -> void:
 		for z in range(-2, 3):
 			var c := Vector2i(roundi(p.x / D22Routes.CELL) + x, roundi(p.z / D22Routes.CELL) + z)
 			if Vector2(c.x * D22Routes.CELL - p.x, c.y * D22Routes.CELL - p.z).length() <= r and palace.routes.grids[l].is_in_boundsv(c):
-				palace.routes.grids[l].set_point_solid(c, true)
+				palace.routes.block(l, c)
 
 
 func _in_house(p: Vector3) -> bool:
@@ -373,7 +387,7 @@ func random_near(l: int, from: Vector3, c: Vector3, far: float) -> Vector3:
 
 
 func can_be_seen() -> bool:
-	return not blind and not walk.flying and walk.ui != null and not (pistol and pistol.lesson and pistol.lesson.quiet)
+	return not blind and not (pistol and pistol.rush and pistol.rush.dashing) and not walk.flying and walk.ui != null and not (pistol and pistol.lesson and pistol.lesson.quiet)
 
 
 func sees_player(eye: Vector3) -> bool:
@@ -429,6 +443,10 @@ func _process(delta: float) -> void:
 		g.show_him(_worth(g))
 	if instinct:
 		instinct.step(delta)
+	_tidy -= delta
+	if _tidy <= 0.0:
+		_tidy = 1.0
+		_take_away()
 	if blind:
 		return
 	_listen(delta)
@@ -487,15 +505,31 @@ static func _heard() -> float:
 
 # --- bodies ----------------------------------------------------------------------------------------------------------------
 
+## Dead men whose area he has left, and whom he cannot see, are gone ([d22_watch] bodies_gone).
+func _take_away() -> void:
+	var far := _f("bodies_gone")
+	if far <= 0.0:
+		return
+	for g in guards:
+		if not g.alive() and not g.gone and not g.held and not g.shown and g.position.distance_to(walk.at) > far:
+			g.vanish()
+
+
 func _find_bodies() -> void:
+	var far := _f("body_seen") * _f("body_seen")
 	for b in guards:
-		if b.alive() or b.found:
+		if b.alive() or b.found or b.gone:
 			continue
+		var light_ := -1.0
 		for g in guards:
 			if not g.alive() or g.held or g.mode == D22Sentry.Mode.SEEN or g.doing() == "doze":
 				continue
 			var to := b.position - g.position
-			var lit := maxf(palace.light_at(b.position), 1.0 if g._torch and g._torch.visible else 0.0)
+			if to.length_squared() > far:  # (most of them: nothing to work out)
+				continue
+			if light_ < 0.0:  # (goes through all the lamps: once for a body, not for every guard)
+				light_ = palace.light_at(b.position)
+			var lit := maxf(light_, 1.0 if g._torch and g._torch.visible else 0.0)
 			if to.length() > _f("body_seen") * lerpf(0.45, 1.0, lit) or absf(to.y) > 5.0:
 				continue
 			if g.ahead().dot(Vector3(to.x, 0, to.z).normalized()) < 0.45 and to.length() > 1.0:
@@ -534,10 +568,12 @@ func _hunt(b: D22Sentry, by: D22Sentry) -> void:
 func spotted(g: D22Sentry) -> void:
 	if blind:
 		return
+	if first and first.spoils(g):  # (a hint went wrong: back to where it began)
+		return
 	print("[D22Watch] seen by %s at %s, light %.1f ([d22_guard] near_seconds, far_seconds, dark_share)" % [g.name, walk.at.snapped(Vector3.ONE * 0.1), light])
 	AudioCues.play("heavy_warning", 0.9)
 	caught.emit(g)
-	if D22Shootout.wants(self) or story and story.shoots_with_us(g):
+	if D22Shootout.wants(self, g) or story and story.shoots_with_us(g):
 		shootout = D22Shootout.new()
 		add_child(shootout)
 		shootout.begin(self, g)

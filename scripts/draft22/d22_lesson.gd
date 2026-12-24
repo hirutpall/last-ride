@@ -13,6 +13,7 @@ var walk: D22Walk
 var quiet := false       # nobody sees or hears him
 var step := ""           # "aim", "head", "body", "lamp", "end"
 
+var _from := Vector3.ZERO  # there it began
 static var first: D22Sentry
 static var second: D22Sentry
 
@@ -80,10 +81,38 @@ static func place_guards(w: D22Watch) -> void:
 	print("[D22Lesson] guards at %s and %s" % [first.position if first else null, second.position if second else null])
 
 
+## Anywhere ([d22_pistol] in_library = false): the nearest guard in sight who knows nothing, and another one beside him
+## or further off. False: there is none.
+static func find_guards(p: D22Pistol) -> bool:
+	first = null
+	second = null
+	var w := p.watch
+	var eye := p.walk.at + Vector3.UP * 1.5
+	var list: Array = []
+	for g in w.guards:
+		if not is_instance_valid(g) or not g.alive() or g.held or g is D22SniperMan or not g.shown or g.position.distance_to(p.walk.at) > _f("far"):
+			continue
+		if g.awake() or g.mode in [D22Sentry.Mode.SEEN, D22Sentry.Mode.SHOOT]:  # somebody is after him: later
+			return false
+		list.append([g.position.distance_to(p.walk.at), g])
+	list.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for e: Array in list:
+		var g: D22Sentry = e[1]
+		if e[0] < _f("near") or not w.ray(eye, g.position + Vector3.UP * 1.4).is_empty() or not w.ray(eye, g.position + Vector3.UP * 0.9).is_empty():
+			continue
+		if first == null:
+			first = g
+		else:
+			second = g
+			break
+	return first != null
+
+
 func begin(p: D22Pistol) -> void:
 	pistol = p
 	watch = p.watch
 	walk = p.walk
+	_from = walk.at
 	quiet = true
 	pistol.free = true
 	pistol.shot.connect(func(what: String, _g: D22Sentry) -> void: _hit = what)
@@ -105,7 +134,7 @@ func _run() -> void:
 		_look_at(first)
 		done = await _until("aim", func() -> bool: return pistol.aiming and pistol.blend >= 1.0)
 		done = done and await _until("head", func() -> bool: return not first.alive() or first.held)
-	if done and _good(second):
+	if done and second and _good(second):
 		await _pause(0.5)
 		_look_at(second)
 		done = await _until("body", func() -> bool: return not second.alive() or second.held)
@@ -119,7 +148,7 @@ func _run() -> void:
 	D17GameSpeed.clear("d22_lesson")
 	AudioCues.play("fight_slowmo_out")
 	pistol.free = false
-	pistol.loaded = int(D22Pistol._f("magazine"))
+	pistol.loaded = maxi(pistol.loaded, int(D22Pistol._f("magazine")))
 	_big.text = _s("end_big") if _hit == "lamp" else ""  # (he did not play it to the end)
 	_small.text = _s("end_small") if _hit == "lamp" else D22Pistol._t("hint_taken")
 	_t = 0.0
@@ -137,7 +166,7 @@ func _until(what: String, test: Callable) -> bool:
 	_hit = ""
 	AudioCues.play("choice_tick", 1.2)
 	while not test.call():
-		if _t > _f("patience") or walk.at.distance_to(D22Guide.place(0)) > 7.0 or walk.scoped or watch.arena:
+		if _t > _f("patience") or walk.at.distance_to(_from) > 7.0 or walk.scoped or watch.arena:
 			return false
 		var aim_first := what != "aim" and not pistol.aiming
 		_big.text = _s("aim_big" if aim_first else what + "_big")

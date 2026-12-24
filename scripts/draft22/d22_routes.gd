@@ -12,6 +12,8 @@ var grids: Array[AStarGrid2D] = []
 var links: Array = []  # [level, place, level, place, cost]
 var _opens: Array = [[], [], []]
 var _shuts: Array = [[], [], []]
+var _blocks: Array = [[], [], []]
+var _twin: D22Routes
 var _part: Array = []  # per level: which connected piece a cell belongs to
 
 
@@ -33,25 +35,52 @@ static func _cells(r: Rect2) -> Rect2i:
 	return Rect2i(a, b - a + Vector2i.ONE).intersection(Rect2i(ORIGIN, SIZE))
 
 
+## The same ways with grids of their own, for the map (D22Guide), which looks for its way on another thread. Two
+## searches at the same time in ONE grid never end and fill the memory: never use `grids` outside the main thread.
+func twin() -> D22Routes:
+	if _twin == null:
+		_twin = D22Routes.new()
+		_twin.links = links
+		_twin._part = _part
+		for l in 3:
+			var g := _grid(l)
+			for c: Vector2i in _blocks[l]:
+				g.set_point_solid(c, true)
+			_twin.grids.append(g)
+	return _twin
+
+
+## Something stands there now (D22Watch._block).
+func block(l: int, c: Vector2i) -> void:
+	grids[l].set_point_solid(c, true)
+	_blocks[l].append(c)
+	_twin = null  # (a new one at the next search; the old one lives as long as it is used)
+
+
 func finish() -> void:
 	for l in 3:
-		var g := AStarGrid2D.new()
-		g.region = Rect2i(ORIGIN, SIZE)
-		g.cell_size = Vector2(CELL, CELL)
-		g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-		g.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-		g.update()
-		g.fill_solid_region(g.region, true)
-		for r: Rect2 in _opens[l]:
-			var c := _cells(r)
-			if c.has_area():
-				g.fill_solid_region(c, false)
-		for r: Rect2 in _shuts[l]:
-			var c := _cells(r.grow(WIDE))
-			if c.has_area():
-				g.fill_solid_region(c, true)
+		var g := _grid(l)
 		grids.append(g)
 		_part.append(_pieces(g))
+
+
+func _grid(l: int) -> AStarGrid2D:
+	var g := AStarGrid2D.new()
+	g.region = Rect2i(ORIGIN, SIZE)
+	g.cell_size = Vector2(CELL, CELL)
+	g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	g.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	g.update()
+	g.fill_solid_region(g.region, true)
+	for r: Rect2 in _opens[l]:
+		var c := _cells(r)
+		if c.has_area():
+			g.fill_solid_region(c, false)
+	for r: Rect2 in _shuts[l]:
+		var c := _cells(r.grow(WIDE))
+		if c.has_area():
+			g.fill_solid_region(c, true)
+	return g
 
 
 ## Numbers the connected pieces (a roof is one, the ground another).

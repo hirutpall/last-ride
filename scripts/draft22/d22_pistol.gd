@@ -1,6 +1,7 @@
 class_name D22Pistol
 extends Node3D
-## Draft 22, step 5: the silenced pistol. It lies in the library (D22Plan.GOALS 0). AIM (right mouse
+## Draft 22, step 5: the silenced pistol. He gets it with his first take down (D22Take.press; [d22_pistol]
+## in_library = true: it lies in the library as before, D22Plan.GOALS 0). AIM (right mouse
 ## button, or the button on the screen): in a third of a second the camera is at his shoulder and
 ## goes to the guard or lamp nearest to the middle; then he aims himself. SHOOT (left mouse button,
 ## F, button): the head once or the body twice. Without AIM he shoots blind, mostly past them. Ammunition
@@ -13,17 +14,25 @@ signal taken
 var watch: D22Watch
 var walk: D22Walk
 var has := false
-var loaded := 8
+var loaded := 0
 var spare := 0
 var free := false       # the lesson: shots cost nothing
 var aiming := false
 var blend := 0.0        # 0 .. 1: the camera at his shoulder
+var _flashes: Array[D22Flash] = []
+var _flash_lamp: OmniLight3D
 var flash := 0.0        # just shot: he can be seen
 var target := {}         # what a shot would hit now: {kind, guard, lamp, at}
 var lights: D22Lights
 var shield: D22Shield
 var recoil: D22Recoil
+var rush: D22Rush        # the gun taunt
+var disarm: D22Disarm
+var env: D22Env            # environmental finishers (null = none)
+var pace := 1.0           # D22Env: drops and dust so fast while the world is slowed
 var lesson: D22Lesson
+var lesson_due := false  # he has his first gun: the lesson as soon as it is quiet and he sees a guard
+var _lesson_look := 0.0
 var lying: Array = []    # ammunition: {node, at, n, box, seen}
 
 var _gun: Node3D
@@ -46,7 +55,21 @@ var _blind := 0.0        # seconds he still holds the pistol out
 var _speed := 0.0
 var _look := 0.0
 var _traces: Array[MeshInstance3D] = []
+var _trails: Array[D22Trail] = []
+var ahead: D22Sentry     # walking, running: whom SHOOT hits now (_mind_ahead)
+var _throws := false
+var _ahead_t := 0.0
+var _last_area := ""
+var thrown := false      # the empty gun has been thrown, his hand is empty (throw_gun)
+var pick_k := 0.0        # 0 .. 1: the camera is before him while he reloads (D22Walk._process)
+var mag: D22Mag          # the bullets at the bottom of the screen, the reload icon beside the gun (null = off)
+var picking := false      # he has just picked up a gun and reloads it (show_reload)
+var fetch := {}          # the ammunition he goes to (an entry of `lying`), tapped
+var _fetch_way: Array = []
+var _fetch_at := Vector3.ZERO
+var _fetch_t := 0.0
 var lock: D22Sentry      # the picture follows him
+const HEAD_UP := 0.42    # from chest() to head()
 var lock_head := false
 var _off := Vector2.ZERO # the dot on him: metres to the right, up from his chest
 var _pull := Vector2.ZERO # dragged while it holds the head
@@ -98,9 +121,39 @@ func begin(w: D22Watch) -> void:
 		shield = D22Shield.new()
 		add_child(shield)
 		shield.begin(self)
+	if D22Mag.allowed():
+		mag = D22Mag.new()
+		mag.begin(self)
 	recoil = D22Recoil.of(walk.rig)
+	if D22Rush.allowed():
+		rush = D22Rush.new()
+		add_child(rush)
+		rush.begin(self)
+	if D22Disarm.allowed() and rush:
+		disarm = D22Disarm.new()
+		add_child(disarm)
+		disarm.begin(self)
+	if D22Env.allowed() and rush:
+		env = D22Env.new()
+		add_child(env)
+		env.begin(self)
+	if D22Flash.allowed():
+		for i in 5:
+			_flashes.append(D22Flash.new())
+			add_child(_flashes[i])
+		if D22Flash._f("light") > 0.0:
+			_flash_lamp = OmniLight3D.new()
+			_flash_lamp.light_color = Config.value("d22_flash", "colour")
+			_flash_lamp.omni_range = D22Flash._f("light_far")
+			_flash_lamp.shadow_enabled = false
+			_flash_lamp.visible = false
+			add_child(_flash_lamp)
 	for i in 6:
-		_traces.append(_trace())
+		if D22Trail.allowed():
+			_trails.append(D22Trail.new())
+			add_child(_trails[i])
+		else:
+			_traces.append(_trace())
 	_lay_pistol()
 	_lay_boxes()
 
@@ -156,7 +209,12 @@ func _lay_pistol() -> void:
 	m.scale = Vector3.ONE * 2.2
 	_lies.add_child(m)
 	_lies.add_child(_ring(0.62, Color(1.0, 0.8, 0.25)))
+	_lies.visible = in_library()
 	add_child(_lies)
+
+
+static func in_library() -> bool:
+	return bool(Config.value("d22_pistol", "in_library"))
 
 
 ## The same places every time; two in the houses with the most guards.
@@ -192,14 +250,178 @@ func lay_ammo(p: Vector3, n: int, box: bool) -> void:
 	var ring := _ring(0.3 if box else 0.2, Color(1.0, 0.8, 0.25))
 	ring.position.y = 0.02
 	node.add_child(ring)
+	if not box and _f("drop_glow") > 0.0:
+		node.add_child(_glow())
 	add_child(node)
 	lying.append({"node": node, "at": p, "n": n, "seen": false})
 
 
 ## What a guard who is down had with him.
 func leave_ammo(g: D22Sentry) -> void:
-	if has and not free and randf() < _f("drop_chance"):
-		lay_ammo(g.position + g.ahead().cross(Vector3.UP) * 0.55, randi_range(int(_f("drop_min")), int(_f("drop_max"))), false)
+	if bool(Config.value("d22_disarm", "dead_drop")) and not free and not g is D22SniperMan:  # the dead let their gun fall (who had none: bullets, below)
+		if not g.armed and g.weapon == "gun":  # (it is taken or lies there already)
+			return
+	if bool(Config.value("d22_disarm", "dead_drop")) and not free and not g is D22SniperMan and g.armed:
+		var gun := g.rig.find_child("Pistol", true, false) as Node3D if g.rig else null
+		var from := watch.to_local(gun.global_position) if gun else g.position + Vector3.UP * 0.5
+		g.arm(false)
+		_drop_gun(from, _beside(g, g.position, g.ahead().cross(Vector3.UP) * 0.75), randi_range(int(D22Disarm._f("drop_min")), int(D22Disarm._f("drop_max"))), g)
+		return
+	if not free and randf() < _f("drop_chance"):
+		var at := g.position
+		for s: float in [0.55, -0.55]:  # beside him, where one can get to
+			var p := g.position + g.ahead().cross(Vector3.UP) * s
+			if watch.clear_line(g.level, g.position, p):
+				at = p
+				break
+		lay_ammo(at, randi_range(int(_f("drop_min")), int(_f("drop_max"))), false)
+
+
+static func _glow() -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 1.5)
+	q.center_offset = Vector3(0, 0.75, 0)
+	m.mesh = q
+	var s := ShaderMaterial.new()
+	s.shader = load("res://shaders/d22_ammo_glow.gdshader")
+	s.set_shader_parameter("strength", _f("drop_glow"))
+	m.material_override = s
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.extra_cull_margin = 1.0
+	return m
+
+
+## The taunt: what this man had flies to Player 1 (the bullets are counted at the end: gain).
+func ammo_to_him(g: D22Sentry) -> void:
+	if not has:
+		return
+	await get_tree().create_timer(0.55).timeout
+	if not is_instance_valid(g):
+		return
+	var m := MeshInstance3D.new()
+	m.mesh = box_mesh()
+	m.add_child(_glow())
+	add_child(m)
+	var from := g.position + Vector3.UP * 0.1
+	m.position = from
+	var tw := m.create_tween()
+	tw.tween_method(func(k: float) -> void:
+		m.position = from.lerp(walk.at + Vector3.UP * 1.0, k * k) + Vector3.UP * sin(k * PI) * 0.7
+		m.scale = Vector3.ONE * (1.0 - 0.5 * k)
+		m.rotation.y = k * 7.0, 0.0, 1.0, 0.5)
+	tw.tween_callback(func() -> void:
+		AudioCues.play("stick_take", 1.7)
+		m.queue_free())
+
+
+## So many bullets more he can carry, in the gun and besides.
+func room() -> int:
+	return maxi(int(_f("magazine")) + int(_f("spare_most")) - loaded - spare, 0)
+
+
+## Fills him up: first the spare ones, what is too much for them goes into the gun. Returns how many he took.
+func _put(n: int) -> int:
+	var more := mini(n, room())
+	spare += more
+	var over_ := maxi(spare - int(_f("spare_most")), 0)
+	spare -= over_
+	loaded += over_
+	return more
+
+
+func gain(n: int) -> void:
+	if free or n <= 0:
+		return
+	var more := _put(n)
+	AudioCues.play("stick_take", 1.5)
+	_say(_got(more) if more > 0 else _t("hint_full"))
+
+
+## Bullets can be picked up without a gun too: they wait in his pocket until he has one (gets, take).
+func _got(n: int) -> String:
+	return str(Config.value("d22_disarm", "hint_pocket")) % [n, loaded + spare] if bare() else _t("hint_ammo") % n
+
+
+# --- ammunition tapped on the screen: he goes there --------------------------------------------------------------------------------------
+
+func _ammo_under(p: Vector2) -> Dictionary:
+	var best := {}
+	var least := _f("tap_ammo_px")
+	if not bool(Config.value("d22_pistol", "tap_ammo")):
+		return best
+	for e: Dictionary in lying:
+		var q: Vector3 = e["at"] + Vector3.UP * 0.15
+		if not (e["node"] as Node3D).visible or absf(q.y - walk.at.y) > 1.6 or q.distance_to(walk.at) > _f("tap_ammo_far") or walk.cam.is_position_behind(q):
+			continue
+		var d := minf(walk.cam.unproject_position(q).distance_to(p), walk.cam.unproject_position(q + Vector3.UP * 0.45).distance_to(p))
+		if d < least and watch.ray(walk.cam.position, q).is_empty():
+			least = d
+			best = e
+	return best
+
+
+func go_for(e: Dictionary) -> void:
+	if walk.busy and not aiming or rush and rush.on or lesson and lesson.quiet:
+		return
+	if room() <= 0 and not (bare() and e.has("gun")):
+		_say(_t("hint_full"))
+		return
+	if aiming:
+		if shield and shield.guard:
+			return
+		await lowered()
+	if watch.shootout and env and env.fetches(e):  # in a fight: a burst, and behind cover
+		env.fetch(e)
+		return
+	var way := watch.way(walk.level(), walk.at, walk.level(), e["at"])
+	if way.is_empty() and walk.at.distance_to(e["at"]) > 1.5:
+		AudioCues.play("choice_tick", 0.5)
+		return
+	walk.cover.leave()
+	_fetch_way = way.map(func(p: Array) -> Vector3: return p[1])
+	_fetch_way.append(e["at"])
+	_fetch_at = walk.at
+	_fetch_t = 0.0
+	fetch = e
+	AudioCues.play("choice_tick", 1.6)
+
+
+## D22Walk._wish: the way he goes by himself; any push of the stick ends it.
+func fetch_wish() -> Vector3:
+	if not lying.has(fetch):
+		fetch = {}
+		return Vector3.ZERO
+	_fetch_t += get_physics_process_delta_time()
+	if _fetch_t > 0.8:  # he does not get on
+		if walk.at.distance_to(_fetch_at) < 0.2:
+			fetch = {}
+			return Vector3.ZERO
+		_fetch_t = 0.0
+		_fetch_at = walk.at
+	while _fetch_way.size() > 1 and Vector2(_fetch_way[0].x - walk.at.x, _fetch_way[0].z - walk.at.z).length() < 0.45:
+		_fetch_way.pop_front()
+	var d: Vector3 = _fetch_way[0] - walk.at
+	d.y = 0.0
+	return d.normalized() if d.length() > 0.05 else Vector3.ZERO
+
+
+## These bullets are his now, as many as he can carry.
+func collect(e: Dictionary) -> void:
+	if not lying.has(e):
+		return
+	var more := _put(int(e["n"]))
+	e["n"] = int(e["n"]) - more
+	AudioCues.play("stick_take", 1.5)
+	_say(_got(more))
+	if e["n"] > 0:  # (he is full: the rest stays)
+		if fetch == e:
+			fetch = {}
+		return
+	(e["node"] as Node3D).queue_free()
+	lying.erase(e)
+	if loaded == 0 and not bare() and not (env and env.on):
+		reload()
 
 
 func _mind_ammo(delta: float) -> void:
@@ -213,14 +435,16 @@ func _mind_ammo(delta: float) -> void:
 		(e["node"] as Node3D).visible = d < 32.0
 		if d < 12.0 and not e["seen"] and watch.ray(walk.at + Vector3.UP * 1.4, e["at"] + Vector3.UP * 0.2).is_empty():
 			e["seen"] = true
-		if has and d < 1.1 and spare < int(_f("spare_most")):
-			spare = mini(spare + int(e["n"]), int(_f("spare_most")))
-			AudioCues.play("stick_take", 1.5)
-			_say(_t("hint_ammo") % int(e["n"]))
-			(e["node"] as Node3D).queue_free()
-			lying.remove_at(i)
-			if loaded == 0:
-				reload()
+		if env and is_same(env.scooping, e):
+			continue
+		if e.has("gun"):
+			if bare() and (has or e["n"] > 0) and d < 1.1 and not walk.busy and watch.arena == null:
+				_take_gun(e)
+				return
+			if e["n"] == 0:
+				continue
+		if d < 1.1 and room() > 0 and not free:
+			collect(e)
 
 
 func _say(s: String) -> void:
@@ -230,34 +454,159 @@ func _say(s: String) -> void:
 		walk.hint.text = s
 
 
+## No gun in his hand: none yet, or thrown.
+func bare() -> bool:
+	return not has or thrown
+
+
+## A gun of an enemy is his now, with `n` bullets: whatever it was, it is the silenced pistol (D22Disarm, _take_gun).
+func gets(n: int) -> void:
+	if not has:
+		_first_gun()
+		lesson_due = D22Lesson.allowed()
+		if in_library():
+			if watch.story:  # (he need not look for the one in the library; bullets lie there)
+				watch.story.guide.reach(0)
+			lay_ammo(_lies.position, int(_f("spare_first")), true)
+	thrown = false
+	fetch = {}
+	D22Hands.pose(walk.rig, 1, "grip")
+	_put(n)
+	var more := mini(int(_f("magazine")) - loaded, spare)
+	loaded += more
+	spare -= more
+
+
+## He falls dead without a shot.
+func falls(g: D22Sentry) -> void:
+	_blood(head(g))
+	kill(g, false)
+
+
 func take(teach := true) -> void:
 	if has:
 		return
-	has = true
+	_first_gun()
 	loaded = int(_f("magazine"))
-	spare = int(_f("spare_first"))
+	spare = mini(spare + int(_f("spare_first")), int(_f("spare_most")))  # (with what he had in his pocket)
+	AudioCues.play("fin_joint_crack", 1.5)
+	if not teach:  # (tests, the showcase)
+		flip()
+	else:
+		await show_reload("player", _gun, D22Reload._f("player"))
+		if not has or walk.scoped or watch.arena:
+			return
+	lesson_due = teach and D22Lesson.allowed()
+	if lesson_due and in_library():
+		_teach()
+	else:
+		_say(_t("hint_got") if teach else _t("hint_taken"))
+
+
+func _teach() -> void:
+	lesson_due = false
+	lesson = D22Lesson.new()
+	add_child(lesson)
+	lesson.begin(self)
+
+
+## The first gun came from a guard: the lesson waits until nobody is after him and he sees one who knows nothing.
+func _mind_lesson(real: float) -> void:
+	_lesson_look -= real
+	if _lesson_look > 0.0:
+		return
+	_lesson_look = 0.4
+	if thrown or lesson or picking or walk.busy or walk.scoped or walk.flying or not walk.body.is_on_floor() or not walk.ui.visible or watch.shootout or watch.arena or loaded == 0 or watch.sniper and (watch.sniper._down or watch.sniper.carrying) or watch.first and watch.first.now != "":
+		return
+	if D22Lesson.find_guards(self):
+		_teach()
+
+
+func _first_gun() -> void:
+	has = true
 	_lies.visible = false
 	D20Capture._give_pistol(walk.rig)
 	_gun = walk.rig.find_child("Pistol", true, false)
+	D22Hands.give(walk.rig)
 	(_gun as MeshInstance3D).mesh = mesh()
+	D22Reload.of(walk.rig).hold_with_both(_gun)
 	_gun.visible = false
 	watch.palace.shape_light(_gun.get_parent())
 	_aim.visible = true
 	_shoot.visible = true
-	AudioCues.play("fin_joint_crack", 1.5)
 	taken.emit()
-	if teach and D22Lesson.allowed():
-		lesson = D22Lesson.new()
-		add_child(lesson)
-		lesson.begin(self)
-	else:
-		_say(_t("hint_taken"))
+
+
+## He has picked up a gun: he stands and reloads it at his own speed, everything else is in slow motion
+## ([d22_reload] pick_*). Also for the rifle (D22Sniper._pick).
+func show_reload(kind: String, gun: MeshInstance3D, seconds: float) -> void:
+	if not D22Reload.allowed():
+		return
+	var slow := clampf(D22Reload._f("pick_slow"), 0.05, 1.0)
+	var re := D22Reload.of(walk.rig)
+	picking = true
+	walk.busy = true
+	walk.running = false
+	walk.fast = false
+	walk._speed = 0.0
+	walk.body.velocity = Vector3.ZERO
+	fetch = {}
+	if not walk.cover.on:
+		walk.rig.play("idle")
+	re.start(kind, gun, seconds, true)
+	D17GameSpeed.slow("d22_pick", slow)
+	AudioCues.play("fight_slowmo_in")
+	var yaw := walk.yaw
+	var pitch := walk.pitch
+	var to := _pick_view()
+	var t := 0.0
+	while re.on and is_instance_valid(gun) and not _pick_off():
+		walk.rig.anim.speed_scale = 1.0 / maxf(Engine.time_scale, 0.05)
+		walk._untouched = 0.0
+		if to != INF:
+			t += get_process_delta_time() / maxf(Engine.time_scale, 0.05)
+			var k := smoothstep(0.0, 0.45, t) * (1.0 - smoothstep(seconds - 0.4, seconds, t))
+			walk.yaw = lerp_angle(yaw, to, k)
+			walk.pitch = lerpf(pitch, -0.12, k)
+			pick_k = k
+			walk.far_view = lerpf(D22Walk._c("back"), D22Reload._f("pick_near"), k)
+		await get_tree().process_frame
+	D17GameSpeed.clear("d22_pick")
+	walk.far_view = 0.0
+	pick_k = 0.0
+	picking = false
+	walk.rig.anim.speed_scale = 1.0
+	if to != INF:
+		walk.yaw = yaw
+		walk.pitch = pitch
+	if _pick_off():
+		re.stop()
+		return
+	AudioCues.play("fight_slowmo_out")
+	walk._after()
+
+
+func _pick_off() -> bool:
+	return watch.arena != null or walk.scoped or watch.sniper and watch.sniper._down
+
+
+## From where one sees it: before him at the side of his left hand, else at the other side (INF: no room, it stays).
+func _pick_view() -> float:
+	var turn := deg_to_rad(D22Reload._f("pick_camera"))
+	if turn == 0.0:
+		return INF
+	for s: float in [-1.0, 1.0]:
+		var a := walk.rig.rotation.y + turn * s
+		var from := walk.at + Vector3.UP * 1.3
+		if watch.ray(from, from + Vector3.BACK.rotated(Vector3.UP, a) * (D22Reload._f("pick_near") + 0.3)).is_empty():
+			return a
+	return INF
 
 
 # --- aiming -----------------------------------------------------------------------------------------------------------
 
 func can_aim() -> bool:
-	return has and not walk.busy and not walk.scoped and not walk.flying and walk.ui.visible and watch.arena == null and (walk.body.is_on_floor() or walk.cover.on) and not (watch.sniper and watch.sniper.carrying)
+	return has and not thrown and not walk.busy and not walk.scoped and not walk.flying and walk.ui.visible and watch.arena == null and (walk.body.is_on_floor() or walk.cover.on) and not (watch.sniper and watch.sniper.carrying)
 
 
 func aim(yes: bool) -> void:
@@ -387,6 +736,8 @@ static func head(g: D22Sentry) -> Vector3:
 
 
 static func chest(g: D22Sentry) -> Vector3:
+	if g.lying():
+		return g.watch.to_local((g.rig.joints["chest"] as Node3D).global_position)
 	return head(g) - Vector3.UP * 0.42
 
 
@@ -440,6 +791,8 @@ func step(delta: float, wish: Vector3) -> void:
 	var go := wish.normalized() * _speed
 	if go != Vector3.ZERO:
 		go = walk._mind_the_edge(go)
+	var aside := walk.dodge.push(delta) if walk.dodge else Vector3.ZERO
+	go += aside
 	walk.body.velocity = go + Vector3.DOWN * 1.5
 	var was := walk.at
 	walk.body.move_and_slide()
@@ -476,19 +829,25 @@ func _process(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.05)
 	_wait = maxf(_wait - real, 0.0)
 	flash = maxf(flash - delta, 0.0)
+	if _flash_lamp and _flash_lamp.visible:
+		_flash_lamp.light_energy -= delta * D22Flash._f("light") / maxf(D22Flash._f("seconds") * 1.4, 0.01)
+		_flash_lamp.visible = _flash_lamp.light_energy > 0.02
 	_hit_mark = maxf(_hit_mark - real, 0.0)
 	_kick = move_toward(_kick, 0.0, real * 0.25)
 	recoil.step(real)
 	_mind_ammo(delta)
 	if not has:
 		_lies.get_node("Turns").rotation.y += real * 1.2
-		if walk.at.distance_to(_lies.position) < 1.3 and not walk.busy and watch.arena == null:
+		if in_library() and walk.at.distance_to(_lies.position) < 1.3 and not walk.busy and watch.arena == null:
 			take()
 		return
+	if lesson_due:
+		_mind_lesson(real)
 	blend = move_toward(blend, 1.0 if aiming else 0.0, real / _f("seconds"))
 	if aiming and (walk.scoped or watch.arena):
 		drop_all()
 	_mind_lock(real)
+	_mind_ahead(real)
 	if _soon > 0.0:
 		_soon -= real
 		if aiming and blend >= 1.0 and not walk.busy:
@@ -507,23 +866,35 @@ func _process(delta: float) -> void:
 		_blind -= delta
 	else:
 		_point = null
-	_gun.visible = aiming or _blind > 0.0 or watch.shootout != null and walk.visible
+	var re := D22Reload.of(walk.rig)
+	if re.on and re.kind == "player" and (walk.scoped or not walk.visible or walk.busy and not aiming and not walk.cover.on) and not picking:
+		re.stop()
+	_gun.visible = not thrown and (re.on and re.kind == "player" or _throws or aiming or rush != null and rush.solo or _blind > 0.0 or watch.shootout != null and walk.visible)
+	re.fire = _blind > 0.0
+	if aiming:
+		re.aim_at = watch.to_global(target["at"] if target.has("at") else walk.cam.position - walk.cam.basis.z * 30.0)
+	elif _blind <= 0.0:
+		re.aim_at = Vector3.INF
 	for g: D22Sentry in _hurt.keys():
 		_hurt[g] -= delta
 		if not g.alive() or g.held:
 			_hurt.erase(g)
-		elif _hurt[g] <= 0.0 and lesson and lesson.quiet:
+		elif _hurt[g] <= 0.0 and (lesson and lesson.quiet or rush and rush.dashing):
 			_hurt[g] = 1.0
 		elif _hurt[g] <= 0.0 and watch.shootout == null:
 			_hurt.erase(g)
+			g.arm(true)
 			if not watch.blind and g.position.distance_to(walk.at) < 45.0:
 				g.stun = 0.0
 				g.mode = D22Sentry.Mode.SEEN
 				watch.spotted(g)
 				return
 	_aim.modulate.a = 1.0 if aiming or can_aim() else 0.3
-	_shoot.modulate.a = 1.0 if aiming or can_aim() else 0.35
-	_shoot_text.text = _t("text_shoot") + "\n%d / %d" % [loaded, spare]
+	var calls := rush != null and rush.phase == "call"
+	_shoot.modulate.a = 1.0 if aiming or can_aim() or calls else 0.35
+	_shoot_text.text = str(Config.value("d22_rush", "text_counter")) if calls else (str(Config.value("d22_disarm", {"disarm": "text", "fist": "text_hit"}[watch.take.how])) if watch.take.how in ["disarm", "fist"] else str(Config.value("d22_throw", "text_none"))) if thrown else (str(Config.value("d22_throw", "text")) if _can_throw() else _t("text_shoot")) + ("" if mag else "\n%d / %d" % [loaded, spare])
+	if mag:
+		mag.mind(real)
 	_mind_mouse()
 	_sight.queue_redraw()
 
@@ -549,10 +920,13 @@ func _in_line(a: Vector3, d: Vector3, help: float) -> Dictionary:
 			far = t
 			out = {"kind": "head", "guard": g, "at": top}
 			continue
+		var lies := g.lying()
 		for y: float in [0.3, 0.55, 0.8, 1.05, 1.25]:
 			var p := g.position.lerp(Vector3(top.x, g.position.y, top.z), y / 1.5) + Vector3.UP * y
+			if lies:  # from his shoulders to his knees along the floor
+				p = Vector3(top.x, g.position.y + 0.2, top.z) - g.ahead() * y
 			t = (p - a).dot(d)
-			if p.y < top.y - 0.14 and (a + d * t).distance_to(p) < 0.23 + more * 0.5 and t < far:
+			if (p.y < top.y - 0.14 or lies) and (a + d * t).distance_to(p) < 0.23 + more * 0.5 and t < far:
 				far = t
 				out = {"kind": "body", "guard": g, "at": a + d * t}
 				break
@@ -583,13 +957,8 @@ func _free_of_walls(hit: Dictionary) -> Dictionary:
 
 ## Where the bullet comes out.
 func muzzle() -> Vector3:
-	if aiming and _gun:
+	if _gun:
 		return watch.to_local(_gun.global_transform * Vector3(0, 0.045, -0.34))
-	var c := walk.cover
-	if c.on and not c.tall:
-		return walk.at + Vector3.UP * (c.high + 0.22)
-	if c.on:
-		return walk.at + c.right() * c._along * 0.6 + Vector3.UP * 1.4
 	return walk.at + Vector3.UP * 1.4 + walk.facing * 0.4
 
 
@@ -602,6 +971,8 @@ func offer() -> String:
 
 ## F and the red button. True: it was for the pistol.
 func press() -> bool:
+	if rush and rush.counter():
+		return true
 	if shield and shield.guard:
 		if shield.by_button:
 			shield.let_go()
@@ -641,6 +1012,8 @@ func _point_pitch() -> float:
 ## The place on him the dot is held on.
 func lock_point() -> Vector3:
 	var r := walk.cam.basis.x
+	if lock.lying():  # (his head is not over his chest but before it)
+		return chest(lock).lerp(head(lock), clampf(_off.y / HEAD_UP, -0.5, 1.2)) + Vector3(r.x, 0, r.z).normalized() * _off.x
 	return chest(lock) + Vector3(r.x, 0, r.z).normalized() * _off.x + Vector3.UP * _off.y
 
 
@@ -701,7 +1074,9 @@ func _mind_lock(real: float) -> void:
 	_gone = 0.0
 	_pull = Vector2.ZERO
 	lock_head = (head(best) - a).cross(d).length() < 0.12
-	_off = Vector2(0, 0.42) if lock_head else Vector2.ZERO
+	if climbed(best) >= HEAD_UP:  # (he has had four already)
+		lock_head = true
+	_off = Vector2(0, HEAD_UP if lock_head else climbed(best))
 	_snap = {}
 	AudioCues.play("choice_tick", 1.5)
 
@@ -748,6 +1123,277 @@ func _later_back() -> void:
 		aim(false)
 
 
+# --- no bullet left: he throws the gun -------------------------------------------------------------------------------------------------------
+
+func _can_throw() -> bool:
+	return has and not thrown and not free and lesson == null and loaded + spare == 0 and Config.has_value("d22_throw", "enabled") and bool(Config.value("d22_throw", "enabled"))
+
+
+static func _th(key: String) -> float:
+	return float(Config.value("d22_throw", key))
+
+
+## The guard he is locked on, else the nearest one before him.
+func _throw_target() -> D22Sentry:
+	var fits := func(g: D22Sentry) -> bool:
+		return g != null and is_instance_valid(g) and g.alive() and g.shown and not g.held and g.rig != null and not g is D22SniperMan and g.position.distance_to(walk.at) < _th("far") and watch.ray(walk.at + Vector3.UP * 1.6, head(g)).is_empty()
+	for g: Variant in [lock, target.get("guard"), ahead]:
+		if g != null and fits.call(g):
+			return g
+	var best: D22Sentry = null
+	var least := INF
+	var way := walk.facing if walk._speed > 0.5 and not aiming else Vector3.FORWARD.rotated(Vector3.UP, walk.yaw)
+	for g in watch.guards:
+		var d := (g.position - walk.at) * Vector3(1, 0, 1)
+		var off := d.normalized().angle_to(way)
+		var worth := d.length() * (1.0 + off) * (1.0 if g.armed else 1.6)  # (rather one who has a gun to lose)
+		if (off < 1.3 or d.length() < 3.5) and worth < least and fits.call(g):
+			least = worth
+			best = g
+	return best
+
+
+func throw_gun() -> void:
+	var g := _throw_target()
+	if g == null:
+		AudioCues.play("choice_tick", 0.5)
+		_say(str(Config.value("d22_throw", "hint_nobody")))
+		_wait = 0.3
+		return
+	if watch.first:
+		watch.first.done("throw")
+	if aiming:
+		_held_mouse = false
+		_stop()
+	_home = Vector3.INF
+	_soon = -1.0
+	_blind = 0.0
+	walk.cover.leave()
+	D22Reload.of(walk.rig).stop()
+	_throws = true
+	walk.busy = true
+	walk._speed = 0.0
+	walk.body.velocity = Vector3.ZERO
+	walk._face(((g.position - walk.at) * Vector3(1, 0, 1)).normalized())
+	walk.rig.anim.speed_scale = 1.0
+	walk.rig.play("rush/gun_throw", 1.0, 0.06)
+	AudioCues.play("grab_grunt", 1.0)
+	print("[D22Pistol] throws the empty gun at %s, %.1f m (d22_pistol.gd throw_gun; [d22_throw])" % [g.name, g.position.distance_to(walk.at)])
+	await get_tree().create_timer(0.29, false).timeout
+	_throws = false
+	thrown = true
+	_unlock()
+	D22Hands.pose(walk.rig, 1, "rest")
+	AudioCues.play("blade_throw", 0.9)
+	_fly_gun(g, watch.to_local(_gun.global_position))
+	await get_tree().create_timer(0.4, false).timeout
+	if watch.arena == null and not watch.sniper._down:
+		walk._after()
+
+
+func _fly_gun(g: D22Sentry, from: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh()
+	add_child(m)
+	m.position = from
+	var secs := maxf(from.distance_to(head(g)) / _th("speed"), 0.08)
+	var t := 0.0
+	var to := head(g)
+	while t < 1.0:
+		if is_instance_valid(g) and g.alive() and g.rig:
+			to = head(g)
+		m.position = from.lerp(to, t) + Vector3.UP * sin(t * PI) * 0.12
+		m.rotation = Vector3(-t * secs * 26.0, atan2(from.x - to.x, from.z - to.z), 0)
+		await get_tree().process_frame
+		t += get_process_delta_time() / secs
+	m.queue_free()
+	var on_floor := walk.at if not is_instance_valid(g) else g.position
+	var side_ := (from - to).cross(Vector3.UP).normalized()
+	if is_instance_valid(g) and g.alive() and not g.held:
+		_knock(g, ((to - from) * Vector3(1, 0, 1)).normalized())
+	_drop_gun(to, _beside(g, on_floor, side_ * 0.7 + (from - to).normalized() * Vector3(0.6, 0, 0.6)), 0, null)
+
+
+## A place on the floor beside him where one can get to.
+func _beside(g: D22Sentry, p: Vector3, off: Vector3) -> Vector3:
+	for o: Vector3 in [off, off * 0.5, -off, -off * 0.5]:
+		if is_instance_valid(g) and watch.clear_line(g.level, p, p + o):
+			return p + o
+	return p
+
+
+## The gun has hit his head: his own one flies away, he goes down on his back, dazed; then up again.
+func _knock(g: D22Sentry, way: Vector3) -> void:
+	_hit_mark = 0.25
+	AudioCues.play("stick_hit_heavy", 1.1)
+	AudioCues.play("driver_hurt", 0.9)
+	_blood(head(g))
+	walk.jolt(0.1, 2.0)
+	D22Rush.give(g.rig)
+	D22Reload.of(g.rig).stop()
+	g._rouse()
+	g._way.clear()
+	D22Doings.hold(g.rig, "")
+	if g.armed:
+		var gun := g.rig.find_child("Pistol", true, false) as Node3D
+		var from := watch.to_local(gun.global_position) if gun else head(g)
+		g.arm(false)
+		_drop_gun(from, _beside(g, g.position, way.cross(Vector3.UP) * 1.0 - way * 0.5), int(_th("bullets")), g)
+	g.stun = _th("seconds")
+	if watch.shootout:
+		watch.shootout.knocked(g)
+	else:
+		_hurt[g] = _th("seconds")
+	g.rotation.y = atan2(way.x, way.z)  # (he looks to where it came from)
+	g.rig.anim.speed_scale = 2.9 / maxf(_th("seconds"), 0.3)
+	g.rig.play("rush/v_knock", 2.9 / maxf(_th("seconds"), 0.3), 0.0)
+	var back := g.position
+	for i in 10:
+		var p := g.position + way * _th("knock") * (1.0 - i * 0.1)
+		if watch.clear_line(g.level, g.position, p):
+			back = p
+			break
+	create_tween().tween_property(g, "position", back, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await get_tree().create_timer(0.44, false).timeout
+	AudioCues.play("knockdown", 0.7)
+
+
+## It falls in a bow and lies there, glowing; he takes it by walking over it (_take_gun).
+func _drop_gun(from: Vector3, to: Vector3, n: int, whose: D22Sentry) -> void:
+	var node := Node3D.new()
+	var m := MeshInstance3D.new()
+	m.mesh = mesh()
+	node.add_child(m)
+	add_child(node)
+	node.position = from
+	var tw := node.create_tween()
+	tw.tween_method(func(k: float) -> void:
+		node.position = from.lerp(to, k) + Vector3.UP * sin(k * PI) * 0.35
+		m.rotation = Vector3(k * 9.0, k * 5.0, PI / 2 * k), 0.0, 1.0, 0.45)
+	await tw.finished
+	AudioCues.play("stick_block", 1.5)
+	m.rotation = Vector3(0, 0.7, PI / 2)
+	m.position.y = 0.03
+	var ring := _ring(0.22, Color(1.0, 0.8, 0.25))
+	ring.position.y = 0.02
+	node.add_child(ring)
+	if _f("drop_glow") > 0.0:
+		node.add_child(_glow())
+	lying.append({"node": node, "at": to, "n": n, "seen": true, "gun": true, "of": whose})
+	if bare() and n > 0:
+		_say(str(Config.value("d22_throw", "hint")))
+
+
+func _take_gun(e: Dictionary) -> void:
+	lying.erase(e)
+	(e["node"] as Node3D).queue_free()
+	fetch = {}
+	gets(int(e["n"]))
+	AudioCues.play("stick_take", 1.2)
+	_say(_t("hint_ammo") % int(e["n"]) if loaded > 0 else _t("hint_empty"))
+	walk.cover.leave()
+	show_reload("player", _gun, D22Reload._f("player"))
+
+
+## The own gun of a guard on the floor ({} = it is gone).
+func gun_of(g: D22Sentry) -> Dictionary:
+	for e: Dictionary in lying:
+		if e.has("gun") and is_same(e["of"], g):
+			return e
+	return {}
+
+
+func guard_takes(e: Dictionary, g: D22Sentry) -> void:
+	if not lying.has(e):
+		return
+	lying.erase(e)
+	(e["node"] as Node3D).queue_free()
+	g.arm(true)
+	AudioCues.play("stick_take", 0.9)
+
+
+# --- walking and running: the nearest one ahead -----------------------------------------------------------------------------------------------
+
+## The recoil lifts the sight a little with every hit in his body; before the last shot he needs it is at his head.
+## How far (m) over his chest, 0.42 = the head.
+func climbed(g: D22Sentry) -> float:
+	if g == null or g.hits <= 0 or lesson or not bool(Config.value("d22_climb", "enabled")):
+		return 0.0
+	if g.hits >= int(D22Flinch._f("body_shots")) - 1:
+		return HEAD_UP
+	var up: Array = Config.value("d22_climb", "up")
+	return float(up[mini(g.hits, up.size()) - 1])
+
+
+## A shot of his has hit `g` in the body: the sight goes up on him.
+func _climb(g: D22Sentry, before: float) -> void:
+	var up := climbed(g)
+	if up <= 0.0:
+		return
+	if g == lock:
+		if up >= HEAD_UP:  # on the head: there it stays
+			lock_head = true
+			_off = Vector2(0, HEAD_UP)
+			_pull = Vector2.ZERO
+			AudioCues.play("choice_tick", 2.0)
+		elif not lock_head:
+			_off.y += maxf(up - before, 0.0)
+	elif aiming and lock == null and _snap_t <= 0.0:  # the free sight
+		var far := walk.cam.position.distance_to(chest(g))
+		_turn_to(head(g) if up >= HEAD_UP else walk.cam.position - walk.cam.basis.z * far + Vector3.UP * (up - before), 1.0)
+
+
+func _on_the_move() -> bool:
+	return has and not thrown and not aiming and not walk.busy and not walk.cover.on and walk._speed > 0.5 and lesson == null and not walk.scoped and not walk.filmed and not (rush and rush.on) and bool(Config.value("d22_pistol", "walk_lock"))
+
+
+## Whom a shot on the move hits: the guard of the lock, else the nearest one the way he goes (more to the side counts as
+## further away; the same one again when there is little between them).
+func _mind_ahead(real: float) -> void:
+	if not _on_the_move():
+		ahead = null
+		return
+	if lock:
+		ahead = lock
+		return
+	_ahead_t -= real
+	if _ahead_t > 0.0 and (ahead == null or is_instance_valid(ahead) and ahead.alive() and not ahead.held):
+		return
+	_ahead_t = 0.1
+	var best: D22Sentry = null
+	var least := INF
+	var wide := deg_to_rad(_f("walk_lock_degrees"))
+	for g in watch.guards:
+		if not g.alive() or not g.shown or g.held or g.rig == null:
+			continue
+		var d := g.position - walk.at
+		var far := d.length()
+		var off := Vector3(d.x, 0, d.z).normalized().angle_to(walk.facing)
+		if far > _f("walk_lock_range") or off > wide:
+			continue
+		var worth := far * (1.0 + off / wide) * (0.75 if g == ahead else 1.0)
+		if worth < least and watch.ray(walk.at + Vector3.UP * 1.45, chest(g)).is_empty():
+			least = worth
+			best = g
+	ahead = best
+
+
+## A part of his body one can hit from here, another one than last time.
+func _body_spot(g: D22Sentry) -> Array:
+	if climbed(g) >= HEAD_UP and watch.ray(walk.at + Vector3.UP * 1.45, head(g)).is_empty():
+		return ["head", head(g)]
+	var parts: Array = ["chest", "belly", "l_shoulder", "r_shoulder", "l_leg", "r_leg"]
+	parts.erase(_last_area)
+	parts.shuffle()
+	parts.append("chest")
+	for a: String in parts:
+		var p := watch.to_local(D22Flinch.spot(g.rig, a))
+		if watch.ray(walk.at + Vector3.UP * 1.45, p).is_empty():
+			_last_area = a
+			return [a, p]
+	return ["chest", chest(g)]
+
+
 # --- a lamp tapped on the screen --------------------------------------------------------------------------------------------------------------
 
 func _mind_taps(event: InputEvent) -> void:
@@ -763,13 +1409,26 @@ func _mind_taps(event: InputEvent) -> void:
 		return
 	var id: int = event.index if event is InputEventScreenTouch else -1
 	var now := Time.get_ticks_msec()
+	if down and mag and mag.spot != Vector2.INF and not _on_a_button(event.position) and mag.tapped(event.position):
+		_tap = {}
+		_tapped = now
+		return
+	if down and env and env.under(event.position) and not _on_a_button(event.position) and env.tapped(event.position):
+		_tap = {}
+		_tapped = now
+		return
 	if down:
 		_tap = {"id": id, "at": event.position, "t": now}
 	elif not _tap.is_empty() and _tap["id"] == id:
 		var t := _tap
 		_tap = {}
 		if now - int(t["t"]) < D22Lights._f("tap_seconds") * 1000.0 and event.position.distance_to(t["at"]) < D22Lights._f("tap_move") and now - _tapped > 150 and not _on_a_button(event.position):
-			var i := lights.under(event.position)
+			var e := _ammo_under(event.position)
+			if not e.is_empty():
+				_tapped = now
+				go_for(e)
+				return
+			var i := lights.under(event.position) if has and lights and bool(Config.value("d22_lights", "tap")) else -1
 			if i >= 0:
 				_tapped = now
 				shoot_lamp(i)
@@ -809,9 +1468,20 @@ func shoot_lamp(i: int) -> void:
 
 
 func shoot() -> void:
+	if rush and rush.counter():
+		return
 	if not has or _wait > 0.0 or walk.scoped or not walk.ui.visible:
 		return
 	if walk.busy and not aiming:
+		return
+	if thrown:
+		if disarm and disarm.target():
+			disarm.go(disarm.target())
+		else:
+			_say(str(Config.value("d22_disarm" if disarm else "d22_throw", "hint")))
+		return
+	if _can_throw():
+		throw_gun()
 		return
 	if not aiming and walk.cover.on and walk.cover.tall and walk.cover.edge == 0:
 		aim(true)  # nothing to shoot at through the wall: he steps out
@@ -824,6 +1494,13 @@ func shoot() -> void:
 			_say(_t("hint_empty"))
 			_wait = 0.3
 		return
+	if ahead and is_instance_valid(ahead) and ahead.alive() and _on_the_move():  # on the move: his body
+		var s := _body_spot(ahead)
+		var from := walk.at + Vector3.UP * 1.4
+		_blind = 0.55
+		_point = s[1]
+		_fire(_free_of_walls({"kind": "head" if s[0] == "head" else "body", "guard": ahead, "at": s[1], "area": s[0]}), from, from.direction_to(s[1]))
+		return
 	if not aiming and lock and walk.cover.on:  # out of cover, one shot, back again
 		if _soon <= 0.0:
 			_soon = 1.2
@@ -833,7 +1510,7 @@ func shoot() -> void:
 	var a := walk.cam.position
 	if lock:
 		d = (lock_point() - a).normalized()
-		if watch.shootout:
+		if watch.shootout and climbed(lock) < HEAD_UP:
 			d = _aside(d, _f("lock_spread"))
 	if aiming:
 		if watch.shootout and lock == null:
@@ -857,18 +1534,19 @@ func _fire(hit: Dictionary, a := Vector3.ZERO, d := Vector3.FORWARD) -> void:
 	if not free:
 		loaded -= 1
 	_wait = _f("between")
-	var from := muzzle()
 	var end: Vector3 = hit.get("at", a + d * _f("range"))
 	flash = _f("flash_seconds")
 	_kick = _f("kick")
+	D22Reload.of(walk.rig).stop()  # (a shot ends the look into the chamber)
 	recoil.kick()
 	AudioCues.play("sc_blowoff_1", 2.3)
-	trace(from, end, Color(1.0, 0.85, 0.5, 0.35), 0.35)
+	D22Reload.of(walk.rig).aim_at = watch.to_global(end)
+	_streak(end)
 	watch.hear(walk.at, _f("heard"))
 	var kind := str(hit.get("kind", "wall"))
 	match kind:
 		"head", "body":
-			strike(hit["guard"], kind == "head")
+			strike(hit["guard"], kind == "head", str(hit.get("area", "")), (end - walk.at - Vector3.UP * 1.4).normalized(), end)
 		"lamp":
 			lights.smash(hit["lamp"])
 			_hit_mark = 0.25
@@ -881,10 +1559,25 @@ func _fire(hit: Dictionary, a := Vector3.ZERO, d := Vector3.FORWARD) -> void:
 		reload()
 
 
+## The light of the bullet, from the end of the barrel. Without AIM his arms come up first.
+func _streak(end: Vector3) -> void:
+	if not aiming:
+		_gun.visible = true
+		await get_tree().create_timer(_f("hold_up"), true, false, true).timeout
+	if is_instance_valid(_gun):
+		trace(muzzle(), end, Color(1.0, 0.85, 0.5, 0.35), 0.35)
+
+
 static func _aside(d: Vector3, deg: float) -> Vector3:
 	var r := deg_to_rad(deg) * sqrt(randf())
 	var side_ := d.cross(Vector3.UP).normalized().rotated(d, randf() * TAU)
 	return d.rotated(side_, r)
+
+
+## His own quick reload with the flip (D22Reload "player").
+func flip() -> void:
+	if D22Reload.allowed() and _gun:
+		D22Reload.of(walk.rig).start("player", _gun, D22Reload._f("player_fast"), true)
 
 
 func reload() -> void:
@@ -893,27 +1586,63 @@ func reload() -> void:
 	var n := mini(int(_f("magazine")) - loaded, spare)
 	loaded += n
 	spare -= n
+	if D22Reload.allowed():
+		flip()
+		_wait = D22Reload._f("player_fast") * D22Reload._f("player_ready")
+		return
 	_wait = _f("reload")
 	AudioCues.play("fin_joint_crack", 1.3)
 	get_tree().create_timer(_f("reload") * 0.7).timeout.connect(func() -> void: AudioCues.play("fin_joint_crack", 1.8))
 
 
-## A bullet has hit him: the head, or the second one in the body, and he falls.
-func strike(g: D22Sentry, in_head: bool) -> void:
+## He knows that Player 1 is there: he takes more bullets.
+func _alert(g: D22Sentry) -> bool:
+	return watch.shootout != null or g.awake() or g.mode in [D22Sentry.Mode.SEEN, D22Sentry.Mode.SHOOT]
+
+
+## A bullet has hit him. The head: he falls. The body: he flinches where it hit him; so many of them kill him
+## ([d22_flinch] body_shots; a man taken by surprise: body_shots_surprised).
+func strike(g: D22Sentry, in_head: bool, area := "", way := Vector3.ZERO, at := Vector3.INF) -> void:
 	_hit_mark = 0.25
 	AudioCues.play("hit_cloth", 0.6)
-	_blood(head(g) if in_head else chest(g))
+	if at == Vector3.INF:
+		at = chest(g)
+	if way == Vector3.ZERO:
+		way = walk.at.direction_to(g.position)
+	if area == "":
+		area = D22Flinch.area_at(g.rig, watch.to_global(at), way)
+	_blood(head(g) if in_head else at)
+	D22Wounds.hit(g.rig, "head" if in_head else area, watch.to_global(at), way)
 	if lesson and lesson.takes(g, in_head):
 		return
-	if in_head or _hurt.has(g):
+	if in_head and lesson == null:
+		watch.take.earn()
+	if not in_head and D22Flinch.allowed():
+		if g.hits == 0:
+			g.surprised = not _alert(g)
+		elif watch.shootout or not _hurt.has(g):
+			g.surprised = false
+		var before := climbed(g)
+		g.hits += 1
+		D22Flinch.of(g.rig).hit(area, way)
+		_climb(g, before)
+	elif _hurt.has(g):
+		g.hits = 99
+	if in_head or g.hits >= int(D22Flinch._f("body_shots_surprised" if g.surprised else "body_shots")):
 		kill(g)
 		return
-	_hurt[g] = _f("second_in") if watch.shootout == null else 9999.0
-	g.stun = 0.8
+	if watch.shootout:
+		_hurt[g] = 9999.0
+	else:  # (every hit gives him as long again before he can call the others)
+		_hurt[g] = _f("second_in")
+	g.stun = 0.8 if g.surprised else D22Flinch._f("stopped")
 	g._rouse()
 	D22Doings.hold(g.rig, "")
 	g.rig.anim.speed_scale = 1.0
-	g.rig.play("pal/hurt", 1.0, 0.0)
+	if not D22Flinch.allowed():
+		g.rig.play("pal/hurt", 1.0, 0.0)
+	elif not D22Shootout.covered(g):  # (behind his cover he stays down)
+		g.rig.play(D22Moves.aim_clip(0.0) if watch.shootout else "hg/alert", 1.0, 0.1)
 	AudioCues.play("driver_hurt", 0.9)
 	if watch.shootout:
 		watch.shootout.hit(g)
@@ -929,11 +1658,17 @@ func kill(g: D22Sentry, by_him := true) -> void:
 	g._torch.visible = false
 	D22Doings.hold(g.rig, "")
 	g.rig.anim.speed_scale = 1.0
-	g.rig.play("hg/choked", 2.6, 1.05)
+	var lies := g.lying()
+	if lies:
+		g.rig.play("pal/prone_dead")
+	else:
+		g.rig.play("hg/choked", 2.6, 1.05)
 	await get_tree().create_timer(0.55).timeout
 	if is_instance_valid(g) and g.held:
 		g.put_down()
-		g.rig.play("hg/asleep")
+		if not lies:
+			g.rig.play("hg/asleep")
+		D22Wounds.pool(g, 0.7)
 		AudioCues.play("knockdown", 0.6)
 		leave_ammo(g)
 		watch.hear(g.position, _f("fall_heard"))
@@ -960,7 +1695,17 @@ func _trace() -> MeshInstance3D:
 ## The bullet's line of light and the flash at the muzzle; `big`: a gun without silencer.
 func trace(a: Vector3, b: Vector3, c: Color, big: float) -> void:
 	var far := a.distance_to(b)
+	if not _flashes.is_empty() and far > 0.01:
+		var f := _flashes[0]
+		_flashes.push_back(_flashes.pop_front())
+		f.flare(a, (b - a) / far, big, _flash_lamp)
 	if far < 0.3:
+		return
+	if not _trails.is_empty():
+		var one := _trails[0]
+		_trails.push_back(_trails.pop_front())
+		one.fly(a, b)
+		puff(a, (b - a) / far, Color(1.0, 0.8, 0.4), int(10 * big), 0.09, 2.5 * big, true)
 		return
 	var m := _traces[0]
 	_traces.push_back(_traces.pop_front())
@@ -988,15 +1733,15 @@ func at_wall(p: Vector3, n: Vector3) -> void:
 
 func _blood(p: Vector3) -> void:
 	if GoreSettings.blood_on():
-		puff(p, -walk.cam.basis.z, Color(0.42, 0.01, 0.01), 16, 0.45, 2.2, false)
+		puff(p, -walk.cam.basis.z, Color(0.42, 0.01, 0.01), 18, 0.45, 2.2, false, false, 0.012)
 
 
-func puff(p: Vector3, d: Vector3, c: Color, n: int, life: float, speed: float, glow: bool, glass := false) -> void:
+func puff(p: Vector3, d: Vector3, c: Color, n: int, life: float, speed: float, glow: bool, glass := false, thick := 0.0) -> void:
 	if n <= 0:
 		return
 	var e := CPUParticles3D.new()
 	var m := SphereMesh.new()
-	m.radius = 0.02 if glow else 0.035
+	m.radius = thick if thick > 0.0 else 0.02 if glow else 0.035
 	m.height = m.radius * 2.0
 	m.radial_segments = 5
 	m.rings = 2
@@ -1017,6 +1762,7 @@ func puff(p: Vector3, d: Vector3, c: Color, n: int, life: float, speed: float, g
 		e.angle_max = 360.0
 		e.particle_flag_rotate_y = true
 	e.amount = n
+	e.speed_scale = pace
 	e.one_shot = true
 	e.explosiveness = 1.0
 	e.lifetime = life
@@ -1084,6 +1830,19 @@ func _draw_dot(mid: Vector2) -> void:
 			var p := mid + q * 24.0
 			_sight.draw_line(p, p - Vector2(q.x * 10.0, 0), c, 3.0)
 			_sight.draw_line(p, p - Vector2(0, q.y * 10.0), c, 3.0)
+	if ahead and lock == null and is_instance_valid(ahead) and ahead.rig:  # on the move: him
+		var up := climbed(ahead)
+		var at := watch.to_global(chest(ahead) + Vector3.UP * up if up < HEAD_UP else head(ahead))
+		if not walk.cam.is_position_behind(at):
+			var m := walk.cam.unproject_position(at)
+			if up >= HEAD_UP:  # the next one hits his head
+				_sight.draw_arc(m, 17.0, 0, TAU, 28, Color(1.0, 0.2, 0.12), 3.0, true)
+				_draw_hit(mid)
+				return
+			for q: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				var p := m + q * 26.0
+				_sight.draw_line(p, p - Vector2(q.x * 11.0, 0), Color(1.0, 0.2, 0.12), 3.0)
+				_sight.draw_line(p, p - Vector2(0, q.y * 11.0), Color(1.0, 0.2, 0.12), 3.0)
 	_draw_hit(mid)
 
 
@@ -1115,17 +1874,19 @@ func _mind_mouse() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE and picking:
+		D17GameSpeed.clear("d22_pick")
 	if what in [NOTIFICATION_PAUSED, NOTIFICATION_EXIT_TREE, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		_held_mouse = false
 		_free_mouse()
 
 
 func _input(event: InputEvent) -> void:
-	if walk == null or not has or walk.scoped or watch.arena:
+	if walk == null or walk.scoped or watch.arena:
 		return
-	if lights and not _caught and walk.ui.visible and bool(Config.value("d22_lights", "tap")):
+	if not _caught and walk.ui.visible and (has or not lying.is_empty()):
 		_mind_taps(event)
-	if not walk.keyboard:
+	if not has or not walk.keyboard:
 		return
 	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and event.button_index == MOUSE_BUTTON_RIGHT:
 		_held_mouse = event.pressed

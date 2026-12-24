@@ -7,6 +7,7 @@ extends Node
 ## Numbers: [d22_cover].
 
 const OFF := 0.36   # from his middle to the wall
+var _lean := 0.0    # how much nearer his body is drawn
 
 var walk: D22Walk
 var on := false
@@ -26,6 +27,26 @@ var _text: Label
 var _mark: ColorRect
 var _glass := ShaderMaterial.new()
 var _seen_mark := 0.0
+
+
+## How far his body reaches from its middle towards a wall with the normal `n` in the present
+## pose (m). `arms`: the hands and forearms count as well.
+const BODY := {"LeftArm": 0.075, "RightArm": 0.075, "Head": 0.12, "Spine2": 0.11, "Hips": 0.115, "LeftLeg": 0.065, "RightLeg": 0.065, "LeftFoot": 0.05, "RightFoot": 0.05, "LeftToeBase": 0.05, "RightToeBase": 0.05}
+const ARMS := {"LeftForeArm": 0.045, "RightForeArm": 0.045, "LeftHand": 0.05, "RightHand": 0.05}
+
+static func reach(rig: D4Rig, n: Vector3, arms := true) -> float:
+	var sk := rig.skeleton
+	var most := 0.0
+	for part: Dictionary in ([BODY, ARMS] if arms else [BODY]):
+		for b: String in part:
+			var p := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(D4Rig.B + b)).origin
+			most = maxf(most, float(part[b]) - (p - rig.global_position).dot(n))
+	return most
+
+
+## How far he has to go to the wall that is `off` from his middle, so that he leans on it.
+static func lean(rig: D4Rig, n: Vector3, off: float, arms := true) -> float:
+	return clampf(off - reach(rig, n, arms) - _k("gap"), -0.3, 0.24) if bool(Config.value("d22_cover", "lean")) else 0.0
 
 
 static func _k(key: String) -> float:
@@ -245,6 +266,8 @@ func _thud() -> void:
 
 func _enter(c: Dictionary) -> void:
 	on = true
+	if walk.gun and walk.gun.watch.first and walk.gun.watch.shootout:
+		walk.gun.watch.first.done("cover")
 	normal = c["normal"]
 	_measure(c["at"], normal)
 	_along = 1.0 if right().dot(walk.facing) >= 0.0 else -1.0
@@ -441,8 +464,23 @@ func side() -> float:
 	return s * (_k("peek") if edge != 0 else walk._c("side"))
 
 
+## The shoulder right at the wall: only the body goes there, he himself stays where he is.
+func _close(delta: float) -> void:
+	if walk == null or walk.rig == null or walk.busy:
+		_lean = 0.0
+		return
+	var at_it := on and not (walk.gun and walk.gun.aiming)
+	if not at_it and _lean == 0.0:
+		return
+	_lean = lerpf(_lean, lean(walk.rig, normal, OFF) if at_it else 0.0, 1.0 - exp(-14.0 * delta))
+	if not at_it and absf(_lean) < 0.004:
+		_lean = 0.0
+	walk.rig.position = walk.at - normal * _lean
+
+
 ## A shield of glass over the next cover: it bends what is behind it and glows a little.
 func _process(delta: float) -> void:
+	_close(delta)
 	if _mark == null:
 		return
 	var yes := not target.is_empty() and not walk.busy

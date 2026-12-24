@@ -32,4 +32,4 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				hangar.skip()
 			KEY_R:
 				if hangar.stage != "caught":
-					get_tree().reload_current_scene()
+					D22Swap.again(get_tree())

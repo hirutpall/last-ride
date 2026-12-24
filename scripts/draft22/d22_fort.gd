@@ -73,7 +73,7 @@ static func build(p: D22Palace) -> D22Fort:
 		var n := int(long / 6.0)
 		for i in n + 1:
 			var u := from + long * i / n
-			p._box("stone", D22Palace._p(way, u - 0.35, at - 0.05 * o, 0.0), D22Palace._p(way, u + 0.35, at + 0.28 * o, TOP - 0.3), "out", false)
+			p._box("stone", D22Palace._p(way, u - 0.35, at - 0.05 * o, 0.0), D22Palace._p(way, u + 0.35, at + 0.28 * o, TOP - 0.3), "out")
 			if i == n:
 				continue
 			var c := u + long / n / 2

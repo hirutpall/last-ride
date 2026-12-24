@@ -208,7 +208,7 @@ func _wall(along: String, at: float, a: float, b: float, y: float, h: float, hol
 ## A frame round a hole.
 func _frame(along: String, at: float, hole: Array, y: float, thick: float, show: String) -> void:
 	var w: float = hole[1] / 2
-	var t := thick / 2 + 0.05
+	var t := thick / 2 + 0.03
 	for q: float in [-1.0, 1.0]:
 		var u: float = hole[0] + q * (w - 0.02)
 		_box("trim", _p(along, u - 0.07, at - t, y + hole[2]), _p(along, u + 0.07, at + t, y + hole[3]), show, false)
@@ -719,7 +719,7 @@ func _hall(i: int, l: int) -> void:
 		for q: float in [hole.position.x, hole.end.x]:
 			spots.append(Vector2(q, hole.position.y + hole.size.y * a / nz))
 	for s: Vector2 in spots:
-		_box("stone", Vector3(s.x - 0.36, y, s.y - 0.36), Vector3(s.x + 0.36, y + 0.3, s.y + 0.36), "in", false)
+		_box("stone", Vector3(s.x - 0.25, y, s.y - 0.25), Vector3(s.x + 0.25, y + 0.3, s.y + 0.25), "in", false)
 		_box("wood", Vector3(s.x - 0.22, y, s.y - 0.22), Vector3(s.x + 0.22, y + H - FLAT, s.y + 0.22))
 		_box("trim", Vector3(s.x - 0.36, y + H - FLAT - 0.3, s.y - 0.36), Vector3(s.x + 0.36, y + H - FLAT, s.y + 0.36), "in", false)
 	var c := r.get_center()

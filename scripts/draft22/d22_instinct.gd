@@ -110,6 +110,8 @@ func paint(g: D22Sentry) -> void:
 	g.set_meta("red", want != null)
 	for m in parts(g.rig):
 		m.material_overlay = want
+	if want == null:
+		D22Wounds.again(g.rig)
 
 
 ## All that is his body (not the soft shadow under his feet, nor the light of his torch).

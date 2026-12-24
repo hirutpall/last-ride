@@ -16,6 +16,7 @@ static func of(r: D4Rig) -> D22Recoil:
 		m.rig = r
 		m.active = false
 		r.skeleton.add_child(m)
+		D22Reload.before_clothes(m)
 	return m
 
 

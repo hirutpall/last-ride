@@ -318,7 +318,7 @@ func _palace() -> void:
 	AudioCues.stop_all()
 	if to == "res://scenes/main.tscn":
 		D18Story.suit = false
-	get_tree().change_scene_to_file(to)
+	D22Swap.to(get_tree(), to)
 
 
 ## Draft 14 U7: the Combat Guide over the pause menu.
@@ -390,7 +390,7 @@ func replay_tutorial() -> void:
 		scene._restart()
 	else:
 		AudioCues.stop_all()
-		get_tree().reload_current_scene()
+		D22Swap.again(get_tree())
 
 
 ## Read by tests: the banner's text if it is showing, else "".

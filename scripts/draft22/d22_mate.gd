@@ -18,12 +18,15 @@ var _cloth: ArrayMesh    # of his parachute, kept
 var cur := 0.0            # where he is on the trail
 
 var _speed := 0.0
+var _path: Array = []    # he goes round to the trail: [[level, place], ...]
+var _still_t := 0.0      # so long he has not come nearer though he should
 var _along := 0.0        # metres of the trail behind him
 var _aside := Vector3.ZERO
 var _off := Vector3.ZERO
 var _copying := false
 var _flown := false
 var _script := 0
+var _used := 0
 
 
 func make(s: D22Story, i: int) -> void:
@@ -48,7 +51,22 @@ func take_gun() -> void:
 	D20Capture._give_pistol(rig)
 	gun = rig.find_child("Pistol", true, false)
 	(gun as MeshInstance3D).mesh = D22Pistol.mesh()
+	D22Hands.give(rig)
 	story.watch.palace.shape_light(gun.get_parent())
+	reload()
+
+
+## After so many shots, and when he gets the gun.
+func shot() -> void:
+	_used += 1
+	if _used >= int(D22Reload._f("friend_shots")):
+		reload()
+
+
+func reload() -> void:
+	_used = 0
+	if gun:
+		D22Reload.of(rig).start("pistol", gun, D22Reload._f("pistol"))
 
 
 func look(d: Vector3) -> void:
@@ -60,6 +78,7 @@ func ahead() -> Vector3:
 
 
 func begin_script() -> void:
+	_path = []
 	scripted = true
 	_script += 1
 	_copying = false
@@ -77,6 +96,7 @@ func end_script() -> void:
 ## On to the trail at the place nearest to him, rather a late one.
 func join() -> void:
 	_copying = false
+	_path = []
 	_speed = 0.0
 	var n := story.frames.size()
 	var best := n - 1
@@ -87,6 +107,19 @@ func join() -> void:
 			least = d
 			best = i
 	cur = story.base + maxi(best, 0)
+
+
+## Player 1 is in the air and he still stands there, whatever held him up: now he goes too.
+func jump_after(i: int) -> void:
+	print("[D22Mate] %s was not with him at the jump (script %s, %d to walk, %.1f m away): goes now (d22_mate.gd jump_after; [d22_story] late)" % [name, scripted, _path.size(), position.distance_to(story.frames[i - story.base]["p"])])
+	begin_script()
+	scripted = false
+	cur = i
+	_speed = 0.0
+	position = story.frames[i - story.base]["p"]
+	_drop_wing()
+	if pack == null:
+		_wear()
 
 
 func _wear() -> void:
@@ -108,6 +141,9 @@ func step(delta: float) -> void:
 	var end := story.base + story.frames.size() - 1
 	cur = clampf(cur, story.base, end)
 	var f: Dictionary = story.frames[int(cur) - story.base]
+	if not _path.is_empty():
+		_go_round(delta)
+		return
 	if f["busy"]:
 		_copy(f, end, delta)
 		return
@@ -140,6 +176,9 @@ func step(delta: float) -> void:
 			if story.clock - float(g["t"]) > D22Story._f("late") * (number + 1):
 				cur = int(cur) + 1
 			break
+		if float(g["dist"]) - float(story.frames[int(cur) - story.base]["dist"]) > 1.2:  # a hole in the trail (a taunt, a take down: nobody copies those)
+			_cross(int(cur) + 1)
+			return
 		if g["dist"] > _along:
 			break
 		cur = int(cur) + 1
@@ -148,8 +187,42 @@ func step(delta: float) -> void:
 	_step_aside(to, delta)
 	var before := position
 	position = position.move_toward(to + _aside, (maxf(_speed, 2.4) + 2.5) * delta)
+	position += story.walk.out_of_walls(position, 0.2)
 	var gone := Vector3(position.x - before.x, 0, position.z - before.z)
 	_show(gone, delta)
+	_still_t = _still_t + delta if want > 0.0 and gone.length() < 0.2 * delta else 0.0
+	if _still_t > D22Story._f("stuck") and not last["busy"] and not last["fly"]:
+		print("[D22Mate] %s is stuck %.1f m behind, goes round (d22_mate.gd step; [d22_story] stuck)" % [name, behind])
+		_cross(end)
+
+
+## To this place of the trail on his own way, through doors and over stairs.
+func _cross(i: int) -> void:
+	_still_t = 0.0
+	cur = i
+	var f: Dictionary = story.frames[i - story.base]
+	_along = f["dist"]
+	var to: Vector3 = f["p"]
+	var high := maxf(position.y, to.y) > 2.0 * D22Plan.STORY + 2.0  # (on the tower: the ways of the palace do not lead there)
+	_path = [] if high else story.watch.way(D22Routes.level_of(position.y), position, D22Routes.level_of(to.y), to) if not story.free_from(position, to) else []
+	_path.append([D22Routes.level_of(to.y), to])
+
+
+func _go_round(delta: float) -> void:
+	_aside = _aside.move_toward(Vector3.ZERO, delta * 1.2)
+	_speed = move_toward(_speed, 6.0, delta * 20.0)
+	var go := _speed * delta
+	var before := position
+	while go > 0.0 and not _path.is_empty():
+		var to: Vector3 = _path[0][1]
+		var d := position.distance_to(to)
+		position = position.move_toward(to, go)
+		if d > maxf(go, 0.3):  # (beside a wall he cannot stand exactly there)
+			break
+		go -= minf(d, go)
+		_path.pop_front()
+	position += story.walk.out_of_walls(position, 0.2)
+	_show(Vector3(position.x - before.x, 0, position.z - before.z), delta)
 
 
 ## The same move as his, from the same place.
@@ -180,7 +253,11 @@ func _copy(f: Dictionary, end: int, delta: float) -> void:
 			position.y = maxf(position.y, y)
 	rig.basis = f["b"]
 	var clip: String = f["clip"]
-	if clip != "":
+	if clip.contains("/") and not rig.anim.has_animation(clip):  # a move he has not learnt yet
+		var from := clip.get_slice("/", 0)
+		if D4Animations.more.has(from) and not rig.anim.has_animation_library(from):
+			rig.anim.add_animation_library(from, D4Animations.more[from])
+	if clip != "" and rig.anim.has_animation(clip):
 		if rig.anim.assigned_animation != clip or not rig.anim.is_playing():
 			rig.play(clip)
 		rig.anim.seek(minf(f["pos"], rig.length_of(clip) - 0.01), false)

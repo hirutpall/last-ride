@@ -65,6 +65,13 @@ const POSES := {
 			"thigh": [Vector3(0.95, -0.15, 0.25), Vector3(-0.8, -0.35, 0.45)], "shin": [Vector3(0.75, -0.35, -0.6), Vector3(-0.55, -0.45, -0.75)]},
 	"vsit": {"hip": 1.0, "spine": Vector3(-0.45, 1, -0.1), "chest": Vector3(-0.4, 1, 0.22), "neck": Vector3(0, 1, 0.45), "arm": [Vector3(0.65, 0.55, 0.35), Vector3(0.25, -0.95, -0.45)], "fore": [Vector3(-0.35, 0.8, 0.45), Vector3(0.05, -1, -0.15)],
 			"thigh": [Vector3(0.6, 0.15, 0.85), Vector3(-0.4, 0.0, 0.95)], "shin": [Vector3(0.55, -0.5, 0.45), Vector3(-0.4, -0.75, 0.2)]},
+	# --- Draft 22: a slide over it on the seat: the left palm on it, the legs shoot out ahead, he slides across and drops off
+	"slup": {"hip": 1.0, "spine": Vector3(0.12, 1, 0.05), "chest": Vector3(0.12, 1, 0.3), "neck": Vector3(0, 1, 0.35), "arm": [Vector3(0.45, -0.8, 0.5), Vector3(0.6, -0.15, 0.5)], "fore": [Vector3(0.1, -1, 0.15), Vector3(-0.05, 0.35, 0.95)],
+			"thigh": [Vector3(0.2, 0.25, 1), Vector3(0.1, -0.35, 1)], "shin": [Vector3(0, -0.7, 0.7), Vector3(0, -0.9, -0.3)]},
+	"slsit": {"hip": 0.5, "spine": Vector3(0.22, 1, -0.55), "chest": Vector3(0.18, 1, -0.28), "neck": Vector3(-0.05, 1, 0.35), "arm": [Vector3(0.5, -0.85, -0.45), Vector3(0.7, -0.05, 0.6)], "fore": [Vector3(0.1, -1, -0.1), Vector3(-0.05, 0.5, 0.85)],
+			"thigh": [Vector3(0.15, 0.12, 1), Vector3(0.12, 0.5, 1)], "shin": [Vector3(0, -0.02, 1), Vector3(0, -0.7, 0.75)]},
+	"sldrop": {"hip": 0.84, "spine": Vector3(0, 1, 0.12), "chest": Vector3(0, 1, 0.4), "neck": Vector3(0, 1, 0.4), "arm": [Vector3(0.6, -0.6, -0.7), Vector3(0.75, -0.3, 0.45)], "fore": [Vector3(0.3, -0.9, -0.2), Vector3(0.15, 0.2, 0.95)],
+			"thigh": [Vector3(0.12, -0.6, 0.85), Vector3(0.1, -0.3, 1)], "shin": [Vector3(0, -1, 0.3), Vector3(0, -1, -0.15)]},
 	"vdrop": {"hip": 0.98, "spine": Vector3(-0.12, 1, 0.2), "chest": Vector3(-0.1, 1, 0.45), "neck": Vector3(0, 1, 0.45), "arm": [Vector3(0.75, -0.35, 0.45), Vector3(0.65, -0.75, -0.35)], "fore": [Vector3(0.2, -0.35, 0.85), Vector3(0.3, -0.8, 0.35)],
 			"thigh": [Vector3(0.4, -0.05, 0.95), Vector3(0.05, -0.9, 0.4)], "shin": [Vector3(0.05, -1, -0.25), Vector3(0, -1, -0.1)]},
 	"absorb": {"spine": Vector3(0, 1, 0.6), "chest": Vector3(0.05, 0.85, 0.95), "neck": Vector3(0, 1, 0.55), "arm": [Vector3(0.55, -0.85, 0.35), Vector3(0.55, -0.8, -0.45)], "fore": [Vector3(0.2, -0.75, 0.7), Vector3(0.3, -0.9, 0.3)],
@@ -238,6 +245,7 @@ const CLIPS := {
 	# Slow mo, 0:05.3: one leg straight up over his head, then a flat split round.
 	"splitkick": [[0.0, "load", [0, 0, 0]], [0.1, "up", [-4, 0, 0]], [0.24, "highkick", [-14, 8, 0]], [0.44, "highkick", [-18, 18, 0]], [0.6, "split", [16, 80, -40]], [0.73, "split", [18, 185, -34]], [0.87, "open", [8, 315, -8]], [1.0, "land", [0, 360, 0]]],
 	"vault": [[0.0, "push", [0, 0, 0]], [0.16, "vdip", [0, -6, 0]], [0.36, "vswing", [0, -14, 6]], [0.56, "vsit", [0, -10, 0]], [0.74, "vdrop", [0, -4, 0]], [0.88, "absorb", [0, 0, 0]], [1.0, "push", [4, 0, 0]]],
+	"slide": [[0.0, "push", [4, 0, 0]], [0.12, "drive", [0, 0, 0]], [0.24, "slup", [-4, -12, 4]], [0.36, "slsit", [-4, -24, 8]], [0.6, "slsit", [-2, -18, 5]], [0.78, "sldrop", [2, -6, 0]], [0.93, "absorb", [3, 0, 0]], [1.0, "push", [4, 0, 0]]],
 	"hurdle": [[0.0, "dip", [0, 0, 0]], [0.2, "drive", [4, 0, 0]], [0.45, "hurdle", [4, 0, 0]], [0.68, "hurdle2", [2, 0, 0]], [0.86, "-absorb", [0, 0, 0]], [1.0, "-push", [2, 0, 0]]],
 	# Both hands on it, the knees through between the arms (no turn: the designer did not want it).
 	"kong": [[0.0, "push", [4, 0, 0]], [0.16, "shot", [26, 0, 0]], [0.32, "press2", [44, 0, 0]], [0.5, "through", [16, 0, 0]], [0.7, "reach", [-4, 0, 0]], [0.88, "absorb", [0, 0, 0]], [1.0, "push", [4, 0, 0]]],
@@ -250,6 +258,8 @@ const CLIPS := {
 	"towall": [[0.0, "push", [4, 0, 0]], [0.3, "drive", [0, 14, -8]], [0.7, "wallfoot", [6, 10, 12]], [1.0, "wallfoot", [4, 0, 16]]],
 	"offwall": [[0.0, "wallfoot", [4, 0, 16]], [0.3, "shot", [12, -18, 10]], [0.65, "tuck", [8, -8, 4]], [1.0, "squat", [6, 0, 0]]],
 	"upwall": [[0.0, "squat", [6, 0, 0]], [0.24, "load", [4, 14, 0]], [0.5, "shot", [-4, 20, -10]], [0.78, "wallfoot", [-4, 0, 14]], [1.0, "wallfoot", [-6, -14, 18]]],
+	# From the wall at his left to the one at his right (Draft 22, the tower): offwall and upwall in one, the other leg lands.
+	"wallwall": [[0.0, "wallfoot", [-6, -14, 18]], [0.2, "shot", [4, -18, 10]], [0.48, "-shot", [-4, -20, 10]], [0.76, "-wallfoot", [-4, 0, -14]], [1.0, "-wallfoot", [-6, 14, -18]]],
 	"toedge": [[0.0, "wallfoot", [-6, -14, 18]], [0.35, "flyup", [-6, -10, 16]], [0.75, "flyup", [-6, 0, 14]], [1.0, "hang", [0, 0, 14]]],
 	# 0:02.9 to 0:04.2: the legs swing up to the right, lying along the edge, a roll, up on a hand.
 	"logup": [[0.0, "hang", [0, 0, 14]], [0.22, "pull", [0, 0, -14]], [0.45, "pull", [0, 0, -52]], [0.7, "lie", [0, 0, -84, 0]], [1.0, "lie", [0, 0, -90, 70]]],
@@ -339,7 +349,7 @@ static func prepare(rig: D4Rig, tree: SceneTree) -> void:
 	for k: String in CLIPS:
 		lib.add_animation(k, _clip(rig, CLIPS[k], k in LOOPS))
 		await tree.process_frame
-		if k in ["sideleap", "shimmy", "swing", "vault", "hurdle", "stepon", "leap", "boxspin", "towall", "offwall", "upwall", "toedge", "logup", "logroll", "situp"]:  # and with left and right changed
+		if k in ["sideleap", "shimmy", "swing", "vault", "hurdle", "stepon", "leap", "boxspin", "towall", "offwall", "upwall", "wallwall", "toedge", "logup", "logroll", "situp"]:  # and with left and right changed
 			lib.add_animation(k + "_r", _clip(rig, CLIPS[k].map(_other_way), k in LOOPS))
 			await tree.process_frame
 	_lib = lib

@@ -655,7 +655,7 @@ func _start_drive() -> void:
 func _restart() -> void:
 	D17GameSpeed.reset()
 	AudioCues.stop_all()  # AudioCues lives on across restarts
-	get_tree().reload_current_scene()
+	D22Swap.again(get_tree())
 
 
 func _on_auto_arrived(distance: float) -> void:

@@ -57,7 +57,7 @@ func _ready() -> void:
 
 func restart() -> void:
 	Engine.time_scale = 1.0
-	get_tree().reload_current_scene()
+	D22Swap.again(get_tree())
 
 
 func cycle_health() -> void:

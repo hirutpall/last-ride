@@ -17,6 +17,7 @@ var _k := 1.0
 var _left := 0.0
 var _lost := 0.0
 var _near := 0.0
+var _shots := 0
 
 
 static func _s(key: String) -> float:
@@ -199,6 +200,12 @@ func _follow(delta: float) -> void:
 		if aim >= 1.0:
 			aim = -_s("reload") / _s("aim_seconds")
 			watch.sniper.shoot_player()
+			_shots += 1
+			var full := _shots % int(D22Reload._f("rifle_shots")) == 0
+			if full:
+				aim = minf(aim, -D22Reload._f("rifle") / _s("aim_seconds"))
+			if rig:
+				D22Reload.of(rig).start("rifle" if full else "bolt", rig.find_child("Rifle", true, false), D22Reload._f("rifle" if full else "bolt"))
 	else:
 		aim = maxf(aim - delta, minf(aim, 0.0))
 		_lost += delta

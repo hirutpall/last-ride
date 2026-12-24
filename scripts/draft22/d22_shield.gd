@@ -6,6 +6,8 @@ extends Node
 ## screen: once held he keeps him, the next press finishes him (one needs the thumb for aiming).
 ## D22Take calls wanted() and hold(). Numbers: [d22_shield].
 
+const AREAS := ["chest", "chest", "belly", "l_shoulder", "r_shoulder", "l_leg", "r_leg"]
+
 var pistol: D22Pistol
 var watch: D22Watch
 var walk: D22Walk
@@ -14,6 +16,7 @@ var by_button := false
 var hits := 0
 var hold_test := false   # tests: as if the button were kept pressed
 
+var _push := Vector3.ZERO   # m/s, from the bullets
 var _end := false
 
 
@@ -37,14 +40,17 @@ func _key() -> bool:
 
 ## Asked when his arm is round the neck.
 func wanted() -> bool:
-	return pistol.has and watch.arena == null and (hold_test or _key() or watch.take._button.held)
+	return pistol.has and not pistol.thrown and watch.arena == null and (hold_test or _key() or watch.take._button.held)
 
 
 func hold(g: D22Sentry) -> void:
 	by_button = not _key()
 	guard = g
 	hits = 0
+	_push = Vector3.ZERO
 	_end = false
+	if pistol.watch.first:
+		pistol.watch.first.done("shield")
 	walk.busy = false
 	pistol.aim(true)
 	D22Doings.hold(g.rig, "")
@@ -74,6 +80,9 @@ func let_go() -> void:
 
 
 func _step(delta: float) -> void:
+	if _push.length() > 0.02:  # a bullet has pushed both back
+		walk.body.move_and_collide(_push * delta)
+		_push *= exp(-9.0 * delta)
 	var f := Vector3.FORWARD.rotated(Vector3.UP, walk.rig.rotation.y)
 	# The guard needs room before him: he gives way backwards.
 	var h := watch.ray(walk.at + Vector3.UP * 1.0, walk.at + Vector3.UP * 1.0 + f * 0.8)
@@ -100,10 +109,26 @@ func stops(from: Vector3) -> bool:
 	return d.normalized().dot(walk.facing) > cos(deg_to_rad(_f("degrees")))
 
 
-func hit() -> void:
+## A bullet from `from`: his body jerks where it hits him, the blow goes through him into Player 1, both give way.
+func hit(from := Vector3.INF) -> Vector3:
 	hits += 1
 	AudioCues.play("driver_hurt", 0.8)
-	pistol._blood(D22Pistol.chest(guard))
+	AudioCues.play("hit_cloth", 0.6)
+	if from == Vector3.INF:
+		from = guard.position + walk.facing * 6.0 + Vector3.UP * 1.3
+	var area: String = AREAS[randi() % AREAS.size()]
+	var at := watch.to_local(D22Flinch.spot(guard.rig, area))
+	var way := (from.direction_to(at) * Vector3(1, 0, 1)).normalized()
+	pistol._blood(at)
+	D22Wounds.hit(guard.rig, area, watch.to_global(at), way)
+	if D22Flinch.allowed():
+		D22Flinch.of(guard.rig).hit(area, way, _f("jerk"))
+		# (they stand one behind the other: his left is Player 1's left)
+		D22Flinch.of(walk.rig).hit(area.left(2) + "torso" if area.ends_with("shoulder") else "torso", way, _f("jerk_him"), 0.04)
+	_push = (_push + way * _f("push")).limit_length(_f("push") * 1.6)
+	walk.touch_down(_f("knees") * (1.6 if area.ends_with("leg") else 1.0))
+	walk.jolt(0.12, 1.5)
 	if hits >= int(_f("holds")):
 		guard.set_meta("d22_shot", true)
 		_end = true
+	return at
