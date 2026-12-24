@@ -94,6 +94,13 @@ func bought(index: int) -> void:
 				at += Config.value("d26_cheers", "hold_shift")
 			_carry(D18Props.bag(), "l_wrist", at)
 			_say_bought(index)
+		3:
+			var kiosk := get_tree().get_first_node_in_group("d26_raju") as D26Raju
+			if kiosk:  # Draft 26: Raju holds the packet out to him
+				changing = true
+				await kiosk.sell(main)
+				changing = false
+			_say_bought(index)
 		TOILET:
 			await _dark(func() -> void:
 				_toilet_message = false

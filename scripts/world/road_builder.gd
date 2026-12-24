@@ -179,6 +179,11 @@ func _build_shops() -> void:
 				for child in solid.get_children():
 					if child is MeshInstance3D:
 						child.visible = false
+			if i == 3 and D18Stops.on() and D26Raju.on():  # Draft 26: made in Blender
+				var kiosk := D26Raju.new()
+				add_child(kiosk)
+				kiosk.build(d, counter_side)
+				continue
 			if store == "":
 				_build_shop_front(4 if D18Stops.on() and i == 3 else i, d, counter_side)  # (Draft 18: the pan shop sells the cigarettes)
 			else:
