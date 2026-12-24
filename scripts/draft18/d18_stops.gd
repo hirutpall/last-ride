@@ -17,7 +17,7 @@ var _held: D18Props
 var _seat: Array[D18Props] = []
 var _black: ColorRect
 var _toilet_message := false
-var changing := false  # he is in the clothes store / the flower seller speaks (tests read it)
+var changing := false  # he is in the clothes store / a seller speaks to him (tests read it)
 
 
 static func on() -> bool:
@@ -84,7 +84,15 @@ func bought(index: int) -> void:
 			_say_bought(index)
 		2:
 			D18Story.drinks = true
-			_carry(D18Props.bag(), "l_wrist", c("bag_hold"))
+			var bar := get_tree().get_first_node_in_group("d26_cheers") as D26Cheers
+			if bar:  # Draft 26: the sleepy seller pushes the bag over the counter
+				changing = true
+				await bar.sell(main)
+				changing = false
+			var at: Vector3 = c("bag_hold")
+			if D26Cheers.on():  # Draft 26: held round its middle: the bottle's neck shows
+				at += Config.value("d26_cheers", "hold_shift")
+			_carry(D18Props.bag(), "l_wrist", at)
 			_say_bought(index)
 		TOILET:
 			await _dark(func() -> void:
@@ -128,6 +136,8 @@ func seated() -> void:
 	var p := D18Props.bag() if is_bag else D18Props.bouquet()
 	main.auto.add_child(p)
 	p.position = c("bag_seat") if is_bag else c("flowers_seat")
+	if is_bag and D26Cheers.on():  # Draft 26: the paper bag stands on the seat
+		p.position += Config.value("d26_cheers", "seat_shift")
 	if not is_bag:
 		p.rotation = Vector3(-1.2, 0.5, 0.0)
 		if D26Mallige.on():  # Draft 26: the new bouquet is bigger: clear of his arm

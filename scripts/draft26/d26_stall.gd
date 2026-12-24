@@ -61,3 +61,43 @@ func solid(size: Vector3, at: Vector3) -> void:
 	body.position = at
 	body.add_child(c)
 	add_child(body)
+
+
+## From far away (from `near` to `far` metres) a plain pane stands for the room.
+func pane(size: Vector2, at: Vector3, near: float, far: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = size
+	q.material = D18Shapes.material(v("far_color"), 0.9, 0.0, 0.2)
+	mi.mesh = q
+	mi.position = at
+	mi.rotation.y = PI / 2.0
+	mi.visibility_range_begin = near
+	mi.visibility_range_end = far
+	add_child(mi)
+	return mi
+
+
+## Player 1 steps to `at` (the stall's own space) and turns to the seller.
+func stand(p: Player, at: Vector3, seller: Node3D) -> void:
+	var goal := to_global(at)
+	var left := 1.5
+	while left > 0.0:
+		var to := goal - p.global_position
+		to.y = 0.0
+		if to.length() < 0.15:
+			break
+		left -= get_physics_process_delta_time()
+		p.guide_direction = to
+		await get_tree().physics_frame
+	p.guide_direction = Vector3.ZERO
+	var way := seller.global_position - p.global_position
+	create_tween().tween_property(p._model, "rotation:y", p._model.rotation.y + wrapf(atan2(-way.x, -way.z) - p._model.rotation.y, -PI, PI), 0.3)
+
+
+## How a seller's head (its face to + x) turns to look at Player 1.
+func gaze(head: Node3D, seller: Node3D, p: Player) -> Vector3:
+	var rig := p._rig as D4Rig
+	var to := head.global_position.direction_to(D26Look.head(rig) if rig else p.global_position + Vector3.UP * 1.6)
+	var here := seller.global_basis.orthonormalized().inverse() * to
+	return Vector3(0, clampf(atan2(-here.z, here.x), -1.1, 1.1), clampf(asin(here.y), -0.4, 0.45))

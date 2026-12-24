@@ -57,16 +57,7 @@ func build(d: float, counter_side: float) -> void:
 	_seller.add_child(_calls)
 	_calls.position = HEAD + Vector3.UP * (0.2 - float(Config.value("d16_bubble", "head_height")))
 	# From far away a warm pane stands for the room.
-	var pane := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(7.2, 3.0)
-	q.material = D18Shapes.material(v("far_color"), 0.9, 0.0, 0.2)
-	pane.mesh = q
-	pane.position = Vector3(-1.3, 1.5, 0)
-	pane.rotation.y = PI / 2.0
-	pane.visibility_range_begin = near
-	pane.visibility_range_end = far
-	add_child(pane)
+	pane(Vector2(7.2, 3.0), Vector3(-1.3, 1.5, 0), near, far)
 	_cam = Camera3D.new()
 	_cam.fov = 50.0
 	_cam.far = 1500.0
@@ -105,15 +96,13 @@ func sell(main: Node) -> void:
 	flowers.position = HAND
 	flowers.basis = _arm.basis.inverse() * Basis(Vector3.BACK, -deg_to_rad(float(v("held_out"))))
 	flowers.position += flowers.basis * Vector3(0, -0.11, 0)
-	await _stand(p, v("he_stands"))
+	await stand(p, v("he_stands"), _seller)
 	var rig := p._rig as D4Rig
 	var eyes := D26Look.at(rig, _head) if rig else null
 	var time := float(v("line_time"))
 	D16Bubble.say(self, _calls, "", str(v("line")), time)
 	var t := create_tween()  # she looks up at him, nods as she speaks
-	var to := _head.global_position.direction_to(D26Look.head(rig) if rig else p.global_position + Vector3.UP * 1.6)
-	var here := _seller.global_basis.orthonormalized().inverse() * to
-	var turn := Vector3(0, clampf(atan2(-here.z, here.x), -1.1, 1.1), clampf(asin(here.y), -0.4, 0.45))
+	var turn := gaze(_head, _seller, p)
 	t.tween_property(_head, "rotation", turn, 0.35).set_trans(Tween.TRANS_SINE)
 	for k in 2:
 		t.tween_property(_head, "rotation:z", turn.z - 0.12, 0.22).set_trans(Tween.TRANS_SINE)
@@ -127,20 +116,3 @@ func sell(main: Node) -> void:
 	main.follow_camera.begin(p, -PI / 2.0)  # looking at the waiting auto
 	main.hud.set_on_foot_controls(true)
 	p.input_enabled = true
-
-
-## He steps to `at` and turns to her.
-func _stand(p: Player, at: Vector3) -> void:
-	var goal := to_global(at)
-	var left := 1.5
-	while left > 0.0:
-		var to := goal - p.global_position
-		to.y = 0.0
-		if to.length() < 0.15:
-			break
-		left -= get_physics_process_delta_time()
-		p.guide_direction = to
-		await get_tree().physics_frame
-	p.guide_direction = Vector3.ZERO
-	var her := _seller.global_position - p.global_position
-	create_tween().tween_property(p._model, "rotation:y", p._model.rotation.y + wrapf(atan2(-her.x, -her.z) - p._model.rotation.y, -PI, PI), 0.3)

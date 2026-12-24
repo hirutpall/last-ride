@@ -189,6 +189,11 @@ func _build_shops() -> void:
 					counter.queue_free()
 					building.queue_free()
 					continue
+				if store == "wine" and D26Cheers.on():  # Draft 26: made in Blender
+					var bar := D26Cheers.new()
+					add_child(bar)
+					bar.build(d, counter_side)
+					continue
 				if store == "flowers" and D26Mallige.on():  # Draft 26: made in Blender
 					var stall := D26Mallige.new()
 					add_child(stall)

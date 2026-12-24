@@ -40,6 +40,14 @@ static func bouquet() -> D18Props:
 
 
 static func bag() -> D18Props:
+	if D26Cheers.on():  # Draft 26: brown paper round a bottle, made in Blender
+		var n := D18Props.new()
+		var m := D26Cheers.bag_mesh()
+		n.add_child(m)
+		m.scale = Vector3.ONE * float(Config.value("d26_cheers", "bag_size"))
+		m.position.y = float(Config.value("d26_cheers", "bag_grip"))
+		n.is_bag = true
+		return n
 	var s := D18Shapes.new()
 	s.box("paper", Vector3(0.22, 0.27, 0.13), Vector3(0, -0.2, 0))
 	s.box("print", Vector3(0.13, 0.08, 0.134), Vector3(0, -0.2, 0))
