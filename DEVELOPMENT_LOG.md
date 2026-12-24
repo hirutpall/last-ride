@@ -6057,3 +6057,26 @@ The designer approved the figure ("Approved") and then had the nose ring taken o
 - **Failing before and after alike** (old figure too, so not from this): my test scripts' "wire by himself" (2x) and "body twice"; the scripts wait only a short time, to be looked at.
 - **If something looks wrong:** old figure somewhere -> that scene does not go through the three places above; hands open or shut at the wrong time -> `fists`; skin through the shirt -> `05_export.py` (the skin under the shirt goes in 11 mm); jacket flutters too much -> `tail`; too shiny -> `looks`.
 - **Lighter on a phone:** STREET LIGHTS on LOW (half the triangles), `face_far` smaller (face and fingers stand still sooner).
+
+## 2026-12-24 — Map 1 from Blender, stop 1: "Shubha Vastra" made in Blender (approved the same day, see Draft 26 below)
+Brief: `THE_LAST_RIDE_Blender_Map1_Environment_Brief.md`. Draft 25 was committed first (0292606), as the brief asks. No game file is changed yet.
+- **Where:** `C:\game DeV\LAST RIDE\blender_map1` (outside the game): `kit.py` (building kit for all stops), `people.py` (dummies: `suit`, `sherwani`), `shop1_clothes.py` (the shop), `preview1.py` (pictures in `renders/shop1_*.png`; word `quick` = fast small ones), `letters.gd` (Godot shapes the board letters, because Blender cannot join Kannada).
+- **Fits the old way in:** same 18 m front, door, changing room and counter as `D18SuitShop`, so `change()` can walk him the same way. Two storeys now (9.7 m, was 13.5 m).
+- **Triangles:** 25,014 (outside 11,238, inside 13,308, doors 204, curtains 264). The present shop: 8,076.
+- **Not done until approved:** the game version, the lighter LOW version, the shopkeeper and his greeting, fps before and after, real mirror picture (planned: only a shine).
+- **If something looks wrong:** colours -> the `mat(...)` list at the top of `shop1_clothes.py`; too many triangles -> `rope` / `swag` (garlands), `letters` in `kit.py`. Run only one Blender at a time: two made the graphics card stop and gave white pictures.
+
+## 2026-12-24 — Draft 26: "Shubha Vastra" is in the game at stop 1 (committed 2026-12-24)
+- **What:** the Blender shop stands in place of the old glass store. He walks in, the shopkeeper greets him ("Wedding-aa, saar? Best suit only for you!", 3 s), he changes behind the curtain and comes out in the suit.
+- **Where:** `scripts/draft26/d26_vastra.gd` (`D26Vastra extends D18SuitShop`: `build`, `_part`, `_look`, `_keeper`, `change`), chosen in `RoadBuilder` (`_build_shops`); numbers and texts in `[d26_vastra]`; how far the room is drawn: `[d19_detail] vastra_inside`.
+- **Backup:** `[d26_vastra] enabled = false` = the old store, without shopkeeper.
+- **Light:** the lamps' light is baked into a picture (`shaders/d26_baked.gdshader`, `assets/textures/map1/`), so the room needs only one real lamp, for the people.
+- **Changed after the pictures were approved:** screen and boxes on the counter moved aside so that the shopkeeper is seen; two light streaks on the mirror (it does not reflect).
+- **Changing it:** edit `blender_map1/shop1_clothes.py`, run `export1.py` and `export1.py low` in Blender, then `scripts/tools/make_map1_meshes.gd` in Godot.
+- **Triangles:** shop 25,018 on HIGH, 15,174 on LOW (old store 8,076), plus the shopkeeper.
+- **Street, most triangles near the shop (35 m):** HIGH about 1,000,000 (before about 978,000; limit 1,200,000), LOW about 223,000 (before about 215,000; limit 350,000).
+- **Frame rate, this PC, 1280x720:** HIGH 161-168 fps at 35 m (old 168-172), LOW 219-243 (old 239-245). A phone was NOT measured.
+- **Checked:** the whole visit on HIGH and LOW and with the old store switched on: stop, walk to the door, buy, greeting, change, suit on, door shut, back in the auto. No script errors.
+- **If something looks wrong:** room too bright or orange -> `baked`; windows too bright -> `glow`; he shows beside the curtain -> `_draw_curtain(1.1)` and the curtain's place in `build`; shopkeeper hidden or turned -> `keeper_at`, `keeper_turn`; greeting camera -> `greet_from`, `greet_at`.
+- **Lighter on a phone:** `vastra_inside` smaller first (the room is half of the shop), then `[d19_detail] shop_far`.
+- **Added on the designer's wish ("look up"):** Player 1 stands straight and looks at the shopkeeper while he is greeted: `scripts/draft26/d26_look.gd` (`D26Look.at(rig, who)`, `done()`), used in `D26Vastra.change`; `[d26_vastra] look_time, look_straight`. Checked with pictures on HIGH.

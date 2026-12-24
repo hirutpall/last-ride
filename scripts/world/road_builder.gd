@@ -183,7 +183,7 @@ func _build_shops() -> void:
 				_build_shop_front(4 if D18Stops.on() and i == 3 else i, d, counter_side)  # (Draft 18: the pan shop sells the cigarettes)
 			else:
 				if store == "clothes" and D18SuitShop.on():  # Draft 18: the big glass one, own collision
-					var big := D18SuitShop.new()
+					var big := D26Vastra.new() if D26Vastra.on() else D18SuitShop.new()  # Draft 26: made in Blender
 					add_child(big)
 					big.build(d, counter_side)
 					counter.queue_free()
