@@ -72,13 +72,14 @@ static func copy(rig: D4Rig) -> Node3D:
 		sk.motion_scale = from.motion_scale
 		ghost.add_child(sk)
 		sk.set_meta("at", from.global_transform)
-		var c := MeshInstance3D.new()
-		c.mesh = load(D19Clothes.DIR + ("tucked" if clothes.kind == "suit" else clothes.kind) + "_low.res")
-		c.skin = clothes.suit.skin
-		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		c.extra_cull_margin = 0.6
-		sk.add_child(c)
-		c.skeleton = NodePath("..")
+		for part in clothes.skins():
+			var c := MeshInstance3D.new()
+			c.mesh = load(D19Clothes.DIR + ("hero_head" if part != clothes.suit else "tucked" if clothes.kind == "suit" else clothes.kind) + "_low.res")
+			c.skin = part.skin
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			c.extra_cull_margin = 0.6
+			sk.add_child(c)
+			c.skeleton = NodePath("..")
 	return ghost
 
 

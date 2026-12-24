@@ -173,6 +173,7 @@ func _ready() -> void:
 	add_child(shape)
 	rig = D4Rig.new()
 	rig.setup(HumanoidRig.Look.PLAYER, Config.value("humanoid", "player_shirt_color"))
+	D25Hero.put(rig, "casual")  # Draft 25: the figure made in Blender
 	D18Suit.dress(rig)  # Draft 18: the navy suit, if he bought it
 	add_child(rig)
 	rig.play("fight_idle")

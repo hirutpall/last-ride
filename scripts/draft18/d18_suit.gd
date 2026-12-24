@@ -21,6 +21,7 @@ static func dress(rig: Object) -> void:
 static func friend(rig: D4Rig, i: int) -> void:
 	if not (Config.has_value("d19_friends", "enabled") and bool(Config.value("d19_friends", "enabled"))):
 		return
+	rig.set_meta("friend", true)  # (not Player 1: no D25Hero)
 	var skin := D18Shapes.material((Config.value("d19_friends", "skins") as Array)[i], 0.8)
 	for piece: MeshInstance3D in rig._pieces:
 		var m := piece.material_override as StandardMaterial3D
@@ -37,6 +38,9 @@ static func wear(rig: D4Rig, suit: Color = _c("navy"), tie_color: Color = _c("ti
 	if rig.has_meta("suit"):
 		return
 	rig.set_meta("suit", true)
+	if D25Hero.on() and not rig.has_meta("friend"):  # Draft 25: Player 1 made in Blender
+		D25Hero.put(rig, "suit")
+		return
 	var navy := D18Shapes.material(suit, 0.65)
 	var trousers := D18Shapes.material(suit.darkened(0.18), 0.7)
 	var shoes := D18Shapes.material(_c("shoes"), 0.25)

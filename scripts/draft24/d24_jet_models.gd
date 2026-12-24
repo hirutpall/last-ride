@@ -84,6 +84,13 @@ static func on(rig: D4Rig, kind: String) -> Array:
 			var x := d.cross(Vector3.FORWARD).normalized()
 			out.append(_hang(rig, side + "Hand", _part("hand"), d * -0.02, Basis(x, -d, x.cross(-d))))
 			out.append(_hang(rig, side + "Foot", _part("foot"), Vector3(0, -0.02, 0.0)))
+		if D25Hero.hero(rig):  # Draft 25: round his real trousers and sleeves
+			var wide: Array = D25Hero._h("cuffs")
+			for k in out.size():
+				var w := float(wide[(k + 1) % 2])
+				(out[k] as Node3D).scale = Vector3(w, 1.0, w)
+				if k % 2 == 1:
+					(out[k] as Node3D).position.z += 0.02
 		out.append(_hang(rig, "Spine1", _part("spine"), Vector3(0, 0.08, -0.125)))
 	return out
 

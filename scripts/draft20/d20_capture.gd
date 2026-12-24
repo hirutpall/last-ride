@@ -264,7 +264,7 @@ static func _give_pistol(r: D4Rig) -> void:
 	var wrist := r._rest("RightHand")
 	var dir := (wrist - r._rest("RightForeArm")).normalized()
 	var up := Vector3.UP if absf(dir.y) < 0.8 else Vector3.BACK
-	m.transform = r.skeleton.get_bone_global_rest(r.skeleton.find_bone(hand.bone_name)).affine_inverse() * Transform3D(Basis.looking_at(dir, up), wrist + dir * 0.11 + up * 0.05)
+	m.transform = r.skeleton.get_bone_global_rest(r.skeleton.find_bone(hand.bone_name)).affine_inverse() * Transform3D(Basis.looking_at(dir, up), wrist + dir * 0.11 + up * (0.05 - (float(D25Hero._h("pistol_low")) if D25Hero.hero(r) else 0.0)))
 
 
 # --- walking --------------------------------------------------------------------------------------------------

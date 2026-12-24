@@ -6022,3 +6022,38 @@ From "First floor" to the gunshots after "You're OKAY!!". The run was made longe
 ## 2026-12-24 — APK 241 (Draft 24.1, not committed)
 
 - `build/last_ride_road_phone.apk`, version 241 "Draft 24.1" (`export_presets.cfg`, preset "Android Road Phone", debug-signed), installs over 240. New: the rooftop fight lock-on (entry above). Not run on a phone yet.
+
+## 2026-12-24 — Blender Player 1, first preview (not in the game, not committed)
+
+- Work before it committed as 6de871b (not pushed). Nothing in the game was changed for this; the old figure (`d4_rig.gd`) stays.
+- Folder outside the game: `C:\game DeV\LAST RIDE\blender_player1`. Scripts, run in this order: `01_base.py` (body, face: `MACRO`, `FACE` = the likeness), `02_head.py` (skin, eyes, brows, hair, ring, studs, chain, mouth/eye moves), `03_clothes.py` (both outfits), `04_check.py` (triangles, poses, pictures). Result `p1_dressed.blend`, pictures in `renders`.
+- Blender 5.3.1 + MPFB 2.0.18 (the brief says 5.2). Skeleton: Mixamo names, 52 bones with fingers, like the game's clips. Height 1.74 m.
+- Triangles: outfit 1 = 14,038, outfit 2 = 14,671 (limit about 15,000).
+- **Checked** in pictures only: guard, punch, kick, crouch, arms up in both outfits; mouth open, "oh", smile, blink. **Not checked**: the likeness (the photos were not found: `C:\game DeV\reference` does not exist), the game's own clips, anything in Godot, frame rate.
+- **Known faults**: round wide shoulders with the arms down, smeared cloth on the sleeves, uneven zip edge and a bit of T-shirt through the jacket in the guard pose, stiff collars, plain sneakers, small gaps in the hair at the back.
+
+## 2026-12-24 — Blender Player 1, second preview, matched to the photos (not committed; nothing in the game changed)
+- Where: `C:\game DeV\LAST RIDE\blender_player1` (outside the game). The photos stay in `C:\game DeV\reference`, never copied or committed.
+- `01_base.py` (`FACE`, `MACRO`): rounder face, broader nose, narrower mouth, lower brows, slimmer shoulders; `look()` prints the proportions next to rough ones read off the photos.
+- `02_head.py`: darker warm skin (`SKIN`), loose curls (`lock`, dark cap under them, soft normals), silver chain and studs side by side, nose ring = a closed gold hoop round the rim of the right nostril (`wall`, `rimz`, `R0`).
+- `03_clothes.py`: collars grown from the jacket edge (`band(..., at_neck)`), zip laid on the edge (`edge_zip`), suit jacket worn OPEN by the designer's wish (`half2`, `fold`), waistcoat with five buttons and points (`points`), sneakers with grey parts.
+- Triangles: outfit 1 = 14,314, outfit 2 = 14,716.
+- Checked in Blender pictures only: five poses in both outfits, mouth, blink. NOT checked: the game's own clips, Godot, frame rate.
+- If a collar or neck looks wrong, check `NP`, `NN`, `around`; if the suit front does, `half2`; if the ring does, `ry`, `R0`.
+- Known: curls look angular close up, jacket shoulders still a little round, suit collar stands up a bit.
+
+## 2026-12-24 — Draft 25: Player 1 made in Blender is in the game (committed 2026-12-24)
+The designer approved the figure ("Approved") and then had the nose ring taken off (`RING = False` in `blender_player1/02_head.py`).
+- **What:** Player 1 is one smooth body with a real face, hair and fingers, in the black jacket and jeans, or in the open navy suit once he has it. Friends, drivers, guards and all others are unchanged.
+- **Where it is put on:** `scripts/draft25/d25_hero.gd` (`D25Hero.put`), called by `HumanoidBody.make` (ride, shops, intro, alley, race), `D4Player._ready` (all fights) and `D18Suit.wear` (suit: hangar, palace, jailer, escape, island). `D18Suit.friend` marks friends so that they never get it.
+- **Backup:** `[d25_hero] enabled = false` in `data/draft4.cfg` gives the old box figure back everywhere. The boxes are still there under him (`layers = 0`) and keep him on the ground.
+- **How it was made:** `blender_player1/05_export.py` puts him in the T-pose of the game's skeleton and writes `export/`; `scripts/tools/make_hero_meshes.gd` turns that into `assets/models/hero_*.res` and `assets/textures/hero/*.res`. No photo is in the game folder. Change him in Blender: run 02, 03, 05, then the tool.
+- **Alive:** he blinks, frowns in fights, his mouth moves when he speaks (`D25Hero.speak`, from `D18Box.say`, `D16Bubble.say`, `D23Film.say`; `names`), fingers close by clip (`fists`) and round a stick or pistol, the open jacket blows back (`tail`).
+- **Fitted to him:** pistol lower in the hand (`D20Capture._give_pistol`, `pistol_low`), jet rings wider (`D24JetModels.on`, `cuffs`), blood, dust and bruises on his own cloth and face (`D19Hurt._marks`, `D24Story._own_player`, `dust`), afterimages (`D20Trail.copy`), glow and flash (`D19Clothes.skins`), wet clothes (`D19Wet`). His shoulder joints are 2.8 cm further in (`shoulder`).
+- **Triangles:** jacket outfit 14,186, suit 14,588. On LOW 7,062 and 7,266; fewer still far away.
+- **Frame rate** (island, sprinting, 1280x720, this PC, two runs each): HIGH 95-96 fps (old figure 94-95), LOW 125-126 (old 125-127). No difference. NOT measured on a phone.
+- **Checked with pictures:** 60 poses (fists, kicks, falls, parkour, pistol, cover, jet), fist and stick fight, yard, roof fight, machete, jet flight, five vehicles, palace shooting, rooftops, jailer, escape, start of the island story, ride. No script errors.
+- **Not checked:** a phone, the finishers one by one, the pool (wet), the car race, the palace from start to end.
+- **Failing before and after alike** (old figure too, so not from this): my test scripts' "wire by himself" (2x) and "body twice"; the scripts wait only a short time, to be looked at.
+- **If something looks wrong:** old figure somewhere -> that scene does not go through the three places above; hands open or shut at the wrong time -> `fists`; skin through the shirt -> `05_export.py` (the skin under the shirt goes in 11 mm); jacket flutters too much -> `tail`; too shiny -> `looks`.
+- **Lighter on a phone:** STREET LIGHTS on LOW (half the triangles), `face_far` smaller (face and fingers stand still sooner).

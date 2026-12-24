@@ -74,6 +74,14 @@ func _marks(i: int) -> void:
 	var hy := rig._rest("Head").y - 0.02
 	var hz := rig._rest("Head").z - 0.01 + D4Rig.HEAD.z / 2.0
 	var side := D4Rig.HEAD.x / 2.0
+	var hero := D25Hero.hero(rig)
+	if hero:  # Draft 25: on his own skin and cloth
+		_dust.append(hero.stain("dust", i, _c("dust")))
+		_blood.append(hero.stain("blood", i, _c("blood")))
+		_blood.append(hero.mark("blood", i, _c("blood")))
+		_bruise.append(hero.mark("bruise", i, _c("bruise")))
+		_show(false)
+		return
 	# The cut over an eye, running down the face; the nose; the side of the head.
 	for b: Array in [[Vector3(0.06, 0.03, 0.01), Vector3(e * 0.06, hy + 0.195, hz + 0.003)], [Vector3(0.02, 0.13, 0.01), Vector3(e * 0.078, hy + 0.12, hz + 0.003)],
 			[Vector3(0.014, 0.07, 0.01), Vector3(e * 0.045, hy + 0.165, hz + 0.004)], [Vector3(0.025, 0.035, 0.012), Vector3(-e * 0.012, hy + 0.048, hz + 0.004)],

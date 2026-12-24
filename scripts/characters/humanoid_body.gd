@@ -42,6 +42,7 @@ static func make(who: Who) -> Node3D:
 		var d4 := D4Rig.new()
 		if who == Who.PLAYER:
 			d4.setup(HumanoidRig.Look.PLAYER, Config.value("humanoid", "player_shirt_color"))
+			D25Hero.put(d4, "casual")  # Draft 25: the figure made in Blender
 		else:
 			d4.build = D4Builds.from_name(str(Config.value("d4_builds", "driver_a_build")))
 			var towels: Array = Config.value("humanoid", "driver_towels")

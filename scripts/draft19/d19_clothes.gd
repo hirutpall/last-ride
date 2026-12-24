@@ -273,6 +273,11 @@ static func _cloth(color: Color, rough: float, kind: String, lift: float) -> Sta
 	return D19Look.surface(m, kind)
 
 
+## What is to be coloured with him (glow, flash, afterimage): D25Hero has a head as well.
+func skins() -> Array[MeshInstance3D]:
+	return [suit]
+
+
 ## D19Muscles: this muscle is so tense (0..1): the cloth over it is pushed out.
 func flex(named: String, i: int, tense: float) -> void:
 	_bend("%s_%d" % [named, i], tense * _f("muscles"))

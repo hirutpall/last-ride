@@ -25,6 +25,7 @@ static func say(parent: Node, who: Node3D, speaker: String, text: String, second
 	parent.add_child(b)
 	b._build(speaker, text)
 	b._left = seconds
+	D25Hero.speak(speaker, clampf(text.length() * 0.06, 0.8, seconds if seconds > 0.0 else 4.0))
 	return b
 
 

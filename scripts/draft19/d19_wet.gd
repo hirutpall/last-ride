@@ -88,7 +88,7 @@ func _wet_of(from: Material, skins: Array, made: Dictionary) -> StandardMaterial
 		return null
 	if not made.has(old):
 		var m := old.duplicate() as StandardMaterial3D
-		var skin := false
+		var skin := old.has_meta("skin")  # (D25Hero)
 		for c: Color in skins:
 			skin = skin or old.albedo_color.is_equal_approx(c)
 		var k := 0.92 if skin else _f("darker")

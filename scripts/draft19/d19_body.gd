@@ -26,6 +26,14 @@ static func add(rig: D4Rig, muscles := true) -> void:
 		sizes[bone] = first.get_meta("box") if first.has_meta("box") else (first.mesh as BoxMesh).size
 	var look := func(bone: String) -> Material: return looks[bone]
 	var size := func(bone: String) -> Vector3: return sizes[bone]
+	if D25Hero.hero(rig):  # Draft 25: one skin with real hands; no boxes to add
+		rig._attach("Spine", "waist")
+		for side: String in ["Left", "Right"]:
+			rig._attach(side + "Shoulder", ("l_" if side == "Left" else "r_") + "blade")
+			rig._attach(side + "ToeBase", ("l_" if side == "Left" else "r_") + "toes")
+		if muscles:
+			D19Muscles.make(rig, look, size)
+		return
 	# The waist turns between the pelvis and the belly.
 	var cloth := D19Clothes.of(rig) != null  # (one skin over all of it: no pieces for its joints)
 	var waist := rig._attach("Spine", "waist")

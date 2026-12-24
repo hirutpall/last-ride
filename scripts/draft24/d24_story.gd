@@ -102,6 +102,10 @@ func _own_player() -> void:
 	D18Suit.wear(r)
 	D24Rebel.give(r)
 	var red := D18Shapes.material(Color(0.3, 0.012, 0.012), 0.3)
+	if D25Hero.hero(r):  # Draft 25: on his own cloth and face
+		D25Hero.hero(r).stain("blood", 0, Color(0.42, 0.01, 0.01))
+		D25Hero.hero(r).mark("blood", 0, Color(0.42, 0.01, 0.01))
+		return
 	for e: Array in [["chest", "Spine1", Vector3(0.1, 0.13, 0.03), Vector3(-0.08, 0.05, 0.12), 0.3], ["chest", "Spine1", Vector3(0.07, 0.17, 0.03), Vector3(-0.055, -0.02, 0.118), -0.25], ["chest", "Spine1", Vector3(0.13, 0.05, 0.03), Vector3(-0.09, 0.0, 0.119), 0.7], ["chest", "Spine1", Vector3(0.03, 0.22, 0.03), Vector3(-0.1, -0.06, 0.117), 0.08], ["head", "Head", Vector3(0.05, 0.1, 0.02), Vector3(0.05, 0.1, 0.1), 0.0]]:
 		r._box(r.joints[e[0]], e[2], r._rest(e[1]) + e[3], red, Basis(Vector3.BACK, e[4]))
 

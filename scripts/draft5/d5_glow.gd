@@ -102,7 +102,8 @@ func _tint(body: Node3D, kind: String) -> void:
 		for piece: MeshInstance3D in rig._pieces:
 			piece.material_overlay = m
 		if D19Clothes.of(rig):
-			D19Clothes.of(rig).suit.material_overlay = m
+			for part in D19Clothes.of(rig).skins():
+				part.material_overlay = m
 	if kind == "":
 		_lit.erase(body)
 	else:

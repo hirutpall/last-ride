@@ -154,7 +154,7 @@ func _where(who: Node3D, move: String, stick: bool) -> Vector3:
 func _pieces(who: Node3D) -> Array:
 	var list: Array = who.rig._pieces.duplicate()
 	if D19Clothes.of(who.rig):
-		list.append(D19Clothes.of(who.rig).suit)
+		list.append_array(D19Clothes.of(who.rig).skins())
 	return list
 
 
@@ -372,7 +372,7 @@ func _ghost() -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS  # (one body, not a pile of parts)
 	m.albedo_color = Config.value("d20_feel", "ghost_color")
 	for piece: MeshInstance3D in player.rig._pieces:
-		if not is_instance_valid(piece) or not piece.is_visible_in_tree():
+		if not is_instance_valid(piece) or not piece.is_visible_in_tree() or piece.layers == 0:
 			continue
 		var c := MeshInstance3D.new()
 		c.mesh = piece.mesh

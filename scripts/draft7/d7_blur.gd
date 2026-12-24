@@ -246,7 +246,7 @@ func _ghost(pieces: Array, alpha: float, life: float) -> void:
 	var mats := {}  # one copy per source material
 	for m in pieces:
 		var mi := m as MeshInstance3D
-		if mi == null or not is_instance_valid(mi) or not mi.is_visible_in_tree():
+		if mi == null or not is_instance_valid(mi) or not mi.is_visible_in_tree() or mi.layers == 0:
 			continue
 		var src := mi.get_active_material(0)
 		if not mats.has(src):

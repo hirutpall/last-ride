@@ -153,6 +153,7 @@ func fade(to: float, seconds: float) -> void:
 func say(who: String, text: String, seconds: float) -> void:
 	_line.text = "%s:  %s" % [who, text] if who != "" else text
 	_line_left = seconds
+	D25Hero.speak(who, clampf(text.length() * 0.06, 0.8, maxf(seconds, 0.8)))
 
 
 func _begin(i: int) -> void:

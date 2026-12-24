@@ -85,6 +85,7 @@ func _label(size: int, color: Color) -> Label:
 
 func say(who: String, text: String, seconds := 0.0) -> void:
 	_who.text = who
+	D25Hero.speak(who, clampf(text.length() * 0.06, 0.8, seconds if seconds > 0.0 else 4.0))
 	_line.text = text
 	_left = seconds
 	_shown = 0.0
