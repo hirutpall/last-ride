@@ -32,6 +32,7 @@ var _packs: Array[Node3D] = []
 var _dressed := false
 var _shot_wait := 1.0
 var _door_said := false
+var roofs: D23Roofs              # Draft 23: all five over the roofs (null = not yet)
 var stash: D22Stash              # Kiran knows of it (null = none)
 
 
@@ -49,6 +50,7 @@ static func allowed() -> bool:
 
 func begin(w: D22Watch, g: D22Guide) -> void:
 	watch = w
+	D22Shootout.more = {}
 	walk = w.walk
 	guide = g
 	w.story = self
@@ -367,6 +369,16 @@ func free_from(a: Vector3, b: Vector3) -> bool:
 
 
 ## Beside him at once (he was put somewhere).
+## Which side of him, how far out: 1, -1, 2, -2.
+static func slot(i: int) -> float:
+	return [1.0, -1.0, 2.0, -2.0][i % 4]
+
+
+## Friend `i` does a move so many seconds after him.
+func late(i: int) -> float:
+	return (D23Roofs._f("late") if roofs else _f("late")) * (i + 1)
+
+
 func place_mates() -> void:
 	new_trail()
 	for m in mates:
@@ -376,7 +388,7 @@ func place_mates() -> void:
 		m._drop_wing()
 		var to := walk.at
 		for k: float in [2.6, -2.6, 1.6, -1.6, 0.8, -0.8]:
-			var q := walk.at + walk.facing.rotated(Vector3.UP, k * (1.0 if m.number == 0 else -1.0)) * 1.1
+			var q := walk.at + walk.facing.rotated(Vector3.UP, k * signf(slot(m.number))) * (1.1 if m.number < 2 else 2.0)
 			if free_from(walk.at, q):
 				to = q
 				break
@@ -427,7 +439,7 @@ func _physics_process(delta: float) -> void:
 		if walk.busy or frames.is_empty() or p.distance_to(frames[-1]["p"]) > 0.03:
 			_note(walk.busy)
 	for m in mates:
-		if _jump >= base and _jump < base + frames.size() and m.follows and clock - _jump_t > _f("late") * (m.number + 1) + 0.5 and (m.scripted or m.cur < _jump or not m._path.is_empty()):
+		if _jump >= base and _jump < base + frames.size() and m.follows and clock - _jump_t > late(m.number) + 0.5 and (m.scripted or m.cur < _jump or not m._path.is_empty()):
 			m.jump_after(_jump)
 		m.step(delta)
 	_with_the_gun(delta)
@@ -615,6 +627,9 @@ func shoots_with_us(g: D22Sentry) -> bool:
 
 
 func _with_the_gun(delta: float) -> void:
+	if roofs:
+		roofs.shoot(delta)
+		return
 	if watch.shootout == null:
 		_shot_wait = _f("first_shot")
 		return
@@ -707,7 +722,7 @@ func _lay_packs(s: D22Sniper) -> void:
 		var n := MeshInstance3D.new()
 		n.mesh = D22Chute._pack()
 		add_child(n)
-		var p := s.chute.pack.position - Vector3.UP * 0.08 + c.rotated(Vector3.UP, 0.9 if m.number == 0 else -0.5) * (1.25 + 0.2 * m.number)
+		var p := s.chute.pack.position - Vector3.UP * 0.08 + c.rotated(Vector3.UP, [0.9, -0.5, 2.1, -1.7][m.number % 4]) * (1.25 + 0.2 * m.number)
 		n.position = (p if s.chute.is_low() else s.on_roof(p)) + Vector3.UP * 0.08
 		n.basis = Basis(Vector3.UP, 0.5 + m.number) * Basis(Vector3.RIGHT, -PI / 2)
 		_packs.append(n)
@@ -748,7 +763,19 @@ func _put_on(m: D22Mate, n: Node3D) -> void:
 
 ## Does he want to the pool on the roof? (D22Chute flies there by itself in the end.)
 func to_pool() -> bool:
+	if roofs:  # (this time out of the palace: D23Roofs)
+		return true
 	return (not guide.done.has(_goal("door")) or watch.sniper.chute.from_lift) and mates.size() > 0 and not watch.sniper.man.alive()
+
+
+static func _black(on: Node) -> ColorRect:
+	var c := ColorRect.new()
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.color = Color.BLACK
+	c.modulate.a = 0.0
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	on.add_child(c)
+	return c
 
 
 # --- the door on the roof: as far as it goes now -------------------------------------------------------------------------------------------------
@@ -757,6 +784,20 @@ func _end() -> void:
 	ended = true
 	guide.reach(_goal("door"))
 	print("[D22Story] through the roof door: the next part begins here (d22_story.gd _end)")
+	if D23Jailer.allowed() or D23Escape.allowed():  # Draft 23
+		var dark_ := D22Story._black(walk.ui)
+		await create_tween().tween_property(dark_, "modulate:a", 1.0, 0.5).finished
+		if D23Jailer.allowed():  # event 1
+			await D23Jailer.in_palace(self)
+		if D23Escape.allowed():  # event 2 goes straight on from it
+			await D23Jailer.in_palace(self, D23Escape.new())
+		if D23Escape.allowed() and D23Roofs.allowed():  # and on over the roofs, with full control
+			roofs = D23Roofs.new()
+			add_child(roofs)
+			await roofs.begin(self, dark_)
+			dark_.queue_free()
+			return
+		dark_.queue_free()
 	var dark := ColorRect.new()
 	dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dark.color = Color(0, 0, 0, 0)

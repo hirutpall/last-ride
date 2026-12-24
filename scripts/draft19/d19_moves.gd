@@ -401,6 +401,10 @@ static func _find_strides(rig: D4Rig, run: Animation) -> void:
 
 # --- making a clip ----------------------------------------------------------------------------------
 
+## How far the limbs come after the body (1 = LAG as it is; D23Moves10 takes more).
+static var loose := 1.0
+
+
 static func _clip(rig: D4Rig, keys: Array, loop: bool) -> Animation:
 	var idle := rig.anim.get_animation("idle")
 	var out := Animation.new()
@@ -418,7 +422,7 @@ static func _clip(rig: D4Rig, keys: Array, loop: bool) -> Animation:
 			out.track_set_path(n, idle.track_get_path(t))
 			if type == Animation.TYPE_ROTATION_3D:
 				tracks[bone] = n
-				lag[bone] = float(LAG.get(bone.trim_prefix(B).trim_prefix("Left").trim_prefix("Right"), 0.0)) * minf(length, 1.0)
+				lag[bone] = float(LAG.get(bone.trim_prefix(B).trim_prefix("Left").trim_prefix("Right"), 0.0)) * minf(length, 1.0) * loose
 			else:
 				hips = n
 	var poses := keys.map(func(k: Array) -> Dictionary: return _pose(rig, k[1]))

@@ -462,6 +462,19 @@ func _helpers() -> Array:
 	return ms
 
 
+## Four friends: the last two, whom nobody needs for the move, wait beside it and are pulled up at the end.
+func _wait_below(ms: Array, stand: Vector3, d: Vector3, aside: Vector3) -> void:
+	for i in range(2, ms.size()):
+		_come(ms[i], stand - d * (0.9 + 1.0 * i) + aside * (0.3 if i == 2 else -0.4), d)
+
+
+func _rest_up(ms: Array, by: D22Mate, d: Vector3, edge: Vector3) -> void:
+	for i in range(2, ms.size()):
+		var m: D22Mate = ms[i]
+		await _pull_up(m, by, edge, d)
+		m.end_script()
+
+
 ## Quickly to a place (he comes from close behind if he is far away).
 func _come(m: D22Mate, p: Vector3, d: Vector3) -> void:
 	if absf(m.position.y - p.y) > 0.6 or m.position.distance_to(p) > 6.0:
@@ -514,6 +527,7 @@ func _team_up(d: Vector3, edge: Vector3, aside: Vector3, both: bool) -> void:
 	walk.rig.play("pk/gather", 1.0, 0.0)
 	walk._face(d)
 	var away := stand - d * 1.6 + aside * 0.55
+	_wait_below(ms, stand, d, aside)
 	_come(b, stand + aside * 0.62 if both else away, d)
 	await _come(a, stand - (aside * 0.05 if both else Vector3.ZERO), d)
 	a.look(-d)
@@ -524,16 +538,17 @@ func _team_up(d: Vector3, edge: Vector3, aside: Vector3, both: bool) -> void:
 		get_tree().create_timer(0.3, false).timeout.connect(func() -> void: b.rig.play("pal/throw", 1.0, 0.0))
 	await _throw_up(null, a, edge, d, true)
 	story.new_trail()
-	_others_up(a, b, d, edge)
+	_others_up(a, b, d, edge, ms)
 
 
 ## After Player 1, who runs on: `b` thrown by `a`, then `a` up the wall to `b`'s hand.
-func _others_up(a: D22Mate, b: D22Mate, d: Vector3, edge: Vector3) -> void:
+func _others_up(a: D22Mate, b: D22Mate, d: Vector3, edge: Vector3, ms: Array) -> void:
 	a.rig.play("pal/cup", 1.0)
 	await _throw_up(b, a, edge, d, false)
 	await _pull_up(a, b, edge, d)
-	b.end_script()
 	a.end_script()
+	await _rest_up(ms, b, d, edge)
+	b.end_script()
 
 
 ## `m` lies at the edge, his hand out; `who` runs up the wall and takes it.
@@ -568,6 +583,7 @@ func _hand(m: Array) -> void:
 	var back := stand - d * 2.3
 	if walk.at.distance_to(stand) < 1.9 and walk._floor(back, 0.5, 0.5) > -INF:
 		_go(null, [{"clip": "pk/gather", "secs": 0.3, "to": back + D22Tower.way_out(side) * 0.3, "d": d}])
+	_wait_below(ms, stand, d, D22Tower.way_out(side))
 	_come(a, stand - d * 1.3, d)
 	await _come(b, stand, d)
 	b.look(-d)
@@ -577,8 +593,10 @@ func _hand(m: Array) -> void:
 	b.rig.play("idle", 1.0)
 	await _pull_up(null, a, edge, d)
 	story.new_trail()
+	await _pull_up(b, a, edge, d)
+	b.end_script()
+	await _rest_up(ms, a, d, edge)
 	a.end_script()
-	await _pull_last(b, edge, d)
 
 
 func _pull_last(b: D22Mate, edge: Vector3, d: Vector3) -> void:
@@ -693,11 +711,11 @@ func _lift(_m: Array) -> void:
 	# In they go: Player 1 to the back, the friends beside him.
 	var gate := o + Vector3(0, y0, -0.7)
 	await get_tree().create_timer(0.18, false).timeout
-	var spots := [Vector3(0.0, 0, -3.35), Vector3(-0.62, 0, -2.2), Vector3(0.62, 0, -2.35)]
+	var spots := [Vector3(0.0, 0, -3.35), Vector3(-0.62, 0, -2.2), Vector3(0.62, 0, -2.35), Vector3(-0.74, 0, -3.1), Vector3(0.74, 0, -3.2)]
 	for i in ms.size():
 		var m: D22Mate = ms[i]
 		if m.position.distance_to(gate) > 5.0 or absf(m.position.y - y0) > 1.0:
-			m.position = o + Vector3(-0.7 + 1.4 * i, y0, 1.6 + 0.5 * i)
+			m.position = o + Vector3(-0.7 + 1.4 * (i % 2), y0, 1.6 + 0.5 * i)
 		_walk_in(m, gate, o + Vector3.UP * y0 + spots[i + 1], 0.32 + 0.28 * i)
 	await _walk_in(null, gate, o + Vector3.UP * y0 + spots[0], 0.0)
 	await get_tree().create_timer(0.15 + 0.3 * ms.size(), false).timeout
@@ -728,7 +746,7 @@ func _lift(_m: Array) -> void:
 			_put(ms[i], o + spots[i + 1] + Vector3.UP * y, Basis(Vector3.UP, PI))
 		look.call(), 0.0, 1.0, secs)
 	await tw.finished
-	if watch.sniper and watch.sniper.chute and not watch.sniper.man.alive():
+	if story and story.roofs == null and watch.sniper and watch.sniper.chute and not watch.sniper.man.alive():
 		watch.sniper.chute.at_lift(o + Vector3.UP * y1)
 	# There: the doors open, a guard before them; the first friend is quicker.
 	_slide("cabin", true, 0.3)

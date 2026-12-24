@@ -669,6 +669,12 @@ func _talk() -> void:
 
 
 func _end(dark := 0.6) -> void:
+	if D23Wake.on():  # Draft 23: he wakes up in a cell of the palace (another scene; the city is given back)
+		if stage != "palace":
+			stage = "palace"
+			stage_changed.emit(stage)
+			D23Wake.go(get_tree())
+		return
 	if D21Hangar.on() and hangar == null:  # Draft 21: he wakes up in the hangar
 		_into_hangar()
 		return
@@ -713,6 +719,8 @@ func run_away() -> void:
 
 ## SKIP AREA in the scene: on to the run into the high-rise; there: the end card.
 func skip() -> void:
+	if stage == "palace":
+		return
 	if stage == "hangar":
 		if hangar:
 			hangar.skip()

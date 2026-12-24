@@ -415,7 +415,7 @@ func _apart() -> Vector3:
 			continue
 		var away := global_position - o.global_position
 		away.y = 0.0
-		var gap := 1.5 if o == fight.player else 1.1
+		var gap := _v("player_gap") if o == fight.player else 1.1
 		var d := away.length()
 		if d < gap and d > 0.01:
 			push += away / d * (1.0 - d / gap) * 3.0

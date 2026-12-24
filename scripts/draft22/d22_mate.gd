@@ -158,7 +158,7 @@ func step(delta: float) -> void:
 	# Along the trail, so many metres behind.
 	var last: Dictionary = story.frames[-1]
 	var behind: float = last["dist"] - f["dist"]
-	var gap := D22Story._f("gap") * (number + 1)
+	var gap := (D23Roofs._f("gap") if story.roofs else D22Story._f("gap")) * (number + 1)
 	if story.jump_between(int(cur)):  # he has gone on over something: close up
 		gap = minf(gap, 0.5 + 0.5 * number)
 	var want := 0.0
@@ -173,7 +173,7 @@ func step(delta: float) -> void:
 	while cur < end and _speed > 0.0:
 		var g: Dictionary = story.frames[int(cur) + 1 - story.base]
 		if g["busy"]:
-			if story.clock - float(g["t"]) > D22Story._f("late") * (number + 1):
+			if story.clock - float(g["t"]) > story.late(number):
 				cur = int(cur) + 1
 			break
 		if float(g["dist"]) - float(story.frames[int(cur) - story.base]["dist"]) > 1.2:  # a hole in the trail (a taunt, a take down: nobody copies those)
@@ -243,7 +243,7 @@ func _copy(f: Dictionary, end: int, delta: float) -> void:
 		wide = D22Story._f("apart") if f["wing"] != null else 1.6 if float(f["p"].y) < D22Lake.TOP + 20.0 else 2.6
 		if side.length() < 0.3:
 			side = Vector3.RIGHT
-	_off = _off.move_toward(side.normalized() * wide * (1.0 if number == 0 else -1.0), delta * 4.5)
+	_off = _off.move_toward(side.normalized() * wide * D22Story.slot(number), delta * 4.5)
 	_aside = _aside.move_toward(Vector3.ZERO, delta * 3.0)
 	var was := position.y
 	position = position.move_toward(f["p"] + _off + _aside, 60.0 * delta)
@@ -270,6 +270,8 @@ func _copy(f: Dictionary, end: int, delta: float) -> void:
 			wing.top_level = true
 			wing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(wing)
+			if story.roofs:
+				D23Roofs.tint(wing, who)
 			AudioCues.play("hit_cloth", 0.6)
 		wing.transform = f["wing"]
 		wing.position += _off
@@ -303,8 +305,14 @@ func _step_aside(to: Vector3, delta: float) -> void:
 			continue
 		d.y = 0.0
 		if d.length() < 0.85:
-			push += (d.normalized() if d.length() > 0.05 else rig.basis.x * (1.0 if number == 0 else -1.0)) * (0.85 - d.length())
-	if push != Vector3.ZERO:
+			push += (d.normalized() if d.length() > 0.05 else rig.basis.x * signf(D22Story.slot(number))) * (0.85 - d.length())
+	if story.roofs and story.walk._speed < 0.3 and _speed < 0.5:  # five of them: they stand beside him, in a fight wide apart, not one in the other
+		var f := Vector3.FORWARD.rotated(Vector3.UP, story.walk.yaw)
+		var spot := story.walk.at - to + (f.cross(Vector3.UP) * 2.7 * D22Story.slot(number) + f * 0.9 if story.walk.fighting else f.cross(Vector3.UP) * 1.25 * D22Story.slot(number) - f * 0.5)
+		var go := _aside.move_toward(spot, delta * 3.2)
+		if story.free_from(to, to + go):
+			_aside = go
+	elif push != Vector3.ZERO:
 		var next := _aside + push.limit_length(1.0) * delta * 6.0
 		if next.length() < 1.3 and story.free_from(to, to + next):
 			_aside = next
@@ -316,7 +324,12 @@ func _show(gone: Vector3, delta: float) -> void:
 	var pace := gone.length() / maxf(delta, 0.001)
 	var w := story.walk
 	var clip := "pal/low" if w.bent or w.cover.on and not w.cover.tall or w.fighting else "idle"
-	if pace > 0.35:
+	var foe: D22Sentry = story.roofs.target(self) if story.roofs and gun and w.fighting and pace <= 0.35 else null
+	if foe:
+		clip = "pal/aim2"
+		var to := foe.position - position
+		rig.rotation.y = lerp_angle(rig.rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-9.0 * delta))
+	elif pace > 0.35:
 		var a := atan2(-gone.x, -gone.z)
 		rig.rotation.y = lerp_angle(rig.rotation.y, a, 1.0 - exp(-12.0 * delta))
 		clip = "pk/sprint" if pace > 6.2 else "hg/run" if pace > 2.7 else "pal/creep" if clip == "pal/low" else "walk"

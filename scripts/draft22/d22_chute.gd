@@ -21,6 +21,7 @@ var seconds := 0.0        # in the air
 var opened_at := 0.0      # height
 var heading := 0.0
 var auto := false         # flies to the lake by itself
+var goal := Vector3.INF   # .. or out of the palace, to there and on (D23Roofs)
 
 var _on_back: Node3D
 var _ring: MeshInstance3D
@@ -204,6 +205,14 @@ func gliding() -> float:
 	return _t if state == State.GLIDE else 0.0
 
 
+func target() -> Vector3:
+	return goal if goal != Vector3.INF else D22Lake.MID
+
+
+func goal_text() -> String:
+	return D23Roofs._s("text_out") if goal != Vector3.INF else str(Config.value("d22_lake", "text"))
+
+
 ## The icon over the lake: from here on he only has to hold on.
 func to_lake() -> void:
 	if state != State.GLIDE or auto:
@@ -217,8 +226,11 @@ func to_lake() -> void:
 
 ## Straight to the lake, but round the tower. True: there; he lets go.
 func _to_lake(delta: float) -> bool:
-	var to := (D22Lake.MID - walk.at) * Vector3(1, 0, 1)
-	if to.length() < D22Dive._l("let_go"):
+	var to := (target() - walk.at) * Vector3(1, 0, 1)
+	if goal != Vector3.INF:  # (over it and on, straight ahead)
+		if to.length() < 40.0 or walk.at.z > goal.z - 20.0:
+			to = Vector3(0, 0, 60)
+	elif to.length() < D22Dive._l("let_go"):
 		return true
 	var way := to.normalized()
 	var tower := (D22Tower.AT - walk.at) * Vector3(1, 0, 1)
@@ -351,6 +363,8 @@ func _buttons(shown: bool) -> void:
 
 
 func _stay_inside() -> void:
+	if auto and goal != Vector3.INF:
+		return
 	var r := D22Plan.AREA.grow(-3.0)
 	var p := walk.at
 	var in_ := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.z, r.position.y, r.end.y))

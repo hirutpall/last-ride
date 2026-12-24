@@ -272,7 +272,8 @@ func _formation(delta: float) -> void:
 		var radius := float(Config.value("d5_circle", ring + "_radius"))
 		var d7 := bool(Config.value("d7_spacing", "enabled"))  # Draft 7 Milestone 3
 		if d7:
-			radius = float(Config.value("d7_spacing", "inner_radius" if ring == "attack" else "outer_radius"))
+			var key := "inner_radius" if ring == "attack" else "outer_radius"
+			radius = float(fight.spacing.get(key, Config.value("d7_spacing", key)))
 		var step := TAU / n
 		var angles := members.map(func(d: D4Driver) -> float:
 			var v := d.global_position - p.global_position

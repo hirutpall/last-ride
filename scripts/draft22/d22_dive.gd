@@ -85,6 +85,15 @@ func _cover_all(c: Color) -> ColorRect:
 ## Somebody going head over into three waves.
 func _draw_icon(c: Control) -> void:
 	var s := c.size.x / 100.0
+	if walk.chute and walk.chute.goal != Vector3.INF:  # (out of the palace: it glows, a parachute and an arrow)
+		for k in 6:
+			c.draw_arc(Vector2(50, 50) * s, (52.0 + k * 4.5) * s, 0.0, TAU, 40, Color(0.35, 0.85, 1.0, (0.55 - k * 0.09) * (0.65 + 0.35 * sin(_t * 6.0))), 5.0 * s, true)
+		c.draw_arc(Vector2(50, 47) * s, 25.0 * s, PI, TAU, 24, Color.WHITE, 8.0 * s, true)
+		for x: float in [26.0, 42.0, 58.0, 74.0]:
+			c.draw_line(Vector2(x, 47) * s, Vector2(50, 70) * s, Color.WHITE, 2.5 * s, true)
+		c.draw_circle(Vector2(50, 72) * s, 5.5 * s, Color.WHITE)
+		c.draw_polyline(PackedVector2Array([Vector2(66, 66) * s, Vector2(78, 74) * s, Vector2(66, 82) * s]), Color(0.6, 0.95, 1.0), 6.0 * s, true)
+		return
 	var pts := func(a: Array) -> PackedVector2Array:
 		var out := PackedVector2Array()
 		for p: Vector2 in a:
@@ -117,7 +126,8 @@ func _step_icon(real: float) -> void:
 		return
 	_pop = minf(_pop + real * 3.0, 1.0)
 	var cam := walk.cam
-	var p := D22Lake.MID + Vector3.UP * 4.0
+	var goal := walk.chute.target()
+	var p := goal + Vector3.UP * 4.0
 	var view := walk._touch.size
 	var at := cam.unproject_position(p)
 	var room := Rect2(Vector2(330, 90), view - Vector2(330 + 420, 90 + 260))  # clear of the map and the buttons
@@ -129,7 +139,7 @@ func _step_icon(real: float) -> void:
 	_icon.pivot_offset = _icon.size / 2
 	_icon.scale = Vector2.ONE * maxf(size_, 0.01)
 	_icon.position = at - _icon.size / 2
-	_icon_text.text = "%s  %d m" % [str(Config.value("d22_lake", "text")), roundi(Vector2(walk.at.x - D22Lake.MID.x, walk.at.z - D22Lake.MID.z).length())]
+	_icon_text.text = "%s  %d m" % [walk.chute.goal_text(), roundi(Vector2(walk.at.x - goal.x, walk.at.z - goal.z).length())]
 	(_icon.get_child(2) as Control).queue_redraw()
 
 

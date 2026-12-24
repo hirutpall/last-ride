@@ -294,13 +294,39 @@ func move_direction() -> Vector3:
 		input += Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	input = input.limit_length(1.0)
 	if input.length() < 0.05:
+		way_held = false
+		_way_on = false
 		return Vector3.ZERO
+	if hold_way and view:
+		return _held_way(input)
 	var basis := view.global_transform.basis if view else Basis.IDENTITY
 	var forward := -basis.z
 	forward.y = 0.0
 	var right := basis.x
 	right.y = 0.0
 	return (right.normalized() * input.x + forward.normalized() * -input.y).limit_length(1.0)
+
+
+## Roof ([d20_roof] hold_way): the stick to the side or back means a direction in the world, taken
+## when he pushes it there: the camera comes behind him while he runs on straight. (Before, "right"
+## turned with the camera: he ran in circles, seen from the side.) Forward steers as always.
+var hold_way := false
+var way_held := false  # read by D4Camera
+var _way_on := false
+var _way_stick := 0.0
+var _way_view := 0.0
+
+
+func _held_way(input: Vector2) -> Vector3:
+	var f := -view.global_basis.z
+	var now := atan2(-f.x, -f.z)
+	var a := input.angle_to(Vector2.UP)
+	if not _way_on or absf(angle_difference(_way_stick, a)) > deg_to_rad(35.0):
+		_way_on = true
+		_way_stick = a
+		_way_view = now
+	way_held = absf(_way_stick) > deg_to_rad(60.0)
+	return Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, _way_view if way_held else now)
 
 
 func _physics_process(delta: float) -> void:

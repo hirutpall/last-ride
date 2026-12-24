@@ -306,7 +306,10 @@ func _skip_area() -> void:
 
 
 func _in_palace() -> bool:
-	return get_tree().current_scene != null and get_tree().current_scene.scene_file_path == str(Config.value("d22_test", "scene"))
+	if get_tree().current_scene == null:
+		return false
+	var path := get_tree().current_scene.scene_file_path
+	return path == str(Config.value("d22_test", "scene")) or D23Wake.on() and path == str(Config.value("d23_wake", "scene"))  # Draft 23
 
 
 ## Draft 22 (testing): to the palace, or from there back to the start of the game.

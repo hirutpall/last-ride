@@ -14,6 +14,7 @@ signal finished(won: bool)
 
 const PRONE_HEAD := 0.72       # from his middle to his head when he lies
 
+static var more := {}          # numbers of its own for a big fight (D23Roofs: [d23_roofs] fight); {} = [d22_shootout]
 static var always := false     # the test scene's button: every time (if there is cover)
 
 var watch: D22Watch
@@ -54,7 +55,7 @@ static func covered(g: D22Sentry) -> bool:
 
 
 static func _f(key: String) -> float:
-	return float(Config.value("d22_shootout", key))
+	return float(more[key]) if more.has(key) else float(Config.value("d22_shootout", key))
 
 
 static func _m(key: String) -> float:

@@ -1027,7 +1027,9 @@ func _update_cues(delta: float) -> void:
 	var stage := knockdowns
 	if knockdowns >= _needed.size() and state == State.DOWN:
 		stage = _needed.size() - 1
-	markers.update_stage(mini(stage, _needed.size()), out, delta)
+	# (on the roof only two knockdowns: ready is still the green one, not the third colour)
+	markers.update_stage(stage if stage < _needed.size() else 4, out, delta)
+	markers.show_left(float(strikes_to_knockdown()) / maxf(needed_now(), 1.0) if stage < _needed.size() else 0.0)
 	if icon.visible:
 		markers.circle.visible = false  # the "!" takes the spot
 
@@ -1251,7 +1253,7 @@ func hit_locked() -> bool:
 ## Draft 7: another enemy closer than [d7_spacing] min_gap: the one farther
 ## from Player 1 moves away (the nearer one holds his place).
 func _gap_push() -> Vector3:
-	var gap := maxf(float(Config.value("d7_spacing", "min_gap")), 0.01)
+	var gap := maxf(float(fight.spacing.get("min_gap", Config.value("d7_spacing", "min_gap"))) if fight else 2.0, 0.01)
 	var p := fight.player if fight else null
 	var mine := D4Player.flat_distance(global_position, p.global_position) if p else 0.0
 	var push := Vector3.ZERO

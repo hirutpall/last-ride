@@ -17,6 +17,7 @@ var map: D22Map
 var watch: D22Watch
 var story: D22Story
 var ready_ := false
+var plain := false  # Draft 23 (D23PalaceScene): a part of the game, no keys and buttons for testing
 var show_: D22Showcase  # the gun moves to look at
 
 
@@ -49,8 +50,11 @@ func _ready() -> void:
 			watch.moves_along.append(story)
 		map.watch = watch
 	print("[D22Palace] ready after %d ms" % (Time.get_ticks_msec() - t))
-	_say(str(Config.value("d22_walk", "hint")))
 	cover.queue_free()
+	if plain:
+		ready_ = true
+		return
+	_say(str(Config.value("d22_walk", "hint")))
 	if Config.has_value("d22_test", "bar") and bool(Config.value("d22_test", "bar")):
 		_make_bar()
 	ready_ = true
@@ -198,7 +202,7 @@ func _say(s: String) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not ready_ or not event.pressed or event.echo:
+	if plain or not ready_ or not event.pressed or event.echo:
 		return
 	if event.keycode == KEY_R:
 		_again()

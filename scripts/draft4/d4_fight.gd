@@ -89,6 +89,8 @@ var taunt_held: Array = []
 var taunt_held_speed := 1.0
 ## Milestone 9: true once Player 1 is defeated or the police are called.
 var over := false
+## The rooftop: its own numbers for [d7_spacing] (inner_radius, outer_radius, min_gap).
+var spacing := {}
 ## Draft 18 (D18Fight): the opening strike goes to him, however far he is.
 var forced_target: Node3D = null
 ## Draft 18 (D18Escape): the fight is over but Player 1 runs for the lane.

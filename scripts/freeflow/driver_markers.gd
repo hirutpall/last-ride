@@ -107,6 +107,17 @@ func update_stage(stage: int, out: bool, delta: float) -> void:
 	circle.scale = Vector3.ONE * (1.25 if on else 1.0)
 
 
+## Rooftop ([d20_roof] health_ring): a ring round the circle, emptied by every blow; `left` = share
+## of the strikes still needed until he falls (0 = no ring).
+var ring := false
+
+
+func show_left(left: float) -> void:
+	if _soft and ring:
+		_soft.set_shader_parameter("ring", 1.0 if left > 0.0 else 0.0)
+		_soft.set_shader_parameter("part", left)
+
+
 ## Keeps the tail of the bubble on the phone, facing away from his head.
 func _process(_delta: float) -> void:
 	if not bubble.visible or phone == null:

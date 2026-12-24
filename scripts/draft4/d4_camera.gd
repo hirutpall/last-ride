@@ -76,6 +76,8 @@ var behind := false
 var _far_smoothing := 8.0
 var _run_turn := 70.0  # degrees a second at most while he runs (else he would run in circles)
 var _side_angle := NAN
+var drag_too := true  # [d20_roof] cam_drag: false = dragging (also a click that moves the mouse) turns nothing
+var _part := 1.0  # (behind) how much of its distance is free of walls
 
 
 func _ready() -> void:
@@ -124,6 +126,8 @@ func chase() -> void:
 
 ## Manual turn (dragging on the right side of the screen).
 func add_look(relative: Vector2) -> void:
+	if behind and not drag_too:
+		return
 	_manual_yaw -= relative.x * _drag_sensitivity
 	_manual_pitch = clampf(_manual_pitch - relative.y * _drag_sensitivity, -0.6, 0.5)
 	_since_drag = 0.0
@@ -238,7 +242,7 @@ func _update(delta: float, snap: bool) -> void:
 	_focus = _focus.lerp(focus, 1.0 if snap else _ease(_follow_smoothing, delta))
 	# Something solid in the way: swing to the nearest clear angle.
 	var base := _yaw + _manual_yaw
-	if chasing:
+	if chasing or behind:  # (never to his side: a wall only brings it nearer)
 		_avoid_want = 0.0
 	elif snap or not _view_clear(chest, base + _avoid_want):
 		# Blocked: the clear angle nearest to where the camera is now, so it
@@ -276,14 +280,20 @@ func _update(delta: float, snap: bool) -> void:
 	# Draft 17: still an auto in the way (no clear angle): rise over its roof
 	# rather than tucking in behind it.
 	var want_crane := 0.0
-	if _vehicles_on() and not snap:
+	if _vehicles_on() and not snap and not behind:
 		var step := 0.0
 		while step <= float(Config.value("d17_vehicles", "max_rise")) and _vehicle_in_way(chest, pos + Vector3.UP * step):
 			step += 0.35
 		want_crane = minf(step, float(Config.value("d17_vehicles", "max_rise")))
 	_crane = lerpf(_crane, want_crane, 1.0 if snap else _ease(float(Config.value("d17_vehicles", "rise_speed")) if _vehicles_on() else 4.0, delta))
 	pos.y += _crane
-	pos = _clear_of_walls(chest, pos)
+	if behind:
+		var full := chest.distance_to(pos)
+		var free := chest.distance_to(_clear_of_walls(chest, pos)) / maxf(full, 0.01)
+		_part = free if snap or free < _part else lerpf(_part, free, _ease(4.0, delta))
+		pos = chest + (pos - chest) * _part + Vector3.UP * maxf(1.6 - full * _part, 0.0) * 0.6
+	else:
+		pos = _clear_of_walls(chest, pos)
 	if _shake > 0.0:
 		pos += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake
 		_shake = maxf(_shake - delta * 0.6, 0.0)
@@ -298,9 +308,10 @@ func _come_behind(want: float, delta: float) -> float:
 	var runs: bool = p.state == D4Player.State.FREE and p.velocity.length() > 0.5
 	var rate := lerpf(_turn_smoothing, _far_smoothing, smoothstep(deg_to_rad(10.0), deg_to_rad(60.0), absf(gap)))
 	if p.state == D4Player.State.COUNTER:
-		rate = _turn_smoothing  # (he turns from one to the next)
+		rate *= 0.7  # (he turns from one to the next)
+	delta = minf(delta / maxf(Engine.time_scale, 0.05), 0.05)  # (at the real pace, in slow motion too)
 	var step := gap * _ease(rate, delta)
-	if runs:
+	if runs and not p.way_held:
 		var most := deg_to_rad(_run_turn) * delta * (0.35 if absf(gap) > 2.0 else 1.0)  # (towards the camera: gently)
 		step = clampf(step, -most, most)
 	return wrapf(_yaw + step, -PI, PI)

@@ -15,6 +15,7 @@ var carrying := false
 var bullets := 8
 var rifle: Node3D        # lying on the roof (null: nobody has dropped it yet)
 var dropped := 0
+var tough := 1.0         # Player 1 takes so many times as much (D23Roofs: the syringe)
 
 var chute: D22Chute
 
@@ -224,7 +225,7 @@ func hurt(much: float, text := "lost_text") -> void:
 	if _down:
 		return
 	_since_hit = 0.0
-	walk.health = maxf(walk.health - much, 0.0)
+	walk.health = maxf(walk.health - much / tough, 0.0)
 	AudioCues.play("player_hurt")
 	walk.jolt(0.3, 4.0)
 	if walk.dodge and text == "struck_text":
@@ -237,7 +238,7 @@ func hurt(much: float, text := "lost_text") -> void:
 func _mind_health(delta: float) -> void:
 	_since_hit += delta
 	if _since_hit > _f("heal_after") and not _down:
-		walk.health = minf(walk.health + _f("heal") * delta, 1.0)
+		walk.health = minf(walk.health + _f("heal") * tough * delta, 1.0)
 	var red := D22Dodge._f("visible") if walk.dodge and not walk.dodge.shows_bar() else 0.45
 	_hurt.modulate.a = maxf(move_toward(_hurt.modulate.a, 0.0, delta * 1.2), 0.75 * (1.0 - walk.health) if walk.health < red else 0.0)
 	_bar.visible = walk.health < 1.0 and (walk.dodge == null or walk.dodge.shows_bar())
@@ -365,7 +366,7 @@ func offer() -> String:
 	if walk.scoped:
 		return _t("text_shoot") % bullets
 	if walk.dive and walk.dive.can_glide():
-		return str(Config.value("d22_lake", "text"))
+		return chute.goal_text()
 	if man and not man.alive() and rifle == null and not man.held:
 		var along := D22Tower.way_out(man.post).cross(Vector3.UP)  # one on each side of him
 		_lay(man.position + along * 1.0)

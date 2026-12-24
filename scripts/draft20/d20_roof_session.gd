@@ -42,6 +42,10 @@ func start_roof(r: D20Roof, player_at: Vector3, look_at_: Vector3) -> void:
 		camera._far_smoothing = D20Roof._f("cam_turn_far")
 		camera._run_turn = D20Roof._f("cam_run_turn")
 		camera._side_angle = D20Roof._f("cam_finisher_angle")
+		camera.drag_too = bool(Config.value("d20_roof", "cam_drag"))
+	player.hold_way = bool(Config.value("d20_roof", "hold_way"))
+	for k: String in ["inner_radius", "outer_radius", "min_gap"]:  # more room than in the yard
+		fight.spacing[k] = D20Roof._f(k)
 	camera.begin(fight)
 	hud = D4Hud.new()
 	add_child(hud)

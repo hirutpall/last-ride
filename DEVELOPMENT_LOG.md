@@ -5793,3 +5793,149 @@ All entries above marked "not committed" since c1c43ee are in this commit. Not t
 3. Men at once in a fight: `[d22_shootout] men_max` (5), `join_most` (6).
 4. Bodies: `[d22_watch] bodies_gone` (26 m).
 5. Light per shot: `[d22_flash] light` (0 = none); `[d22_pistol] drop_glow`.
+
+## 2026-12-24 — Draft 23, step 1: event 1 "The Jailer", first version (not committed)
+
+Design: "The Last Ride Draft 23 design document.md". From the roof door to "First floor. MOVE!": 15 steps, 12 buttons, cameras, own rooms, flood, dialogue. Event 2 is not begun; after event 1 it still says TO BE CONTINUED.
+
+**Files (new, `scripts/draft23/`)**
+- `d23_film.gd` (D23Film): plays a list of steps; where everybody is depends only on the step and its clock. A missed button: `_answered` -> the step begins again. Camera `_film`, hands together `_place` (`holds`), slow motion through D17GameSpeed names `d23_ask`, `d23_film`.
+- `d23_jailer.gd` (D23Jailer): who plays (`_people`, `_jailer`), all steps with paths, moves, cameras, sounds (`_beats`), the chandelier's swing (`swung`, `_on_chandelier`), water height (`flooded`), chain round the neck (`_choke`). `in_palace`: hides and stops the palace, plays, brings it back.
+- `d23_ask.gd` (D23Ask): the round button, shrinking ring, green and red flash, the red / gold mark, the black bars. Space; SHOOT = F.
+- `d23_place.gd` (D23Place): rooms a, b, c, hall, room, out; gate, chandelier, door, lid, water, chain, sparks, dust.
+- `d23_poses.gd`: own moves (library "jl"). `d23_sounds.gd`: keys, chain, drip, water, bell, made by numbers. `shaders/d23_fall.gdshader`: falling water.
+- `scenes/test/jailer.tscn` + `scripts/test/d23_jailer_test.gd`: the event alone (F6), keys 1 to 9, 0, - and R.
+- Changed: `d22_story.gd _end` (calls D23Jailer.in_palace), `_black`.
+
+**Config**: `[d23_event1]` (enabled, seconds per step, names, lines, size and skin of the Jailer), `[d23_ask]`, `[d23_film]`, `[d23_place]`, `[d23_sounds]`.
+
+**Checked**: whole event plays to the end without script errors; pictures of every step; each of the 11 timed buttons missed once: only that step comes again (the gold SHOOT has no time limit); in the palace: door -> event about 1.1 s later -> back with his camera and normal speed; about 165 fps on the laptop. The guards' two short shouts are my own words (Kannada).
+**Not checked**: played by hand, sound by ear, touch, LOW, phone, bodies against walls measured (only looked at in pictures). Gore off: no blood is shown in this event anyway.
+
+**If something looks wrong**: a step too quick or slow -> `[d23_event1] seconds`; button too hard -> `[d23_ask] slow` (smaller = more time), `tap_drains`, `easy_hold`; a hand not in the other -> `holds` in that step of `_beats`; a room missing -> `sets` of the step; too dark -> `[d23_place] brightness, light`; he stays slow after it -> D17GameSpeed.factors.
+**For a phone**: `[d23_place] spray, dust, sparks, links, light`.
+
+## 2026-12-24 — Draft 23, step 2: event 1 faster, heavier, darker; RUN is held (not committed)
+
+The user's list: speed and effects like the first parkour; gates, slide, chandelier, water; wall run seen from behind; blur, warp, dust, shakes; RUN held until the last scene; darker and more serious.
+
+**New**
+- `scripts/draft23/d23_rush.gd` (D23Rush): blur, warp, speed lines, dark corners, trails, landing push, short freeze (`hit`), dust (`puff`, `skid`), stone and splinters (`chips`), bent air (`wave`), a weak cold light over Player 1 (`light`). `shaders/d23_rush.gdshader`.
+- `shaders/d23_flood.gdshader`: water whose rim lies on the floor.
+
+**Changed**
+- `d23_film.gd`: RUN (`runs`, `_hold_run`, `run` in a step = the stretches where he must run). Without it the step slows down almost to a stop, then begins again. Camera that only follows him along the corridor ("z"), lean, `bump`.
+- `d23_ask.gd on_left`: the timed button is on the left while RUN is on the right.
+- `d23_poses.gd`: moves slide, cower, crush, crushed.
+- `d23_place.gd`: thick gates that jam, fall and bounce (`gate`, `gate_fall`), heavy chandelier on a rope (`drop_chandelier`), crater, lamps go out, new water, darker materials.
+- `d23_jailer.gd _beats`: run 9.4 m/s; hurdle, table roll, wall run right -> left -> side flip -> roll, ledge catch, slide under the falling gate, chandelier onto four men, flip down from the beam.
+
+**Config**: new `[d23_rush]`; `[d23_film] run_button, run_hint, run_least, run_grace, shake, punch`; `[d23_place] light, ambient, brightness, color, contrast, water_net`.
+
+**Checked**: every step in pictures. Measured: hips 0.23 to 0.40 m above the floor in the slide, every joint under the gate's edge; joints 5 cm or more inside the walls in the wall run; over the crate; crushed men 0.15 to 0.44 m above the floor. Each timed button missed once: only that step again. RUN let go in all eight running steps: step again after 1.6 to 3.9 s; with the W key held it goes on. Palace -> event -> back; about 165 fps on the laptop (HIGH).
+**Not checked**: by hand, sound by ear, touch, LOW, phone. After the last change of RUN the missed-button test was not run again.
+
+**If something looks wrong**: too dark or bright -> `[d23_place] brightness, light, ambient`; colours -> `color`; too much blur -> `[d23_rush] blur, always, warp`; shakes -> `[d23_film] shake`; RUN too strict -> `run_grace`; feet in the wall -> `r1` in step wallrun; water edge -> `d23_flood.gdshader rim`; hard end of the falling water -> `foot` in `d23_fall.gdshader`.
+**For a phone, heaviest first**: `[d23_rush] blur` (already off on LOW), `wave`, `dust, skid, bits`, `trail`; `[d23_place] water_net, spray, links, light`.
+
+## 2026-12-24 — Draft 23, step 3: event 2 "The Great Escape", the whole chase up to Arjun (not committed)
+
+From "First floor" to the gunshots after "You're OKAY!!". The run was made longer for the ten moves of the user's video (6:08 to 6:51); the old moves stay. Camera mostly behind Player 1. RUN is held; 11 timed buttons.
+
+**New files (`scripts/draft23/`)**
+- `d23_escape.gd` (D23Escape, extends D23Jailer): `_ways` = the run as one long track, `_beats` = its steps with cameras, buttons, slow motion, `_chase` = cuts one step out of the track, `_sets` = which rooms are shown and who is armed.
+- `d23_track.gd` (D23Track): builds a track out of moves: run, over, leap, up_wall, up_shaft, hop, dive_roll, dash_bomb, palm_spin, roll_bomb, trapdoor, giant, kong_gainer, swing180, koala.
+- `d23_moves10.gd` (D23Moves10): the ten moves, and `turnshot` / `vortex2` (on his back in the air, firing past his feet), library "ten".
+- `d23_hunt.gd` (D23Hunt): three guards run after them and fire all the time. `_way` = where they run and stop, `_shoot` = a bullet line measured against every body, never nearer than about 0.27 m to a joint.
+- `d23_escape_place.gd` (D23EscapePlace): corridors, dining hall, lab, yard, shaft, balcony, house wall, high roof, crane, glass roof with the bent edge (`_slope`, `lip`), hall, canopies, the island with the poor town (`_city`, `_land`, `_hut`). Glass that breaks: `_pane`, `glass`.
+- `shaders/d23_sea.gdshader`, `shaders/d23_pool.gdshader`; `scenes/test/escape.tscn` + `scripts/test/d23_escape_test.gd` (F6; 1 to 9, 0, -, R).
+
+**The shot in the air** (step "back"): right after the launch SHOOT; he rolls onto his back while still rising, feet a little down towards the roof, the camera goes round with him; eight panes break, four guards fall into the room below, one over the side, one over the lower edge; at the top of the curve he rolls back.
+
+**Changed**: `d22_story.gd _end` (event 2 follows event 1); `d23_film.gd _film` (a camera can go round him: 5th and 6th value of a shot = degrees); `[d23_place] brightness, ambient` a little brighter, this counts for event 1 too.
+**Config**: new `[d23_event2]`, `[d23_hunt]` (enabled, behind, reach, every, past_min, past_max, trails).
+
+**Checked**: every step in pictures, no script errors; each of the 11 timed buttons missed once: only that step again; RUN let go: the step begins again, with W it goes on; palace -> event 1 -> event 2 -> back with his camera and normal speed; on the laptop (HIGH) about 165 fps, at most 105,000 triangles in one picture (limits 1,000,000 / 350,000). Limbs against walls measured: what is left is 1 to 4 pictures long and 0.2 to 0.4 m (a foot at the edge while climbing up, a foot at the front edge of the fourth lab table); the canopies are cloth. Event 1's missed-button test for 4 of its buttons again: fine.
+**Not checked**: by hand, sound by ear, touch, LOW, phone. Gore: no blood in it yet.
+**Still to build**: freeing Vikram and Sameer himself on the first floor; the played rooftop run, the climb with five, five parachutes; blood when gore is on.
+
+**If something looks wrong**: a step too quick or slow -> `[d23_event2] seconds`; guards too near / too loud / too many bullets -> `[d23_hunt] behind, every`; no guards behind them -> `enabled`; bullets look as if they hit -> `past_min` (bigger); the shot in the air -> step "back" in `_beats`, the pose -> `feetaim` in d23_moves10.gd; how high they fly -> `way.go(v(0.9, E.YC, -510.0), 3.9, "", 17.0)` in `_ways`; a friend fills the picture -> `near`.
+**For a phone, heaviest first**: `[d23_event2] shards` (8 panes at once), `[d23_hunt] trails, every`, `[d23_rush] blur, wave`, the sea shader, huts and palms in `_city`, `[d23_place] light`.
+
+## 2026-12-24 — Draft 23, step 4: eight fixes in "The Great Escape" and the scene with the RPG (not committed)
+
+**The eight fixes**
+- Syringes: `d23_escape_place.gd _syringe, needle` (five in the open box, used ones on the floor), `d23_escape.gd _injects`.
+- The crouched spin is gone: `palm_spin` removed from `d23_track.gd`, clips `palmspin`, `trapout` from `d23_moves10.gd`.
+- Fewer clockwise turns: vault with a slide on the table instead (`over("slide", ...)`). Still turning: the shot at the two guards, and once in event 1.
+- The attack on Arjun (step "taken"): a man 1.32 times as big breaks a piece of wall 3.2 x 2.95 m, shoulder into the chest, Arjun folds over it, both through the glass. Path `over_`, clips `spear, braced, speared` in `d23_poses.gd`, wall pane "wall". `[d23_event2] brute`.
+- More fluid: limbs follow later (`d19_moves.gd loose`, only while the new moves are built), stronger landings, `[d23_event2] soft`.
+- Streaks in suit colours for all five after "I'm feeling weird" (step "arjun"): `_streaks`, `[d23_event2] streaks, streak_light`.
+- Bullet camera: the head stays, bullet in the eye, blood behind and a pool: new `d23_gore.gd` (D23Gore), `[d23_gore]`; blood only when gore is on (`D22Wounds.allowed`).
+- Shot at the two guards: his feet towards the camera (`ten/clockshot`, step "clock").
+
+**The scene with the RPG** (steps gate, rpg, rocket, burn; between "dine" and "taken")
+- New `d23_rpg.gd` (D23Rpg): launcher, rocket, smoke, blast, fires. Rooms: `d23_escape_place.gd _solo` (hallway, falling grate, second hallway, street, the wall the rocket opens = pane "rocket", burning rooms). Steps: `d23_escape.gd _rocket_beats`; his way `_alone`; the friends' delay and place `APART`; launcher on the shoulder `_shoulders`. Poses `rp1, rp2, rpaim` in `d23_poses.gd`, clip `divein` in `d23_moves10.gd`.
+- Two new buttons: JUMP (end of "rpg"), SHOOT (step "rocket").
+- Config: new `[d23_rpg]`; enabled = false goes straight from the dining hall to the glass hallway. Lines gate/split/where/rpg/was/dont in `[d23_event2] lines`.
+- Test scene: key = starts at the RPG hallway.
+
+**Checked**: the new and changed steps in pictures, no script errors; all 13 timed buttons missed once: only that step again; RUN let go in "smash" and "rpg": step again, with W it goes on; palace -> event 1 -> event 2 -> back at normal speed; laptop HIGH about 165 fps, slowest frame 25 ms (step "rocket"). Limbs against walls: found and fixed Arjun cutting the corner of the friends' hallway; left are feet 0.2 to 0.4 m in the edge of burning tables for a few pictures.
+**Not checked**: by hand, sound by ear, touch, LOW, phone, gore switched off.
+
+**If something looks wrong**: rocket too close or far from him -> `into` in `_rocket_beats`; the moment of the shot / blast -> `fire, hit_, boom` there; friends too late or early -> `APART`; bricks in front of the tackle -> `_thrown`, `[d23_event2] shards`; fire too bright or big -> `D23Rpg.fire`; head or blood -> `_eye`, `D23Gore.headshot`.
+**For a phone, heaviest first**: `[d23_rpg] flames, fire_smoke, blast, smoke`; `[d23_event2] shards, streaks`; `[d23_gore] burst, spots`.
+
+## 2026-12-24 — Draft 23, step 5: fixes, the rooftops, and waking up in the cell (not committed)
+
+**Film fixes** (`d23_escape.gd`, `d23_poses.gd`, `d23_jailer.gd`, `d23_hunt.gd`)
+- Light streaks begin right after the player is parted from the friends (`_weird`, set in step "gate").
+- Everybody who falls flat gets up slowly, hurt: clips `jl/hurtup`, `jl/hurtback`, 2.5 s (`HURT` in `d23_escape.gd`): after the glass jump, after the tackle, after the canopies; in event 1 the new step "hurt" and step "hold".
+- After the slanted glass jump they leap into the guards with a tackle (`jl/leaptackle`, guards `jl/speared`; step "fence").
+- Step "arjun" (12.3 s): after the talk all five leap off to the next building; then the rooftops.
+
+**Rooftops** (new `d23_roofs.gd` D23Roofs, `[d23_roofs]`)
+- After event 2 the player has control on the roof of the Boss's House. Way: Boss's House, Library, Old Prison, West House, Kitchens, Barracks, sniper tower (`ROUTE`). 50 guards (`guards`); he takes more hits (`tough = 3.0`).
+- Four friends with guns: `D22Mate` (gap, late, slot; `_step_aside` = where they stand), they shoot by themselves (`_process`, `target`, `shoot`): `friend_every`, `friend_hits`, and whoever stands right before him first (`friend_soon`, `_at_him`).
+- Up the tower with four friends (`d22_climb.gd`), five parachutes (`D22Story.lay_again`), glowing GLIDE OUT icon outside the palace (`d22_dive.gd`, `D22Chute.goal`), all five fly out (`_leave`), TO BE CONTINUED (`_title`).
+
+**From the kidnapping into the palace** (new `d23_wake.gd` D23Wake, `d23_palace_scene.gd` D23PalaceScene, `scenes/palace.tscn`, `[d23_wake]`)
+- `D19Blockade._end` calls `D23Wake.go`: black with a title, change of scene (the city is given back), then the cell in the Old Prison: boss talks, gate shuts, BREAK FREE (tap), a guard at the bars: GRAB, key, gate slides open, he is played.
+- The hangar of Draft 21 is no longer in the game; its files and test scene stay. `[d23_wake] enabled = false` brings it back.
+- `d22_walk_test.gd`: `plain` = without test keys and bar. `personality.gd _in_palace` knows the new scene (pause menu: BACK TO THE GAME; SKIP AREA skips the cell).
+
+**Checked** (laptop, HIGH, no script errors): 50 guards; all five roof-to-roof jumps; all 24 tower moves with four friends; five parachutes, GLIDE OUT from the tower's sides, end title; palace -> event 1 -> event 2 -> rooftops (events cut short with stop); cell scene in pictures, both buttons missed, SKIP, walking out, barred window holds; `_end` -> palace started from the city scene. Rooftops 64 to 85 fps with several games open at once.
+**Not checked**: by hand, sound, touch, phone, LOW; the whole game played up to the kidnapping; the balance of the roof fight (without playing he goes down in about 15 s).
+
+**If something looks wrong**: friends in the way of the camera -> `D22Mate._step_aside`; a friend leaps close past the camera at the first landing -> `D22Mate.late`, `[d23_roofs] late`; roof fight too hard or easy -> `[d23_roofs] tough, fight, friend_hits, friend_soon`; cell too dark or bright -> `[d23_wake] light`; places in the cell -> consts at the top of `d23_wake.gd`; black screen with the title stays -> `D23Wake.lift`, `begin`.
+**For a phone, heaviest first**: `[d23_roofs] guards`, `fight men_max / join_most`, `streak_light`; `[d22_streak]`.
+
+## 2026-12-24 — Rooftop fight (Draft 20): camera locked, more room, enemy health light fixed (not committed)
+
+**Causes found**
+- **Camera sideways, 1:** clicking with the mouse on the right half of the screen while it moves (or a thumb sliding there) turned the camera and it only came back 2 s after the last click: with steady clicking never. His moves go by the camera, so he went sideways too.
+- **Camera sideways, 2:** "right" held turned with the camera: he ran in circles, seen from the side. **3:** near the stair house the camera swung up to 120 degrees round him. **4:** it was slow during slow motion and counters.
+- **Health light:** on the roof an enemy falls twice (yard: four times), so "ready for the finisher" took the third colour (yellow) and never blinked green.
+
+**Changed**
+- `scripts/draft4/d4_camera.gd` (only with `behind`): `add_look` ignored (`[d20_roof] cam_drag`), walls bring it nearer and never to his side (`_part`), `_come_behind` at the real pace.
+- `scripts/draft4/d4_player.gd _held_way`: side and back = a direction in the world, taken when pushed (`[d20_roof] hold_way`).
+- Room: `D4Fight.spacing`, `[d20_roof] inner_radius 3.9, outer_radius 7.2, min_gap 2.8` (yard 3.5, 6, 2); `[d20_friends] room 7.5, spare_distance 7, pair_room 5, player_gap 2.6` (`d20_enemy.gd _think`, `d20_friend.gd _apart`).
+- `d4_driver.gd _update_cues`: ready = green blinking; ring round the light that empties with every blow until he falls (`DriverMarkers.show_left`, `shaders/d18_marker.gdshader`, `[d20_roof] health_ring`).
+
+**Checked** (scripted fights of 12 to 26 s in the arena, also at the stair house, with dragging, and with the mini boss): camera more than 45 degrees off at most 0.3 s in a row (that is his quick turn to the next man); ring 6 -> 5 -> ... after each blow, orange, then green; no script errors. **Not checked**: by hand, touch, phone.
+**If something looks wrong**: camera too quick -> lower `cam_turn_far`; too much room -> lower the radii; ring not wanted -> `health_ring = false`.
+
+## 2026-12-24 — Draft 23, step 6: the first floor, he frees Vikram and Sameer himself (not committed)
+
+- New `scripts/draft23/d23_free.gd` (D23Free), `[d23_free]`: between event 1 and event 2 Player 1 walks down a dark row of cells, Arjun and Kiran behind him. OPEN at a gate, FREE HIM at the chair (button or Space); RUN or Shift = faster; dragging turns the camera. The two hurt ones limp after him. The door at the end lets him through only with both; then event 2 begins with step "found".
+- `d23_escape.gd`: `part0`, `play_from()` without a step name begins with it, `_process` hands over to it; SKIP skips only this part. Named steps (test keys 1 to 9) begin as before.
+- **Checked** (laptop, HIGH, no script errors): the whole part played by a script: too early at the door, both gates, both friends, through the door into event 2; never inside a wall; SKIP; stop; palace -> event 1 -> event 2 -> rooftops. **Not checked**: by hand, sound, touch, phone, LOW.
+- **If something looks wrong**: place or walls -> `build, CELLS, _free` (where he can stand), `_sees` (camera); friends too near -> `[d23_free] gap`, `_follow`; words -> `[d23_free] lines`; camera while he frees them -> `_shot` in `_open_gate, _set_free`. `enabled = false`: event 2 begins with both free, as before.
+- **For a phone**: five lamps in `build` (`y._lamp`) are the only cost.
+
+## 2026-12-24 — DRAFT 23 closed: committed, APK 230
+
+- All entries above marked "not committed" since f3d3965 are in this commit. APK: `build/last_ride_road_phone.apk` (version 230, "Draft 23"), preset "Android Road Phone" in `export_presets.cfg`.
+- Not on a phone yet: all of Draft 23, and everything after APK 220.
+- **To tone Draft 23 down for a phone, heaviest first**: `[d23_roofs] guards` (50 men), `fight`; the screen-reading speed rush `[d23_rush]` and `shaders/d23_rush.gdshader`; flood, pool, sea and waterfall shaders (`shaders/d23_*.gdshader`); the lamps of the rooms (`_lamp` in `d23_place.gd`, `d23_escape_place.gd`, `d23_free.gd`); `[d23_gore]`; friends' light streaks `[d23_roofs] streak_light`; `[d20_roof] health_ring`.

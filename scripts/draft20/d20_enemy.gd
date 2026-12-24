@@ -38,6 +38,7 @@ func setup_rig(who: String, name_: String, body: D4Rig, weapon: String) -> void:
 func _ready() -> void:
 	super()
 	_needed = Config.value("d20_roof", "strikes_needed")
+	markers.ring = bool(Config.value("d20_roof", "health_ring"))
 
 
 ## Over a low thing between him and the one he fights.
@@ -117,6 +118,7 @@ func _step_over(delta: float) -> void:
 	_swing_clock += delta
 	_update_icon()
 	_update_spark()
+	_update_cues(delta)  # (the light goes over it with him)
 	if landed:
 		_land()
 
@@ -195,7 +197,13 @@ func _think(delta: float) -> void:
 	var p := global_position - fight.player.global_position  # the two leave Player 1 room
 	p.y = 0.0
 	if p.length() < f.call("room") and p.length() > 0.05:
-		v += p.normalized() * 1.1
+		v += p.normalized() * lerpf(2.6, 0.6, p.length() / f.call("room"))
+	for o: D20Friend in foe.team.list:  # and the other pairs too
+		if o == foe or o.foe == null or not is_instance_valid(o.foe):
+			continue
+		var gap := (global_position - o.foe.global_position) * Vector3(1, 0, 1)
+		if gap.length() < f.call("pair_room") and gap.length() > 0.05:
+			v += gap.normalized() * 2.0 * (1.0 - gap.length() / f.call("pair_room"))
 	velocity = (_navigate(v, foe, 0.0 if v.is_zero_approx() else delta) + _separation()) * slow * _limp_speed()
 	if over_it():
 		return
