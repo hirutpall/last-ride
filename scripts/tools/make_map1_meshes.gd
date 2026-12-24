@@ -1,6 +1,6 @@
 extends SceneTree
 ## Draft 26: the stops of the first map made in Blender (C:/game DeV/LAST RIDE/blender_map1,
-## export1.py [low], export2.py [low], export3.py, export4.py [low]), turned into Godot meshes and light pictures.
+## export1.py [low], export2.py [low], export3.py, export4.py [low], export5.py [low]), turned into Godot meshes and light pictures.
 ##   Godot --headless --path . --script res://scripts/tools/make_map1_meshes.gd [-- mallige mallige_low]
 ## In: ../blender_map1/export/vastra[_low].json + .bin + _inside.png + _outside.png
 ## Out: assets/models/map1/vastra[_low]_<part>.res, assets/textures/map1/vastra[_low]_inside/_outside.res
@@ -11,7 +11,7 @@ const PICS := "res://assets/textures/map1/"
 
 func _initialize() -> void:
 	var from := ProjectSettings.globalize_path("res://").path_join("../blender_map1/export").simplify_path() + "/"
-	for tag: String in ["vastra", "vastra_low", "mallige", "mallige_low", "cheers", "cheers_low", "raju", "raju_low"] if OS.get_cmdline_user_args().is_empty() else OS.get_cmdline_user_args():
+	for tag: String in ["vastra", "vastra_low", "mallige", "mallige_low", "cheers", "cheers_low", "raju", "raju_low", "toilet", "toilet_low"] if OS.get_cmdline_user_args().is_empty() else OS.get_cmdline_user_args():
 		for p: String in ["_inside", "_outside"]:
 			var im := Image.load_from_file(from + tag + p + ".png")
 			im.convert(Image.FORMAT_RGB8)

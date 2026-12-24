@@ -102,9 +102,16 @@ func bought(index: int) -> void:
 				changing = false
 			_say_bought(index)
 		TOILET:
-			await _dark(func() -> void:
+			var block := get_tree().get_first_node_in_group("d26_toilet") as D26Toilet
+			if block:  # Draft 26: he runs in, the door shuts, he comes out
 				_toilet_message = false
-				main.hud.show_message(""), "door_slam")
+				changing = true
+				await block.use(main)
+				changing = false
+			else:
+				await _dark(func() -> void:
+					_toilet_message = false
+					main.hud.show_message(""), "door_slam")
 			_say_bought(index)
 		_:
 			_say_bought(index)

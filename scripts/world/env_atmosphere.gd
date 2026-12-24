@@ -141,13 +141,18 @@ func _kite_mesh() -> ArrayMesh:
 # objects after a restart, so the dry values are put back when this node
 # leaves the tree (as well as being set again in _ready).
 
+var grey := 0.0  # Draft 26: the sky is at least this far towards rain (D26Toilet)
 var _dry := {}
 var _env: Environment
 var _sky: ProceduralSkyMaterial
 var _sun: DirectionalLight3D
 
 
+var _wet_now := 0.0
+
+
 func set_rain(t: float) -> void:
+	_wet_now = t
 	if _dry.is_empty():
 		var scene := get_parent().get_parent()
 		var world := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
@@ -165,7 +170,7 @@ func set_rain(t: float) -> void:
 			_dry["sun"] = _sun.light_energy
 			_dry["shadow"] = _sun.shadow_opacity
 		_dry["set"] = true
-	t = clampf(t, 0.0, 1.0)
+	t = clampf(maxf(t, grey), 0.0, 1.0)
 	var r := func(key: String) -> Variant: return Config.value("env_rain", key)
 	if _env:
 		_env.fog_density = _dry.fog * lerpf(1.0, float(r.call("fog_mult")), t)
@@ -180,6 +185,13 @@ func set_rain(t: float) -> void:
 		_sun.shadow_opacity = maxf(0.0, _dry.shadow - float(r.call("shadow_softer")) * t)
 
 
+## Draft 26: the sky turns grey before the rain (D26Toilet._turn_grey).
+func set_grey(t: float) -> void:
+	grey = t
+	set_rain(_wet_now)
+
+
 func _exit_tree() -> void:
+	grey = 0.0
 	if not _dry.is_empty():
 		set_rain(0.0)  # back to dry (a restart must never keep a wet sky)

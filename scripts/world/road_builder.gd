@@ -184,6 +184,13 @@ func _build_shops() -> void:
 				add_child(kiosk)
 				kiosk.build(d, counter_side)
 				continue
+			if store == "toilet" and D26Toilet.on():  # Draft 26: made in Blender, own collision
+				var block := D26Toilet.new()
+				add_child(block)
+				block.build(d, counter_side)
+				counter.queue_free()
+				building.queue_free()
+				continue
 			if store == "":
 				_build_shop_front(4 if D18Stops.on() and i == 3 else i, d, counter_side)  # (Draft 18: the pan shop sells the cigarettes)
 			else:
@@ -282,6 +289,8 @@ func _build_scenery() -> void:
 
 
 func _add_tree(distance: float, side: float) -> void:
+	if _lonely(distance, distance):  # Draft 26
+		return
 	var trunk := MeshInstance3D.new()
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.25
@@ -699,6 +708,8 @@ func _rs_box(key: String, d0: float, d1: float, s0: float, s1: float, y0: float,
 ## Adds quad p0-p3 facing `n` to the mesh for colour `key` in the stretch
 ## around distance `d` (wound so it shows from the `n` side).
 func _rs_quad(key: String, d: float, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, n: Vector3) -> void:
+	if _left_out:
+		return
 	var chunk := clampi(int(floorf(d / _rf("chunk_length"))), 0, 99)
 	var id := "%s|%d" % [key, chunk]
 	if not _rs.has(id):
@@ -936,6 +947,19 @@ func _rs_parts(parts: Array, xf: Transform3D, d: float) -> void:
 		_rs_mesh(_color_key(p[0]), d, p[1], xf * (p[2] as Transform3D))
 
 
+## Draft 26: the lonely stretch round the toilet ([d26_toilet] lonely_*): houses, green trees,
+## parked bikes and the blocks behind are worked out as before (so the rest of the street
+## stays the same) but not drawn there.
+var _left_out := false
+
+
+func _lonely(d0: float, d1: float) -> bool:
+	if yard_mode or not (D18Stops.on() and D26Toilet.on() and bool(Config.value("d26_toilet", "lonely"))):
+		return false
+	var at := float(_shops[D18Stops.TOILET])
+	return d1 > at - float(Config.value("d26_toilet", "lonely_before")) and d0 < at + float(Config.value("d26_toilet", "lonely_after"))
+
+
 ## A key for an arbitrary colour in the merged meshes.
 func _color_key(c: Color) -> String:
 	var key := "c_" + c.to_html()
@@ -945,6 +969,8 @@ func _color_key(c: Color) -> String:
 
 ## Adds a primitive mesh, placed by `xf`, to the merged mesh of `key`.
 func _rs_mesh(key: String, d: float, mesh: Mesh, xf: Transform3D) -> void:
+	if _left_out:
+		return
 	var arrays: Array = mesh.surface_get_arrays(0)
 	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
@@ -1095,13 +1121,17 @@ func _build_env_props() -> void:
 func _parked_bike(rng: RandomNumberGenerator, colors: Array, d: float, s: float, yaw: float) -> void:
 	var body: Color = colors[rng.randi() % colors.size()]
 	var parts := VehicleShapes.scooter(body) if rng.randf() < _pf("scooter_share") else VehicleShapes.motorbike(body)
-	street_things.append(Vector2(d, s))  # Draft 19 M8: people walk round it
+	_left_out = _lonely(d, d)  # Draft 26
+	if not _left_out:
+		street_things.append(Vector2(d, s))  # Draft 19 M8: people walk round it
 	# Leaning a little on its stand.
 	var xf := _place(d, s, yaw + rng.randf_range(-0.35, 0.35)) * Transform3D(Basis(Vector3.BACK, rng.randf_range(0.06, 0.12)), Vector3.ZERO)
 	_rs_parts(parts, xf, d)
+	_left_out = false
 
 
 func _big_tree(rng: RandomNumberGenerator, d: float, s: float) -> void:
+	_left_out = _lonely(d, d)  # Draft 26
 	var base := Track.point(d, s)
 	var h := rng.randf_range(4.0, 5.5)
 	var trunk := CylinderMesh.new()
@@ -1121,6 +1151,7 @@ func _big_tree(rng: RandomNumberGenerator, d: float, s: float) -> void:
 		var r := rng.randf_range(1.8, 2.8)
 		var key := "leaf_a" if k % 2 == 0 else "leaf_b"
 		_rs_mesh(key, d, ball, Transform3D(Basis().scaled(Vector3(r, r * 0.55, r)), base + off))
+	_left_out = false
 
 
 func _speed_sign(d: float, s: float) -> void:
@@ -1509,6 +1540,11 @@ func _build_env_frontage() -> void:
 		a0 = l + hw
 	_rs_rect("footpath", a0, _frf("end_at") + 10.0, fp_out, f0, 0.012)
 
+	if D18Stops.on() and D26Toilet.on() and bool(Config.value("d26_toilet", "lonely")):  # Draft 26: dry dust, no grass
+		var at := float(_shops[D18Stops.TOILET])
+		_rs_colors["lonely_dust"] = Config.value("d26_toilet", "dust")
+		_rs_rect("lonely_dust", at - float(Config.value("d26_toilet", "lonely_before")), at + float(Config.value("d26_toilet", "lonely_after")), f0, road_width / 2.0 + clear_strip_width + _rf("wall_offset"), 0.008)
+
 	# Buildings, run by run, no two neighbours alike.
 	var prev_c := -1
 	var prev_n := -1
@@ -1528,7 +1564,9 @@ func _build_env_frontage() -> void:
 			var n := rng.randi_range(int(_frf("storeys_min")), int(_frf("storeys_max")))
 			if n == prev_n:
 				n = rng.randi_range(int(_frf("storeys_min")), int(_frf("storeys_max")))
+			_left_out = _lonely(x, x + w)  # Draft 26
 			_fr_building(rng, x, x + w, n, c, f0, f0 + depth)
+			_left_out = false
 			prev_c = c
 			prev_n = n
 			x += w
@@ -2064,7 +2102,9 @@ func _build_skyline() -> void:
 			var dep := rng.randf_range(_skf("depth_min"), _skf("depth_max"))
 			var near := rng.randf_range(_skf("side_min"), _skf("side_max"))
 			var n := rng.randi_range(int(_skf("storeys_min")), int(_skf("storeys_max")))
+			_left_out = side_sign > 0.0 and _lonely(d, d + w)  # Draft 26
 			_apartment(d, d + w, near, dep, n, side_sign, "sk_wall_%d" % (rng.randi() % walls.size()), rng)
+			_left_out = false
 			d += w + rng.randf_range(_skf("gap_min"), _skf("gap_max"))
 	_flush_roadside("EnvSkyline")
 
