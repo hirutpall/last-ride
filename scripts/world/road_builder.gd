@@ -189,6 +189,11 @@ func _build_shops() -> void:
 					counter.queue_free()
 					building.queue_free()
 					continue
+				if store == "flowers" and D26Mallige.on():  # Draft 26: made in Blender
+					var stall := D26Mallige.new()
+					add_child(stall)
+					stall.build(d, counter_side)
+					continue
 				add_child(D18Stores.build(store, d, counter_side))
 				if store == "toilet":  # no counter there: walk to the door
 					counter.queue_free()

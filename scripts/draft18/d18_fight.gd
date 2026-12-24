@@ -56,7 +56,10 @@ func begin(s: D5Session) -> void:
 	if D18Story.flowers:
 		flowers = D18Props.bouquet()
 		s.add_child(flowers)
-		flowers.hold(p.rig, "r_wrist", D18Stops.c("flowers_hold"))
+		var at: Vector3 = D18Stops.c("flowers_hold")
+		if D26Mallige.on():  # Draft 26: the bigger bouquet, below his raised fist: his face stays free
+			at += Config.value("d26_mallige", "fight_shift")
+		flowers.hold(p.rig, "r_wrist", at)
 	p.locked_attack.connect(_on_attack)
 
 

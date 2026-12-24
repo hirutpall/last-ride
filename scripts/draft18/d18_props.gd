@@ -8,11 +8,20 @@ var _rig: Node3D
 var _offset := Vector3.ZERO
 var falling := false
 var is_bag := false
+var rest := 0.1  # how high its middle lies on the ground
 var _speed := Vector3.ZERO
 var _spin := Vector3.ZERO
 
 
 static func bouquet() -> D18Props:
+	if D26Mallige.on():  # Draft 26: red roses and jasmine in gold paper, made in Blender
+		var p := D18Props.new()
+		var m := D26Mallige.bouquet_mesh()
+		p.add_child(m)
+		m.scale = Vector3.ONE * float(Config.value("d26_mallige", "bouquet_size"))
+		m.position.y = float(Config.value("d26_mallige", "bouquet_grip"))
+		p.rest = float(Config.value("d26_mallige", "bouquet_rest"))
+		return p
 	var s := D18Shapes.new()
 	s.cyl("paper", 0.035, 0.3, Vector3(0, 0.02, 0), "y", 12, 0.13)
 	s.cyl("ribbon", 0.055, 0.045, Vector3(0, -0.06, 0), "y", 12)
@@ -85,7 +94,7 @@ func _process(delta: float) -> void:
 		_speed.y -= 9.8 * delta
 		global_position += _speed * delta
 		rotation += _spin * delta
-		if global_position.y <= 0.1 and _speed.y < 0.0:
-			global_position.y = 0.1
+		if global_position.y <= rest and _speed.y < 0.0:
+			global_position.y = rest
 			rotation = Vector3(PI / 2.0, rotation.y, 0.0)
 			falling = false

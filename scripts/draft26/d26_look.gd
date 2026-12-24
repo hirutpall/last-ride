@@ -1,16 +1,17 @@
 class_name D26Look
 extends SkeletonModifier3D
 ## Draft 26: he stands up straight and looks at somebody (on top of his clip, which lets
-## his head hang). Used while the shopkeeper of stop 1 greets him (D26Vastra.change);
+## his head hang). Used while the shopkeeper of stop 1 greets him (D26Vastra.change)
+## and the flower seller of stop 2 speaks to him (D26Mallige.sell);
 ## [d26_vastra] look_*. Eases in and out by itself.
 ##   var l := D26Look.at(rig, keeper); ...; l.done()
 
-var _who: D4Rig
+var _who: Node3D  # a D4Rig (his face) or any place (the flower seller's head)
 var _on := true
 var _w := 0.0
 
 
-static func at(rig: D4Rig, who: D4Rig) -> D26Look:
+static func at(rig: D4Rig, who: Node3D) -> D26Look:
 	var l := D26Look.new()
 	l.name = "Look"
 	l._who = who
@@ -50,7 +51,7 @@ func _process_modification() -> void:
 	var h := s.find_bone(D4Rig.B + "Head")
 	var pose := s.get_bone_global_pose(h)
 	var turned := pose.basis.orthonormalized() * s.get_bone_global_rest(h).basis.orthonormalized().inverse()
-	var to := (s.global_transform.affine_inverse() * head(_who) - pose.origin - up * 0.08).normalized()
+	var to := (s.global_transform.affine_inverse() * (head(_who as D4Rig) if _who is D4Rig else _who.global_position) - pose.origin - up * 0.08).normalized()
 	var side := up.cross(to).normalized()
 	var want := Basis(side, to.cross(side), to)
 	var q := turned.get_rotation_quaternion().slerp(want.get_rotation_quaternion(), w)

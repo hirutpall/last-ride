@@ -6080,3 +6080,23 @@ Brief: `THE_LAST_RIDE_Blender_Map1_Environment_Brief.md`. Draft 25 was committed
 - **If something looks wrong:** room too bright or orange -> `baked`; windows too bright -> `glow`; he shows beside the curtain -> `_draw_curtain(1.1)` and the curtain's place in `build`; shopkeeper hidden or turned -> `keeper_at`, `keeper_turn`; greeting camera -> `greet_from`, `greet_at`.
 - **Lighter on a phone:** `vastra_inside` smaller first (the room is half of the shop), then `[d19_detail] shop_far`.
 - **Added on the designer's wish ("look up"):** Player 1 stands straight and looks at the shopkeeper while he is greeted: `scripts/draft26/d26_look.gd` (`D26Look.at(rig, who)`, `done()`), used in `D26Vastra.change`; `[d26_vastra] look_time, look_straight`. Checked with pictures on HIGH.
+
+## 2026-12-24 — Map 1 from Blender, stop 2: "Mallige Flowers" made in Blender (approved the same day, see Draft 26.1 below)
+- **What:** open-front stall with a striped awning, board in English and Kannada, marigold and jasmine garlands, buckets of roses, petals in baskets, an elderly seller on a stool, and the bouquet (red roses, white jasmine, gold paper).
+- **Where (outside the game):** `C:\game DeV\LAST RIDE\blender_map1`: `shop2_flowers.py` (stall), `flowers.py` (`rose`, `bucket`, `strand`, `petals`, `bouquet`), `seller.py` (body, head and right arm are separate pieces, so that they can move), `preview2.py` (pictures `renders/shop2_*.png`).
+- **Same place as the present stall** (`D18Stores._flowers`): 8 m wide, front at y = 1, counter 0..1 m, so his walk stays the same.
+- **Triangles:** stall with seller 25,109 on HIGH, 12,963 on LOW; bouquet 2,154 / 1,562.
+- **Still to do after approval:** bake the light, put it in the game with a switch back to the old stall, her line "For the bride, aa? Take the best one, saar!", the new bouquet in his hand, on the seat and in the fight (`D18Props.bouquet`), measure the street. Nothing of this was tested in the game yet.
+
+## 2026-12-24 — Draft 26.1: "Mallige Flowers" is in the game at stop 2 (committed 2026-12-24)
+- **What:** the Blender stall stands in place of the old one. BUY FLOWERS: he steps to the seller, she looks up, nods, holds the bouquet out and says "For the bride, aa? Take the best one, saar!" (3.2 s); then he walks back with it. The new bouquet is used in his hand, on the auto's seat and in the fight.
+- **Where:** `scripts/draft26/d26_mallige.gd` (`D26Mallige`: `build`, `sell`, `_stand`, `_process`, `bouquet_mesh`), shared by later stalls: `scripts/draft26/d26_stall.gd` (`D26Stall`: `piece`, `make`, `look`, `solid`); placed in `RoadBuilder._build_shops`; called from `D18Stops.bought` (1); bouquet: `D18Props.bouquet` and its `rest`, `D18Stops.seated`, `D18Fight`; `D26Look.at` can now look at any place. Settings: `[d26_mallige]`, `[d19_detail] mallige_inside`.
+- **Backup:** `[d26_mallige] enabled = false` = old stall, no seller, old bouquet.
+- **The awning is its own piece:** while the camera is under it only its shadow is drawn (`_process`), else it fills the screen on the way back to the auto.
+- **Changing it:** edit `blender_map1/shop2_flowers.py`, run `export2.py` and `export2.py low` in Blender, then `make_map1_meshes.gd -- mallige mallige_low` in Godot.
+- **Triangles:** stall with seller 25,105 on HIGH, 13,632 on LOW; bouquet 2,154 / 1,562. The old stall was much heavier: at the counter the picture had 164,687, now 100,010 (HIGH) and about 81,000 (LOW).
+- **Street near the stall (35 m), before -> now:** HIGH 871,057 -> 831,808 (limit 1,200,000), LOW 259,299 -> 201,183 (limit 350,000; LOW measured before the last board letters, + 358).
+- **Frame rate, this PC, 1280x720, 35 m, before -> now:** HIGH 183 -> 179, LOW 259 -> 263 (one run each; a few fps are chance). A phone was NOT measured.
+- **Checked:** the visit on HIGH and LOW and with the old stall switched on (stop, counter, buy, line, flowers, back in the auto); the fight's opening on HIGH (bouquet in his hand, kicked away, lies on the road). Compile check clean. Not played: the rest of the fight with the new bouquet lying there.
+- **If something looks wrong:** stall too bright -> `baked`; seller hidden or camera wrong -> `sell_from`, `sell_at`, `he_stands`; bouquet over her face -> `arm_up`, `held_out`; bouquet in his hand -> `bouquet_grip`, `fight_shift`; on the seat -> `seat_shift`; sinks into the road -> `bouquet_rest`; awning missing -> `_process` in `d26_mallige.gd`.
+- **Lighter on a phone:** `mallige_inside` smaller first (most of the stall is in it), then `[d19_detail] shop_far`.

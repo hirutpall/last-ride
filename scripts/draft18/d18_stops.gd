@@ -17,7 +17,7 @@ var _held: D18Props
 var _seat: Array[D18Props] = []
 var _black: ColorRect
 var _toilet_message := false
-var changing := false  # he is in the clothes store (tests read it)
+var changing := false  # he is in the clothes store / the flower seller speaks (tests read it)
 
 
 static func on() -> bool:
@@ -75,6 +75,11 @@ func bought(index: int) -> void:
 			_say_bought(index)
 		1:
 			D18Story.flowers = true
+			var stall := get_tree().get_first_node_in_group("d26_mallige") as D26Mallige
+			if stall:  # Draft 26: the seller holds the bouquet out to him
+				changing = true
+				await stall.sell(main)
+				changing = false
 			_carry(D18Props.bouquet(), "r_wrist", c("flowers_hold"))
 			_say_bought(index)
 		2:
@@ -125,6 +130,8 @@ func seated() -> void:
 	p.position = c("bag_seat") if is_bag else c("flowers_seat")
 	if not is_bag:
 		p.rotation = Vector3(-1.2, 0.5, 0.0)
+		if D26Mallige.on():  # Draft 26: the new bouquet is bigger: clear of his arm
+			p.position += Config.value("d26_mallige", "seat_shift")
 	_seat.append(p)
 
 
