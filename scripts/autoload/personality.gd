@@ -48,6 +48,10 @@ var _icon: LevelIcon
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # the pause menu works while paused
 	_build_ui()
+	if not "--script" in OS.get_cmdline_args() and not "-s" in OS.get_cmdline_args():   # (tests start what they like)
+		(func() -> void:
+			await get_tree().process_frame
+			D24Auto.offer(get_tree())).call_deferred()
 
 
 ## A new game: back to Civilian (main.gd _ready, and the test arena).
@@ -344,6 +348,8 @@ func _on_island() -> bool:
 ## Draft 24 (testing): to the island, or from there back to the start of the game.
 func _island() -> void:
 	var back := _on_island()
+	if back:
+		D24Auto.leaving(get_tree())
 	get_tree().paused = false
 	_pause_panel.visible = false
 	if back:
@@ -357,6 +363,7 @@ func _island() -> void:
 
 ## Draft 22 (testing): to the palace, or from there back to the start of the game.
 func _palace() -> void:
+	D24Auto.leaving(get_tree())
 	var to := "res://scenes/main.tscn" if _in_palace() else str(Config.value("d22_test", "scene"))
 	get_tree().paused = false
 	_pause_panel.visible = false

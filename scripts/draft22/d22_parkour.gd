@@ -396,5 +396,5 @@ func play(list: Array, d: Vector3) -> void:
 			if m.has("each"):
 				(m["each"] as Callable).call(k), 0.0, 1.0, secs)
 		await tw.finished
-		if float(was[2]) < -1.0 and not str(m.get("clip")) in ["roll", "rollout"]:  # down on his feet
+		if float(was[2]) < -1.0 and not m.has("air") and not str(m.get("clip")) in ["roll", "rollout"]:  # down on his feet
 			walk.touch_down(-float(was[2]))

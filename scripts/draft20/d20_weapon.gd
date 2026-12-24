@@ -574,6 +574,25 @@ func holding() -> bool:
 	return held or Input.is_action_pressed("block") or (_button and (_button.get_parent() as TouchButton).held)
 
 
+## Whom he holds the stick against: who strikes at him now, else the man he fights.
+func threat() -> Node3D:
+	var least := 3.0
+	var best: Node3D = null
+	for d: Node3D in fight.drivers:
+		if d is D4Driver and d.state == D4Driver.State.SWING and not d._swing_done:
+			var far := D4Player.flat_distance(d.global_position, player.global_position)
+			if far < least:
+				least = far
+				best = d
+	if best == null:
+		best = player.foe()
+	if best == null:
+		best = fight.nearest_driver(player.global_position)
+		if best and D4Player.flat_distance(best.global_position, player.global_position) > 6.0:
+			best = null
+	return best
+
+
 func block() -> void:
 	player._stop_tween()
 	var near := fight.nearest_driver(player.global_position)

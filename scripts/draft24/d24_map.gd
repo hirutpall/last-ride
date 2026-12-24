@@ -14,6 +14,7 @@ var garage: D24Garage
 var quests: D24Quests
 var shops: D24Shops
 var treasure: D24Treasure
+var robotics: D24Robotics      # (null = no such store)
 var target := Vector3.INF      # his own mark
 var hidden := false            # scenes
 var line_: PackedVector3Array = []
@@ -99,7 +100,7 @@ func say(s: String) -> void:
 func heal() -> void:
 	if get_tree().paused:
 		return
-	if garage.driving == null and walk.busy:
+	if garage.driving == null and walk.busy and not (watch.jet and watch.jet.state == D24Jet.State.AIR):
 		return
 	if (watch.sniper as D24Nurse).medkit():
 		D24Save.put("medkits", (watch.sniper as D24Nurse).medkits)
@@ -146,14 +147,16 @@ func _process(delta: float) -> void:
 	if _big.visible:      # (the pause menu has let the game go on)
 		_big.visible = false
 	_word_t -= delta
-	_word.visible = watch.first == null or watch.first.now == ""   # (the hint of a new move stands there)
+	_word.visible = (watch.first == null or watch.first.now == "") and (watch.jet == null or watch.jet._show == "")   # (the hint of a new move stands there)
 	if _word_t <= 0.0 and _word.text != "":
 		_word.text = ""
-	var show_ := not hidden and not watch.story.talking and not shops.is_open()
+	var show_ := not hidden and not watch.story.talking and not shops.is_open() and not (robotics and robotics.is_open()) and not (watch.jet and watch.jet.state == D24Jet.State.DEAD)
 	_draw_on.visible = show_ and not _big.visible
 	if not _draw_on.visible:
 		return
 	var far := _m("radius") * (1.0 if garage.driving == null else 1.0 + 0.6 * clampf(absf(garage.driving.speed) / 12.0, 0.0, 1.0))
+	if watch.jet and watch.jet.on():
+		far *= 1.5 + 1.2 * clampf(watch.jet.v.length() / 45.0, 0.0, 1.0)
 	_far = lerpf(_far, far, 1.0 - exp(-2.0 * delta))
 	_mat.set_shader_parameter("span", Vector2.ONE * _far / ALL.size)
 	_mat.set_shader_parameter("at", (Vector2(walk.at.x, walk.at.z) - ALL.position) / ALL.size)
@@ -188,6 +191,8 @@ func _icons() -> Array:
 	var out: Array = []    # [place, kind, always at the rim]
 	for p in shops.places:
 		out.append([p, "shop", false])
+	if robotics:
+		out.append([D24Robotics.MID, "jet", D24Jet.owned_now == 0])
 	for i in quests.open_():
 		out.append([quests.rebels[i].position, "rebel", true])
 	for i in watch.island.yards.size():
@@ -275,6 +280,11 @@ func _icon(on: Control, p: Vector2, kind: String, k: float) -> void:
 		"shop":
 			on.draw_rect(Rect2(p - Vector2(8, 2.6) * k, Vector2(16, 5.2) * k), Color(0.2, 1.0, 0.45))
 			on.draw_rect(Rect2(p - Vector2(2.6, 8) * k, Vector2(5.2, 16) * k), Color(0.2, 1.0, 0.45))
+		"jet":
+			on.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -10) * k, p + Vector2(4, -4) * k, p + Vector2(4, 5) * k, p + Vector2(-4, 5) * k, p + Vector2(-4, -4) * k]), Color(0.35, 0.88, 1.0))
+			on.draw_colored_polygon(PackedVector2Array([p + Vector2(-3, 6) * k, p + Vector2(3, 6) * k, p + Vector2(0, 11) * k]), Color(1.0, 0.5, 0.1))
+			on.draw_colored_polygon(PackedVector2Array([p + Vector2(4, 0) * k, p + Vector2(8, 6) * k, p + Vector2(4, 5) * k]), Color(0.35, 0.88, 1.0))
+			on.draw_colored_polygon(PackedVector2Array([p + Vector2(-4, 0) * k, p + Vector2(-8, 6) * k, p + Vector2(-4, 5) * k]), Color(0.35, 0.88, 1.0))
 		"rebel":
 			on.draw_circle(p, 9.0 * k, Color(0.25, 0.75, 1.0))
 			on.draw_string(_font, p + Vector2(-5, 7) * k, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, int(20 * k), Color.BLACK)
@@ -323,7 +333,7 @@ func _make_big() -> void:
 
 
 func open(yes: bool) -> void:
-	if yes and (hidden or watch.story.talking or shops.is_open() or walk.busy and garage.driving == null):
+	if yes and (hidden or watch.story.talking or shops.is_open() or robotics and robotics.is_open() or walk.busy and garage.driving == null and not (watch.jet and watch.jet.state == D24Jet.State.AIR)):
 		return
 	_big.visible = yes
 	get_tree().paused = yes
@@ -379,6 +389,10 @@ func _draw_big() -> void:
 	for e: Array in [["home", 0], ["rebel", 1], ["mafia", 2], ["shop", 3], ["box", 4]]:
 		_icon(_big_draw, Vector2(60, y), e[0], 1.4)
 		_text(_big_draw, Vector2(92, y + 9), str((Config.value("d24_map", "words") as Array)[e[1]]), 25, Color.WHITE)
+		y += 52.0
+	if robotics:
+		_icon(_big_draw, Vector2(60, y), "jet", 1.4)
+		_text(_big_draw, Vector2(92, y + 9), _s("word_jet"), 25, Color.WHITE)
 		y += 52.0
 	_big_draw.draw_circle(Vector2(60, y), 7.0, Color(0.45, 0.75, 1.0))
 	_text(_big_draw, Vector2(92, y + 9), str((Config.value("d24_map", "words") as Array)[5]), 25, Color.WHITE)

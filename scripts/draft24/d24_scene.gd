@@ -10,6 +10,9 @@ var watch: D24Watch
 var garage: D24Garage
 var people: D24People
 var shops: D24Shops
+var robotics: D24Robotics
+var jet: D24Jet
+var auto: D24Auto
 var treasure: D24Treasure
 var crew: D24Crew
 var quests: D24Quests
@@ -72,8 +75,19 @@ func _ready() -> void:
 		moves = D24Moves.new()
 		add_child(moves)
 		moves.begin(walk)
+	if D24Jet.allowed():
+		jet = D24Jet.new()
+		add_child(jet)
+		jet.begin(watch)
+		if moves:
+			moves.pushed.connect(jet.pushed_off)
+	if D24Robotics.allowed() and jet:
+		robotics = D24Robotics.new()
+		add_child(robotics)
+		await robotics.begin(watch, jet)
 	map = D24Map.new()
 	add_child(map)
+	map.robotics = robotics
 	map.begin(watch, garage, quests, shops, treasure)
 	(watch.sniper as D24Nurse).medkits = int(D24Save.value("medkits", int(Config.value("d24_health", "first"))))
 	for y: int in D24Save.value("yards", []):
@@ -105,6 +119,10 @@ func _ready() -> void:
 		if story:
 			story.settle()
 		cover.queue_free()
+	if D24Auto.allowed():
+		auto = D24Auto.new()
+		add_child(auto)
+		auto.begin(self)
 	watch.blind = false
 	_hints()
 

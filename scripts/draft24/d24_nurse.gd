@@ -83,4 +83,11 @@ func _fall(text := "lost_text") -> void:
 		await get_tree().physics_frame   # (D22Walk comes to an end with the ride first)
 		if _down:
 			return
+	var j: D24Jet = (watch as D24Watch).jet
+	if j and j.on():
+		j.throw_out()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		if _down:
+			return
 	super(text)

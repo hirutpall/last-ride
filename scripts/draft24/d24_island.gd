@@ -17,6 +17,9 @@ var yards: Array = []        # {block, rect, gate} of the mafia (and the port)
 var rebels := {}             # "garage", "fisher", "lorry", "roof", "safe", "driver" -> place
 var safe_roof := Vector3.ZERO
 var _town: ShaderMaterial
+var shore: StaticBody3D      # the wall before the sea: only for those on foot and in vehicles
+var air_body: StaticBody3D   # solid only for him who flies (D24Jet.SKY): what nobody could reach before
+var _sky_air: Environment
 var _sheds: Array[Rect2] = []   # a roof over his head: not at full speed there
 var _palms: Array = []
 
@@ -53,8 +56,16 @@ func build() -> void:
 	_start()
 	_box("", Vector3(-190, -1, -165), Vector3(190, 0, 165), "")
 	routes.open(0, D24Plan.AREA)
-	_shore_wall()
 	_end("ground")
+	_start()
+	_shore_wall()
+	shore = _body
+	_end("shore")
+	air_body = StaticBody3D.new()
+	air_body.name = "Air"
+	air_body.collision_layer = D24Jet.SKY
+	air_body.collision_mask = 0
+	add_child(air_body)
 	_earth()
 	await get_tree().process_frame
 	for i in D24Plan.BLOCKS.size() * 6:
@@ -78,7 +89,10 @@ func build() -> void:
 	_end("palace")
 	_start()
 	_edge_of_town()
+	if D24Robotics.allowed():
+		D24Robotics.build(self)
 	_end("edge")
+	_air_shapes()
 	_plant_palms()
 	_sea()
 	await get_tree().process_frame
@@ -160,6 +174,7 @@ func _lamp(at: Vector3, r: float, level: int, cold := false, post := false) -> v
 func _wall_lamp(at: Vector3, out: Vector3, r := 2.2, cold := false) -> void:
 	_out.box("iron", Vector3(0.05, 0.05, 0.05) + out.abs() * 0.6, at + out * 0.3 + Vector3.UP * 0.2)
 	_lamp(at + out * 0.6, r, 0, cold)
+	juts.append({"p": Vector3(at.x, 0, at.z), "out": out, "half": 0.12, "low": at.y - 0.1, "high": at.y + 0.3, "deep": 0.65, "step": false})
 
 
 static func _c3(v: Vector2, y := 0.0) -> Vector3:
@@ -270,11 +285,11 @@ func _shore_wall() -> void:
 
 func _sea() -> void:
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/d23_sea.gdshader")
+	mat.shader = load("res://shaders/d24_sea.gdshader")
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := 72
-	var rings := [[0.95, 0.9], [0.985, 1.0], [1.06, 0.75], [1.25, 0.2], [1.6, 0.0], [6.0, 0.0]]
+	var rings := [[0.95, 0.9], [0.985, 1.0], [1.03, 0.8], [1.09, 0.4], [1.2, 0.0], [1.6, 0.0], [6.0, 0.0]]
 	for r in rings.size() - 1:
 		for i in n:
 			var p: Array = []
@@ -311,8 +326,47 @@ func air() -> Environment:
 	e.fog_light_color = Color(0.03, 0.045, 0.085)
 	e.fog_density = n_("fog")
 	e.fog_sky_affect = 0.0
+	_sky_air = e
 	return e
 
+
+## Up in the air the night is clearer. k: 0 on the ground .. 1 high up.
+func fog(k: float) -> void:
+	if _sky_air:
+		_sky_air.fog_density = lerpf(n_("fog"), n_("fog_high"), k)
+
+
+## Solid for him who flies: [size, middle].
+func _solid(size: Vector3, at: Vector3) -> void:
+	var c := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = size
+	c.shape = s
+	c.position = at
+	air_body.add_child(c)
+
+
+## What stands about high up or beyond the walls and was only a picture until somebody could fly there.
+func _air_shapes() -> void:
+	var z := -112.0
+	for e: Array in [[-48, 24, 13], [-20, 20, 17], [10, 26, 14], [42, 22, 12]]:   # the closed palace
+		_solid(Vector3(e[1], e[2], 14), Vector3(e[0], e[2] / 2.0, z - 13))
+	for x: float in [-34.0, 26.0]:
+		_solid(Vector3(6, 28, 6), Vector3(x, 14, z - 14))
+	for l in lamps:
+		if l["post"]:
+			_solid(Vector3(0.25, l["at"].y + 0.3, 0.25), Vector3(l["at"].x, (l["at"].y + 0.3) / 2, l["at"].z))
+	for e: Array in _palms:
+		_solid(Vector3(3.0, 1.8, 3.0) * e[1], (e[0] as Vector3) + Vector3.UP * 7.4 * e[1])
+		_solid(Vector3(0.4, 7.0 * e[1], 0.4), (e[0] as Vector3) + Vector3.UP * 3.5 * e[1])
+	for e: Array in _air_list:
+		_solid(e[0], e[1])
+
+
+## What sticks out of the walls without being solid: awnings (one can step on them: `step`), lamps. D24Moves runs up the
+## walls beside it: {p: on the wall at the ground, out, half: width to each side, low, high, deep, step}
+var juts: Array[Dictionary] = []
+var _air_list: Array = []     # [size, middle], noted while it is built (_port)
 
 # --- the blocks ------------------------------------------------------------------------------------------------------------
 
@@ -415,6 +469,7 @@ func _front(m: Vector3, out: Vector3, half: float, y: float, road: bool, shop: b
 			_at("stone", p + out * 0.25, out, 0.5, 1.3, 0.16, "in", false)
 			if _rng.randf() < 0.6:
 				_out.box(["tin", "tinb", "tinr"][_rng.randi_range(0, 2)], s.abs() * 2.2 + out.abs() * 0.95 + Vector3.UP * 0.04, p + out * 0.45 + Vector3.UP * 2.62, Basis(s, 0.22 * (1.0 if true else 0.0)))
+				juts.append({"p": p, "out": out, "half": 1.1, "low": 2.45, "high": 2.8, "deep": 0.95, "step": true})
 			if _rng.randf() < n_("door_lamps"):
 				_wall_lamp(p + Vector3.UP * 2.95 + s * 0.9, out, 2.1, _rng.randf() < 0.35)
 		elif _rng.randf() < (0.8 if road else 0.45):
@@ -450,6 +505,7 @@ func _shop_front(m: Vector3, out: Vector3, half: float, i: int) -> void:
 			_at("tin", p, out, 0.12, 2.4, 2.4, "out", false)
 		_at(["ad1", "ad2", "boxr", "boxb", "boxg"][_rng.randi_range(0, 4)], p + Vector3.UP * 2.75, out, 0.18, 2.7, 0.75, "out", false)
 		_out.box(["cloth1", "cloth2", "cloth3", "tarp"][_rng.randi_range(0, 3)], s.abs() * 2.6 + out.abs() * 1.1 + Vector3.UP * 0.03, p + out * 0.55 + Vector3.UP * 2.6, Basis(s, 0.25))
+		juts.append({"p": p, "out": out, "half": 1.35, "low": 0.0, "high": 3.5, "deep": 1.12, "step": true})
 		if open_ and _rng.randf() < 0.7:
 			_lamp(p + out * 1.0 + Vector3.UP * 2.35, 1.9, 0, _rng.randf() < 0.5)
 		u += 3.1
@@ -541,6 +597,7 @@ func _tic(at: Vector3, d: Vector3, to: Rect2) -> void:
 
 
 func _tree(p: Vector3) -> void:
+	_air_list.append([Vector3(4.4, 2.6, 4.4), p + Vector3.UP * 4.4])
 	_out.cyl("bark", 0.42, 3.2, p + Vector3.UP * 1.6, "y", 8, 0.26)
 	_box("", p - Vector3(0.3, 0, 0.3), p + Vector3(0.3, 3.4, 0.3), "")
 	for k in 46:
@@ -639,6 +696,7 @@ func _temple(r: Rect2) -> void:
 		var w := 3.4 - k * 0.48
 		var b := y + 3.35 + k * 1.05
 		_box(["wall3", "wall5", "wall1"][k % 3], c + Vector3(-w, b, -w - 1), c + Vector3(w, b + 1.05, w - 1), "out", k < 2)
+		_air_list.append([Vector3(w * 2, 1.05, w * 2), c + Vector3(0, b + 0.52, -1)])
 		for q in 7 - k:
 			var u := lerpf(-w + 0.3, w - 0.3, q / maxf(6.0 - k, 1.0))
 			_out.box(["cloth1", "cloth2", "cloth3", "ting"][(q + k) % 4], Vector3(0.34, 0.75, 0.2), c + Vector3(u, b + 0.5, w - 0.95))
@@ -879,10 +937,12 @@ func _port() -> void:
 	_out.cyl("iron", 0.12, 7.0, b + Vector3(-5, 6.0, 0), "y", 6)
 	_out.box("red", Vector3.ONE * 0.3, b + Vector3(-5, 9.6, 0))
 	_out.box("greenl", Vector3.ONE * 0.25, b + Vector3(-15, 3.4, -2.5))
+	_air_list.append_array([[Vector3(34, 5, 7), b + Vector3(-1, 0.6, 0)], [Vector3(9, 3.2, 5.4), b + Vector3(8, 4.5, 0)], [Vector3(5, 2.4, 4.4), b + Vector3(9, 7.3, 0)], [Vector3(0.4, 7, 0.4), b + Vector3(-5, 6.0, 0)]])
 	# Two cranes.
 	for x: float in [-34.0, 56.0]:
 		for q: Vector3 in [Vector3(-2.5, 0, 0), Vector3(2.5, 0, 0)]:
 			_box("boxy", Vector3(x, 0, 117) + q - Vector3(0.3, 0, 0.3), Vector3(x, 15, 117) + q + Vector3(0.3, 0, 0.3), "out")
+		_air_list.append_array([[Vector3(1.1, 1.1, 26), Vector3(x, 15.4, 121)], [Vector3(0.2, 8, 0.2), Vector3(x, 11, 130)]])
 		_out.box("boxy", Vector3(1.1, 1.1, 26), Vector3(x, 15.4, 121))
 		_out.box("iron", Vector3(0.06, 8, 0.06), Vector3(x, 11, 130))
 		_out.box("red", Vector3.ONE * 0.4, Vector3(x, 16.3, 134))

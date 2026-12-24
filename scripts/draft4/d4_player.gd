@@ -297,7 +297,7 @@ func move_direction() -> Vector3:
 		way_held = false
 		_way_on = false
 		return Vector3.ZERO
-	if hold_way and view:
+	if hold_way and view and not facing_foe:
 		return _held_way(input)
 	var basis := view.global_transform.basis if view else Basis.IDENTITY
 	var forward := -basis.z
@@ -331,6 +331,8 @@ func _held_way(input: Vector2) -> Vector3:
 
 func _physics_process(delta: float) -> void:
 	state_time += delta
+	if legs != 0.0 and (state != State.FREE or not facing_foe or velocity.length() < 0.1):
+		legs = move_toward(lerp_angle(legs, 0.0, 1.0 - exp(-14.0 * delta)), 0.0, delta * 0.3)
 	_since_last_strike += delta
 	_dash_ready_in = maxf(_dash_ready_in - delta, 0.0)
 	_d7_join_running_chain()  # Draft 7: attackers join while the counter-strikes run
@@ -378,12 +380,16 @@ func _physics_process(delta: float) -> void:
 			_process_counter(delta)
 		State.BLOCK:
 			velocity = Vector3.ZERO
+			if weapon:                    # (as long as he holds the block he keeps turning to them)
+				_turn_to(weapon.threat(), _n.turn_speed, delta)
 			if weapon == null or not weapon.blocking():
 				_finish()
 		State.HIT:
 			velocity = Vector3.ZERO
 			if watch_near > 0.0 and not held and rig.current().begins_with("hit"):
 				_turn_to(foe(), _n.turn_speed, delta)
+			elif watch_near > 0.0 and rig.current() == "player_get_up":
+				_turn_to(foe(), 4.0, delta)
 			if state_time >= _n.hit_stun:
 				_finish()
 	if state != State.STRIKE and state != State.EXECUTE:  # (Draft 6: the execution places him exactly)
@@ -399,6 +405,11 @@ func _process_free(delta: float) -> void:
 		return
 	var dir := move_direction()
 	var running: bool = dir.length() > _n.run_from_stick
+	if _lock_on(dir, running, delta):
+		dir = move_direction()
+		if not (parkour and absf(angle_difference(rotation.y, atan2(-dir.x, -dir.z))) < 0.9 and parkour.over_things(dir, running, delta)):
+			_step_round(dir, running, delta)
+		return
 	if parkour and parkour.on_run(dir, running, delta):
 		return  # Draft 20: he sprints, or goes over something
 	velocity = dir.normalized() * (_n.run_speed if running else _n.walk_speed) if dir.length() > 0.05 else Vector3.ZERO
@@ -410,6 +421,57 @@ func _process_free(delta: float) -> void:
 		if watch_near > 0.0 and fight:
 			_turn_to(foe(), _n.turn_speed, delta)
 		_play_loop("fight_idle")
+
+
+## Roof ([d20_lock]): near a man he always faces him; the stick only makes him step round him, to him
+## or back (before, he turned wherever the stick pointed, also with a thumb only resting on it, and
+## stood sideways to the man). Pushed away from him for `flee` seconds he turns and runs.
+var facing_foe := false
+## How far his legs are turned to where he steps (radians); D20Contact turns the hips by it.
+var legs := 0.0
+var _legs_back := false
+var _away := 0.0
+var _fled := false
+
+
+func _lock_on(dir: Vector3, running: bool, delta: float) -> bool:
+	if watch_near <= 0.0 or not Config.has_value("d20_lock", "enabled") or not bool(Config.value("d20_lock", "enabled")):
+		return false
+	var man := foe()
+	var far := flat_distance(man.global_position, global_position) if man else INF
+	if dir.length() <= 0.05:
+		_fled = false
+		_away = 0.0
+		facing_foe = far < float((Config.value("d20_lock", "leave") as Array)[0])
+		return false                  # (he stands: turns to him anyway)
+	if man:
+		var to := man.global_position - global_position
+		var off := absf(angle_difference(atan2(-to.x, -to.z), atan2(-dir.x, -dir.z)))
+		var pull := stick + (Input.get_vector("move_left", "move_right", "move_forward", "move_back") if keyboard_enabled else Vector2.ZERO)
+		var back := pull.y > 0.6 and absf(pull.x) < pull.y      # (the stick itself, not a camera that is still turning)
+		_away = _away + delta if running and back and off > deg_to_rad(110.0) else 0.0
+		if _away > float(Config.value("d20_lock", "flee")):
+			_fled = true
+		elif not back or off < deg_to_rad(60.0):
+			_fled = false
+	var reach: Array = Config.value("d20_lock", "leave" if facing_foe else "near")
+	facing_foe = not _fled and far < float(reach[1 if running else 0])
+	return facing_foe
+
+
+func _step_round(dir: Vector3, running: bool, delta: float) -> void:
+	_turn_to(foe(), _n.turn_speed, delta)
+	var side := angle_difference(rotation.y, atan2(-dir.x, -dir.z))
+	_legs_back = absf(side) > deg_to_rad(80.0 if _legs_back else 110.0)
+	var want := clampf(angle_difference(PI, side) if _legs_back else side, -deg_to_rad(80.0), deg_to_rad(80.0))
+	legs = lerp_angle(legs, want, 1.0 - exp(-14.0 * delta))
+	velocity = dir.normalized() * (_n.run_speed if running else _n.walk_speed) * (float(Config.value("d20_lock", "back_speed")) if _legs_back else 1.0)
+	var clip := "run" if running else "walk"
+	if weapon:
+		clip = weapon.loop_for(clip)
+	var pace := -1.0 if _legs_back else 1.0
+	if rig.current() != clip or signf(rig.anim.get_playing_speed()) != pace:
+		rig.play(clip, pace)
 
 
 ## The man he fights, within `watch_near` metres (0: nobody): the same one until he is down, too
@@ -449,6 +511,10 @@ func _start_strike() -> void:
 	target = fight.pick_target(self, dir, view)
 	if watch_near > 0.0 and dir.length() <= 0.05 and not is_instance_valid(fight.forced_target):
 		var man := foe()  # the one he faces, not whoever the camera happens to see
+		if man and man.can_be_hit():
+			target = man
+	elif watch_near > 0.0 and not is_instance_valid(fight.forced_target) and (target == null or facing_foe and dir.length() < _n.run_from_stick):
+		var man := foe()  # (a thumb resting on the stick, or nobody that way: the man before him)
 		if man and man.can_be_hit():
 			target = man
 	if watch_near > 0.0 and target:

@@ -103,6 +103,22 @@ func _note(what: String) -> void:
 # --- hooks of D4Player ---------------------------------------------------------------------------------
 
 ## Free and the stick is moved: true if this took over (a vault) or set his run.
+## Locked on to a man (D4Player._lock_on): no sprint, but he still goes over what lies in his way.
+func over_things(dir: Vector3, running: bool, delta: float) -> bool:
+	if not running or roof == null:
+		_run_time = 0.0
+		return false
+	_run_time = minf(_run_time + delta, 0.3)
+	if _run_time <= 0.12:
+		return false
+	var way := dir.normalized()
+	var o := roof.obstacle(player.global_position, way, 1.8)
+	if o.is_empty():
+		return false
+	var how := _which(o, false)
+	return float(o.near) <= float(LEAD[how]) and _vault(o, way, how)
+
+
 func on_run(dir: Vector3, running: bool, delta: float) -> bool:
 	if roof == null and (player.fight.over or player.fight.escaping):
 		return false

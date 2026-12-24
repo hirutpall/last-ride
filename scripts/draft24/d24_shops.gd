@@ -49,6 +49,7 @@ func begin(w: D24Watch, people: D24People) -> void:
 
 func _open_one(m: Vector3, out: Vector3, people: D24People, n: int, alone := false) -> void:
 	var side := out.cross(Vector3.UP)
+	(watch.palace as D24Island).juts.append({"p": m, "out": out, "half": 1.95, "low": 0.0, "high": 4.1, "deep": 0.95, "step": false})
 	var b := D24Boxes.new()
 	b.paint = w_paint()
 	var turn := Basis(Vector3.UP, atan2(-out.x, -out.z))

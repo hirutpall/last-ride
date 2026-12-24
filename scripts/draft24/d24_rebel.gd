@@ -1,7 +1,7 @@
 class_name D24Rebel
 extends D22Mate
 ## Draft 24: a rebel. Stands somewhere in the town until his side quest is done (D24Quests), then follows Player 1 as the
-## friends did in the palace (D22Mate) with a pistol (D24Squad). Who: [d24_quests] rebels.
+## friends did in the palace (D22Mate) with a pistol (D24Squad). Who: [d24_quests] rebels. Black, red and flames: D24Blaze.
 
 var data := {}
 var number_ := 0
@@ -13,8 +13,14 @@ func dress(s: D22Story, i: int, d: Dictionary) -> void:
 	number_ = i
 	data = d
 	name = str(d["name"])
-	rig = clothes(d)
+	var plain := d
+	if D24Blaze.allowed():       # (the scarf and the mask come with it)
+		plain = d.duplicate()
+		plain["scarf"] = false
+	rig = clothes(plain)
 	add_child(rig)
+	if D24Blaze.allowed():
+		D24Blaze.wear(rig, i)
 	give(rig)
 	s.watch.palace.shape_light(rig)
 

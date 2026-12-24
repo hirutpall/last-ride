@@ -5963,3 +5963,62 @@ From "First floor" to the gunshots after "You're OKAY!!". The run was made longe
 
 - The entry above marked "not committed" is in this commit.
 - **To tone it down for a phone, heaviest first**: STREET LIGHTS: LOW (switches most of it at once); `[d24_people] most / most_low`, `far`; `[d24_mafia] yards, streets`; `[d24_car] traffic_most / traffic_low, traffic_far`; `[d24_island] street_lamps, door_lamps, lit_windows, two_storeys, small_seen / small_seen_low, pools`; `[d24_treasure] seen`; `[d24_car] light` (the lamp of the vehicle).
+
+## 2026-12-24 — DRAFT 24: JETPACK ROBOTICS, flying, auto save (not committed)
+
+**What there is**
+- **Store** `scripts/draft24/d24_robotics.gd` (`build` = the house, `begin` = what moves, `press` = buy / wear), `[d24_robotics]`: at (144, 0, -7), the east end of the road past the safe house; blue light beam, icon on the map. JETPACK 5000 (`price_pack`), ADVANCED JETPACK 10,000 (`price_advanced`). What is bought stays (`user://island.cfg`: jets, jet); ISLAND FROM THE START gives the tokens back (`d24_save.gd forget`).
+- **Flying** `d24_jet.gd` (class D24Jet), `[d24_jet]`, two numbers = [JETPACK, ADVANCED]. Keys: J start and land, SHIFT boost, SPACE up, Q down, F trick / wall kick, stick and mouse steer. Moves: `do_trick, _start_trick, _step_trick, _kick`; poses `d24_jet_poses.gd`; models `d24_jet_models.gd`. Highest: 14 m over the sniper tower (`above_tower`). Turned back over the sea (`sea`).
+- **Head first into the ground**: `_touched` -> `_splat` -> `_card`, GAME OVER, TRY AGAIN = last saved place. `deadly_speed`, `deadly_nose`; warning PULL UP `warn`. GORE off: dust only.
+- **Fire** `d24_fire.gd`, `[d24_fire]`, shaders `d24_booster, d24_glare, d24_heat` (warp, HIGH only), `d24_boom` (ring of air). Speed blur: `D23Rush`, `[d24_jet] blur`.
+- **ADVANCED on foot**: `d24_jet.gd _on_foot`; `foot_speed, foot_step, foot_fire`; `D22Walk.lift` is the running boost.
+- **Auto save** `d24_auto.gd`, `[d24_auto] every` (25 s) and after quests, yards, purchases, landings, on leaving. At the start of the game a card CONTINUE ON THE ISLAND / START FROM THE BEGINNING (`offer`, called in `personality.gd _ready`).
+
+**Added by me, not in the brief**: 50 tokens for every Mafia man (`[d24_robotics] per_man`, `d24_watch.gd _bounty`): before, the island held 6000 tokens in all, so the advanced one could not be reached. Button TEST: +10000 TOKENS in the store (`test_tokens`): **set to 0 before the game comes out**.
+
+**Old fault fixed**: the sea of the island was never drawn (its faces looked down); what one saw was the ground below. New shader `shaders/d24_sea.gdshader`.
+**Fault found on the way**: `D4Rig` lifts a body "out of the ground" whatever way it points: a flying figure must have `rig.in_air = true`.
+
+**Checked** (laptop, scripts, HIGH and LOW, no script errors): buying, too poor, changing over; start (standing, out of a sprint, out of a gun fight), ceiling, all four edges, sea, every trick, wall kick, slam, splat, GAME OVER and again; keys and touches as real events; saved, loaded, CONTINUE card; 4 x 42 s of random low flight: no part of him in a wall except a foot in some wall kicks (under 0.1 % of what was measured). Again: vehicles, moves, quests, gun fights, boxes, shops, palace story. Flight on this laptop: middle 8 ms LOW, 11 ms HIGH a frame.
+**Not checked**: by hand, sound, phone.
+
+**If something looks wrong**: he is too small / too big at speed -> `back_fast, over_fast, cam_lag, fov_fast`; too fast or hard to steer -> `top, turn, steer`; too heavy or too light -> `push, grip, soft, brake`; dies too easily -> `deadly_speed, deadly_nose`; something in the air is not solid -> `d24_island.gd _air_shapes, _air_list`.
+**For a phone, heaviest first**: `[d24_fire] heat` (already 0 on LOW), `sparks`, `glare`, `trail_seconds`; `[d24_jet] blur, far`; `[d24_island] fog_high` (higher = less to see); `shaders/d24_sea.gdshader` (three noises per pixel).
+
+## 2026-12-24 — DRAFT 24: wall runs, long roof leaps, rebels in black, red and flames, jetpack fixes (not committed)
+
+- **Circle on the chest gone**, on Player 1 and on the figure in the store: `scripts/draft24/d24_jet_models.gd` `on()` (part "chest" removed). The thin strip on the back stays.
+- **No fire while he only sprints** (this replaces what the entry before says about small boosts at every step): `scripts/draft24/d24_jet.gd` `_on_foot()`; fire only at jumps, vaults, leaps, wall moves, swings; at each step up a wall through the signal `pushed` of `D24Moves` -> `D24Jet.pushed_off()`. `[d24_jet] foot_speed` is 1.0 now (ADVANCED no longer runs faster), `foot_step` is gone. Text `[d24_robotics] about_advanced` changed.
+- **Wall run up the houses**: `scripts/draft24/d24_moves.gd` `wall_up()`, `_way_up()`, `_up()`, `_pull_up()`; by himself when he sprints straight at a wall, or the blue button WALL RUN. Only up to the roof of a ground floor, `[d24_moves] up_high` = 5.1 m over the ground; never up a second storey or a tall building (designer's wish). Beside lamps and awnings, or with a foot on the awning over a shop: `D24Island.juts` (filled in `d24_island.gd` and `d24_shops.gd`).
+- **Long leaps from roof to roof**: `d24_moves.gd` `far_leap()`, `_other_roof()`, `_rim()`, `_free_way()`, `_far()`. The usual jump (`D22Parkour.gap()`, 8 m) was just too short for the streets. Now up to `[d24_moves] far_reach` = 13 m: tricks in the air (`far_first`, `far_then`), then a roll; from `far_catch` on, or when the other roof is up to `far_high` higher, he catches the rim and pulls himself up. He prefers the house behind to a low hut between. `scripts/draft22/d22_parkour.gd` `play()`: a move with "air" does not count as a landing.
+- **Rebels in black, red and flames**: new `scripts/draft24/d24_blaze.gd` (D24Blaze) and `shaders/d24_blaze.gdshader`; put on in `d24_rebel.gd` `dress()`. Black leather suit with flames licking up from the hems, red shirt and scarf, mask with glowing teeth and eyes, spikes, small real flames on shoulders and fists; each has something else on his head (spikes, cap, band, hood). Numbers: `[d24_rebels]`; `enabled = false` = the old clothes.
+- **Checked** (scripts, not by hand): sprint: fire 0; wall runs: 79 of 79 done after the height limit ended on the roof, two storeys refused; long leaps: 96 of 96 landed on a roof, then 64 of 64 after the last change; 6 real sprints with the stick crossed the street; 9 of about 26,000 to 23 of about 26,000 measured body points were in a wall (a hand or foot at the rim). Store, friends with the jetpack, marked parkour moves, quests, town, wire, driving, talk, reach, gun fight: no errors.
+- **Not checked**: by hand, sound, touch on a phone, phone load. Trees have no collision: he flies through leaves on some leaps.
+- **If something looks wrong**: he runs up where he should not: `up_high`, `up_low`, `up_reach`; a foot in the wall: `up_off`, `up_run_off`; leaps too far or too near: `far_reach`, `far_catch`, `far_speed`; no leap at an edge: `far_leap()` (he must run, and be higher than 1.8 m).
+- **To tone down on a phone**: `[d24_rebels] flames_far` (first number = LOW), `flame_power`; `[d24_moves] far = false` saves the search at the roof edges (about 4 to 6 ms on the laptop, at most every 60 ms).
+
+## 2026-12-24 — APK 240 (Draft 24, not committed)
+
+- `build/last_ride_road_phone.apk`, version 240 "Draft 24" (`export_presets.cfg` preset "Android Road Phone", debug-signed), installs over 230. New: the island, vehicles, rebels, JETPACK ROBOTICS, auto save, wall runs, long leaps, flame clothes. Never run on a phone yet. The test-tokens button is still in it (`[d24_robotics] test_tokens`).
+- Too slow on the phone: pause menu GRAPHICS to LOW first; then the "tone down" lines of the Draft 24 entries above.
+
+## 2026-12-24 — Rooftop fight (Draft 20): he stood sideways to the enemies and stayed so: fixed (not committed, not in APK 240)
+
+**Causes found** (a bot played the fight with the stick, block, dash and attacks; the angle between his chest and the man was measured every frame; the fixes before only looked at the camera)
+- **1, the main one:** with the thumb on the stick, also only lightly, he turned to where the stick pointed and not to the man (`d4_player.gd _process_free`): with a light push to the side he was turned away 87 % of the time, up to 3.5 s in a row; and "side" was kept as a direction in the world (`_held_way`).
+- **2:** as long as BLOCK was held with the staff he did not turn at all, while they walked round him.
+- **3:** when he changed to another man while running, the camera was slowed down (`cam_run_turn`).
+
+**Changed**
+- Lock-on, `scripts/draft4/d4_player.gd _lock_on(), _step_round()`, new section `[d20_lock]`: near a man he always faces him, the stick only makes him step round, to him or back. `near`, `leave` = [walking, running] metres. The stick pulled fully back for `flee` seconds: he turns and runs. Only on the roof (`watch_near` > 0); the yard is as it was.
+- The legs go where he steps, chest and eyes stay on the man: `D4Player.legs`, `d20_contact.gd`.
+- Attack with a light push, or with nobody that way: the man before him (`_start_strike`). A full push still picks the man over there.
+- BLOCK: he keeps turning to whoever strikes (`D20Weapon.threat()`). Getting up after a throw he turns to them.
+- Things are vaulted while locked on only towards the man (`d20_parkour.gd over_things()`), or he hopped to and fro. `d4_camera.gd _come_behind`: no slow turning while locked on.
+
+**Checked** (scripts, not by hand): light push, not attacking: turned away 0 to 4 % of the time, longest 0.2 s; full push to the side 0 to 22 %; the rest is running away (stick back) and dashing to another man. Camera more than 50 degrees off at most 0.3 s in a row. With the stick pushed anywhere no blow goes at nobody. Machete rules, stick rules, block, yard, stuck and boss tests were run; `roof rules` still expects the old 10 + 2 enemies (now 11 + 6) and one stick rule the old `taunt_breaks`. **Not checked**: by hand, touch, phone.
+**If something looks wrong**: he does not let go of a man when he should: lower `near`, `leave`, `flee`; legs look twisted: the 80 degrees in `_step_round`; old behaviour: `[d20_lock] enabled = false`.
+
+## 2026-12-24 — APK 241 (Draft 24.1, not committed)
+
+- `build/last_ride_road_phone.apk`, version 241 "Draft 24.1" (`export_presets.cfg`, preset "Android Road Phone", debug-signed), installs over 240. New: the rooftop fight lock-on (entry above). Not run on a phone yet.

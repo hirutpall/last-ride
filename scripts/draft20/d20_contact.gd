@@ -155,6 +155,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	_sq = move_toward(_sq, 1.0 if boxing and not (rig.ragdoll and rig.ragdoll.state != "") else 0.0, delta * 7.0)
 	if _sq > 0.0:
 		_square(sk, deg_to_rad(_f("square_kick" if kick else "square")), smoothstep(0.0, 1.0, _sq))
+	if absf(player.legs) > 0.01:   # he steps round the man: the legs go that way, chest and eyes stay on him
+		_turn(sk, sk.find_bone(B + "Hips"), player.legs)
+		_turn(sk, sk.find_bone(B + "Spine1"), -player.legs)
 	var t := player.state_time - _at
 	var stick: Variant = player.weapon.stick if armed else null
 	if stick:

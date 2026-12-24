@@ -311,7 +311,7 @@ func _come_behind(want: float, delta: float) -> float:
 		rate *= 0.7  # (he turns from one to the next)
 	delta = minf(delta / maxf(Engine.time_scale, 0.05), 0.05)  # (at the real pace, in slow motion too)
 	var step := gap * _ease(rate, delta)
-	if runs and not p.way_held:
+	if runs and not p.way_held and not p.facing_foe:
 		var most := deg_to_rad(_run_turn) * delta * (0.35 if absf(gap) > 2.0 else 1.0)  # (towards the camera: gently)
 		step = clampf(step, -most, most)
 	return wrapf(_yaw + step, -PI, PI)

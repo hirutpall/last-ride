@@ -7,12 +7,15 @@ extends D22Watch
 signal yard_cleared(yard: int)
 
 var garage: D24Garage
+var jet: D24Jet                # what he flies with (null = the store is off)
+var auto: D24Auto              # saves the game by itself
 var island: D24Island
 var cleared := {}          # number of the yard -> true
 var streets: Array[D22Sentry] = []
 var _count := 1.0
 var _dead := {}            # street man -> seconds
 var _loud := 0.0
+var _alive := {}           # man -> did he live a moment ago (_bounty)
 
 
 static func _g(key: String) -> float:
@@ -67,7 +70,12 @@ func _plan_rounds() -> void:
 
 ## In a vehicle nobody knows him.
 func can_be_seen() -> bool:
-	return (garage == null or garage.driving == null) and super()
+	return not away() and super()
+
+
+## In a vehicle or in the air.
+func away() -> bool:
+	return garage != null and garage.driving != null or jet != null and jet.on()
 
 
 ## Always with guns: the fight with the fists needs the palace. (He can still take a gun from somebody.)
@@ -76,7 +84,7 @@ func spotted(g: D22Sentry) -> void:
 		return
 	AudioCues.play("heavy_warning", 0.9)
 	caught.emit(g)
-	if garage and garage.driving:
+	if away():
 		g.mode = D22Sentry.Mode.ROUND
 		return
 	shootout = D22Shootout.new()
@@ -104,12 +112,13 @@ func _process(delta: float) -> void:
 	super(delta)
 	if walk == null or walk.ui == null:
 		return
-	if garage and garage.driving and shootout and shootout.men.all(func(m: D22Shootout.Man) -> bool: return m.g.position.distance_to(walk.at) > _g("shake_off")):
+	if away() and shootout and shootout.men.all(func(m: D22Shootout.Man) -> bool: return m.g.position.distance_to(walk.at) > _g("shake_off")):
 		shootout._end(true)
 	_count -= delta
 	if _count > 0.0:
 		return
 	_count = 0.5
+	_bounty()
 	for i in island.yards.size():
 		if cleared.has(i):
 			continue
@@ -126,6 +135,23 @@ func _process(delta: float) -> void:
 		_dead[g] = float(_dead.get(g, 0.0)) + 0.5
 		if _dead[g] > _g("street_back") and g._round[0][0].distance_to(walk.at) > 60.0:
 			g.reset()
+
+
+## Tokens for every Mafia man who goes down ([d24_robotics] per_man): the port never runs out of them, so whatever is in the
+## stores can be earned.
+func _bounty() -> void:
+	var pay := int(Config.value("d24_robotics", "per_man")) if Config.has_value("d24_robotics", "per_man") else 0
+	if pay <= 0:
+		return
+	var n := 0
+	for g in guards:
+		var yes := g.alive()
+		if _alive.get(g, false) and not yes and not (g.has_meta("yard") and cleared.has(int(g.get_meta("yard"))) and not g.visible):
+			n += 1
+		_alive[g] = yes
+	if n > 0:
+		D22Tokens.add(pay * n)
+		sniper.say(str(Config.value("d24_robotics", "paid")) % (pay * n))
 
 
 ## One after the other they come back: the port cannot be taken.

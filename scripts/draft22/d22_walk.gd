@@ -54,6 +54,7 @@ var scoped := false      # D22Sniper has the camera
 var gun: D22Pistol        # null = there is none
 var on_ladder := false   # (no light trails there)
 var climb: D22Climb      # the moves up the tower, some with the friends (null = none)
+var lift := 1.0           # Draft 24 (D24Jet): the boosters push him along when he runs
 var fighting := false    # a shoot-out (D22Shootout): he does not bend low by himself
 
 var _back := 3.0
@@ -286,6 +287,8 @@ func _step_walk(delta: float) -> void:
 	running = (sprint or _run.held or (keyboard and Input.is_key_pressed(KEY_SHIFT)) or fetching and fighting and _p("fetch_runs") > 0.0) and way.length() > 0.2
 	fast = running and _open and not fetching
 	var want := (D22Parkour.speed() if fast else _p("sprint")) if running else _p("sneak") if bent else _p("walk")
+	if running:
+		want *= lift
 	if dodge:
 		want *= lerpf(1.0, D22Dodge._f("limp_run" if running else "limp_walk"), dodge.limps)
 	_speed = move_toward(_speed, want * way.length(), delta * (16.0 if fast else 14.0))
