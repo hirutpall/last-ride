@@ -55,7 +55,7 @@ func begin(w: D22Walk) -> void:
 	add_child(instinct)
 	instinct.begin(self)
 	if D22Sniper.allowed():
-		sniper = D22Sniper.new()
+		sniper = _new_sniper()
 		add_child(sniper)
 		sniper.begin(self)
 	if D22Pistol.allowed():
@@ -74,6 +74,11 @@ func begin(w: D22Walk) -> void:
 		add_child(first)
 		first.begin(self)
 	safe = {"at": walk.at, "yaw": walk.yaw}
+
+
+## (D24Watch: the player's health without a sniper)
+func _new_sniper() -> D22Sniper:
+	return D22Sniper.new()
 
 
 # --- their rounds ---------------------------------------------------------------------------------------------------
@@ -137,7 +142,7 @@ func _add(rng: RandomNumberGenerator, house: int, l: int, r: Rect2, pair: bool) 
 		if c.x == 9999:
 			continue
 		p = palace.routes.place(l, c)
-		if house < 0 and _in_house(p) or p.distance_to(D22Plan.START) < _f("start_free") or absf(p.x - from.x) + absf(p.z - from.z) < 3.5 and from != Vector3.INF:
+		if house < 0 and _in_house(p) or p.distance_to(palace.start()) < _f("start_free") or absf(p.x - from.x) + absf(p.z - from.z) < 3.5 and from != Vector3.INF:
 			continue
 		if from != Vector3.INF:
 			var w := palace.routes.grids[l].get_id_path(palace.routes.cell(l, from), c)

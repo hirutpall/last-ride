@@ -219,6 +219,8 @@ static func in_library() -> bool:
 
 ## The same places every time; two in the houses with the most guards.
 func _lay_boxes() -> void:
+	if watch.palace.town:  # (D24Watch lays its own)
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_f("seed"))
 	var r := watch.palace.routes

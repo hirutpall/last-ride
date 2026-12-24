@@ -383,7 +383,7 @@ func _title() -> void:
 	dark.modulate.a = 0.0
 	layer.add_child(dark)
 	var words: Array = []
-	for e: Array in [[story._s("end_title"), 72, 0.0], [_s("again"), 26, 190.0]]:
+	for e: Array in [[story._s("end_title"), 72, 0.0], [str(Config.value("d24_island", "tap")) if D24Scene.on() else _s("again"), 26, 190.0]]:
 		var l := Label.new()
 		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		l.offset_top = e[2]
@@ -413,4 +413,7 @@ func _title() -> void:
 		if e is InputEventMouseButton and e.pressed or e is InputEventScreenTouch and e.pressed:
 			D17GameSpeed.reset()
 			AudioCues.stop_all()
-			D22Swap.again(get_tree()))
+			if D24Scene.on():  # Draft 24: they come down in the town
+				D24Scene.go(get_tree())
+			else:
+				D22Swap.again(get_tree()))

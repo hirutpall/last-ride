@@ -34,10 +34,7 @@ static func speed() -> float:
 func outside(p: Vector3) -> bool:
 	if not bool(Config.value("d22_parkour", "enabled")):
 		return false
-	for i in D22Plan.HOUSES.size():
-		if D22Plan.rect(i).has_point(Vector2(p.x, p.z)):
-			return p.y > D22Plan.top(i) - 0.5
-	return true
+	return walk.palace.outside(p)
 
 
 static func auto() -> bool:

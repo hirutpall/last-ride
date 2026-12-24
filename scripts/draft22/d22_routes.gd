@@ -4,8 +4,8 @@ extends RefCounted
 ## anywhere over stairs and ladders. Filled by D22Palace: open(), shut(), link(); then finish().
 
 const CELL := 0.5
-const ORIGIN := Vector2i(-166, -126)
-const SIZE := Vector2i(333, 253)
+static var ORIGIN := Vector2i(-166, -126)   # (D24Island is larger: D24Routes)
+static var SIZE := Vector2i(333, 253)
 const WIDE := 0.34
 
 var grids: Array[AStarGrid2D] = []

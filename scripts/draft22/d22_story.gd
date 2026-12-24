@@ -436,7 +436,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_jump = -1
 	if not alone:
-		if walk.busy or frames.is_empty() or p.distance_to(frames[-1]["p"]) > 0.03:
+		if walk.busy or frames.is_empty() or frames[-1]["busy"] or p.distance_to(frames[-1]["p"]) > 0.03:   # (he stands still after a move: the move is over for them too)
 			_note(walk.busy)
 	for m in mates:
 		if _jump >= base and _jump < base + frames.size() and m.follows and clock - _jump_t > late(m.number) + 0.5 and (m.scripted or m.cur < _jump or not m._path.is_empty()):

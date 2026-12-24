@@ -5939,3 +5939,27 @@ From "First floor" to the gunshots after "You're OKAY!!". The run was made longe
 - All entries above marked "not committed" since f3d3965 are in this commit. APK: `build/last_ride_road_phone.apk` (version 230, "Draft 23"), preset "Android Road Phone" in `export_presets.cfg`.
 - Not on a phone yet: all of Draft 23, and everything after APK 220.
 - **To tone Draft 23 down for a phone, heaviest first**: `[d23_roofs] guards` (50 men), `fight`; the screen-reading speed rush `[d23_rush]` and `shaders/d23_rush.gdshader`; flood, pool, sea and waterfall shaders (`shaders/d23_*.gdshader`); the lamps of the rooms (`_lamp` in `d23_place.gd`, `d23_escape_place.gd`, `d23_free.gd`); `[d23_gore]`; friends' light streaks `[d23_roofs] streak_light`; `[d20_roof] health_ring`.
+
+## 2026-12-24 — DRAFT 24: the island, an open town at night (not committed)
+
+**What there is** (scene `scenes/island.tscn`; the order everything is made in: `scripts/draft24/d24_scene.gd _ready`)
+- **Town**: `d24_plan.gd` (24 blocks, roads, crossings), `d24_island.gd` (houses, port, closed palace, lamps, sea), `d24_routes.gd`; shaders `d24_town`, `d24_ground`, `d24_sky`; `[d24_island]`.
+- **Vehicles**: `d24_car.gd`, `d24_models.gd`, `d24_garage.gd`; `[d24_car]`. 30 parked, 5 driven by townspeople. Keys: W A S D, Space hand brake, H horn, F get out.
+- **Moves by himself at a sprint**: `d24_moves.gd`; `[d24_moves]`: 37 wall jumps, 14 wall runs, 10 bars, 4 wires.
+- **People** `d24_people.gd`, **Mafia** `d24_watch.gd` (4 yards, streets, port that fills up again; `[d24_mafia]`), **rebels** `d24_rebel.gd, d24_crew.gd`, **side quests** `d24_quests.gd` (`[d24_quests] rebels`).
+- **Health** `d24_nurse.gd` (comes back by itself only to 35 %; medkit = U), **shops** `d24_shops.gd` (7), **token boxes** `d24_treasure.gd` (25 = 5000), **maps** `d24_map.gd` (N = big map).
+- **Story** `d24_story.gd`: alley, auto, black-out, roof, port. Texts `[d24_story]`. **Saved** in `user://island.cfg` (`d24_save.gd`).
+- **Way in**: end of the parachutes (`d23_roofs.gd _title`) or pause menu ISLAND (TEST); there also ISLAND FROM THE START (`personality.gd _island, _island_anew`).
+
+**Old bug found and fixed** (palace and rooftops too): after any move of Player 1 (a hit, a dodge, a reload), if he then stood still, his friends stayed inside him and stopped shooting. `d22_story.gd _physics_process`: the end of a move is now noted on the trail.
+
+**Checked** (laptop, scripts, no script errors): all 5 kinds of vehicles driven, 6 kinds driven wildly (never in a wall); all 65 marked moves end where they should and never pass through anything (posts of street lamps, one upper floor, two crates were in the way: moved); four quests, too late, changing over; saving and coming back; every box opened, every box, shop and rebel can be reached; buying, medkit, shot down while driving; map + pause; both scenes picture by picture; fights with 0, 2 and 4 rebels; parachutes -> island; palace story, stashes, shoot-out, rooftop jumps. Frames while driving, before the laptop ran on battery: HIGH 7.3 ms (worst 15), LOW 6.0 ms (worst 20). Loading 3 to 4 s.
+**Not checked**: by hand, sound, touch, phone. The quests were played by a script that moves him to the places, not driven or run from end to end: whether 75 s and 130 s are fair is not known.
+
+**If something looks wrong**: a move goes through something -> `spots` in `d24_island.gd`, `[d24_island] wires`, posts in `_street_lamps`; talk camera -> `d24_crew.gd _face_of, _stand_before`; rebels too strong or weak -> `[d24_mafia] friends`; quest too hard -> `seconds` in `[d24_quests] rebels`; text over text at the top -> `d24_map.gd _word`.
+**For a phone, heaviest first**: `[d24_people] most (14), most_low (6)`, `[d24_mafia] yards, streets`, `[d24_car]` traffic, `[d24_island] street_lamps, two_storeys, pools`, `[d24_treasure] seen`; pause menu STREET LIGHTS: LOW.
+
+## 2026-12-24 — DRAFT 24, first part closed: the island committed (no new APK)
+
+- The entry above marked "not committed" is in this commit.
+- **To tone it down for a phone, heaviest first**: STREET LIGHTS: LOW (switches most of it at once); `[d24_people] most / most_low`, `far`; `[d24_mafia] yards, streets`; `[d24_car] traffic_most / traffic_low, traffic_far`; `[d24_island] street_lamps, door_lamps, lit_windows, two_storeys, small_seen / small_seen_low, pools`; `[d24_treasure] seen`; `[d24_car] light` (the lamp of the vehicle).

@@ -18,6 +18,7 @@ var routes := D22Routes.new()
 var ladders: Array = []  # {at, out, y0, y1, kind}
 var lamps: Array = []    # {at, r, level, color, on, house}
 var drawn := [{"floors": [], "walls": [], "stairs": []}, {"floors": [], "walls": [], "stairs": []}, {"floors": [], "walls": [], "stairs": []}]
+var town := false        # D24Island: not the palace
 var rim: DirectionalLight3D
 var windows: Array = []     # {at (outside, on the floor's height), out}: 1.5 m wide, 1.0 to 3.1 m high
 var covers := [{}, {}, {}]  # per level: square of 8 m -> [[Rect2, tall], ...]
@@ -43,7 +44,22 @@ static func _f(key: String) -> float:
 	return float(Config.value("d22_palace", key))
 
 
+## May he run as fast as in the parkour scene here? On a roof, on the outer wall, or on the ground between the houses.
+func outside(p: Vector3) -> bool:
+	for i in D22Plan.HOUSES.size():
+		if D22Plan.rect(i).has_point(Vector2(p.x, p.z)):
+			return p.y > D22Plan.top(i) - 0.5
+	return true
+
+
+## Where he comes in: no guard stands near it (D22Watch._add).
+func start() -> Vector3:
+	return D22Plan.START
+
+
 func build() -> void:
+	D22Routes.ORIGIN = Vector2i(-166, -126)
+	D22Routes.SIZE = Vector2i(333, 253)
 	_rng.seed = 22
 	_materials()
 	_loose = StaticBody3D.new()

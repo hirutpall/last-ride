@@ -48,6 +48,7 @@ var lights_at := Vector3.INF  # D22Sniper: the lamps there are the ones that shi
 var filmed := false      # D22Dive has the camera
 var flying := false      # D22Chute: in the air, nobody sees him there
 var far_view := 0.0      # the camera so far behind him (0 = as always)
+var set_pieces := Callable()  # Draft 24 (D24Moves): ready-made parkour here; called with (does he do it by himself)
 var extra := Callable()  # one more thing the blue button can do here: gives an action or {}
 var scoped := false      # D22Sniper has the camera
 var gun: D22Pistol        # null = there is none
@@ -223,6 +224,10 @@ func _automatic(delta: float) -> Dictionary:
 		var c := climb.offer(true)
 		if not c.is_empty():
 			return c
+	if set_pieces.is_valid():
+		var s: Dictionary = set_pieces.call(true)
+		if not s.is_empty():
+			return s
 	if parkour.window_ahead(at, facing):
 		var o := parkour.over(2.2)
 		if not o.is_empty() and D22Parkour.ripe(o):
@@ -471,6 +476,10 @@ func _find_action() -> Dictionary:
 		var c := climb.offer(false)
 		if not c.is_empty():
 			return c
+	if set_pieces.is_valid():
+		var s: Dictionary = set_pieces.call(false)
+		if not s.is_empty():
+			return s
 	var a := _ladder()
 	var rush := fast and Vector2(body.get_real_velocity().x, body.get_real_velocity().z).length() > 4.0
 	if rush and a.get("kind", "") == "ladder" and not a["up"]:  # at full speed he jumps

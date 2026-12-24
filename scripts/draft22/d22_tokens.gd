@@ -16,6 +16,24 @@ static func total() -> int:
 	return int(_open().get_value("tokens", "total", 0))
 
 
+## Draft 24: earned on the way (no id: again and again).
+static func add(n: int) -> void:
+	var c := _open()
+	c.set_value("tokens", "total", int(c.get_value("tokens", "total", 0)) + n)
+	c.save(file)
+
+
+## Draft 24 (D24Shops): false = he has not got so many.
+static func spend(n: int) -> bool:
+	var c := _open()
+	var has := int(c.get_value("tokens", "total", 0))
+	if has < n:
+		return false
+	c.set_value("tokens", "total", has - n)
+	c.save(file)
+	return true
+
+
 static func has_paid(id: String) -> bool:
 	return bool(_open().get_value("paid", id, false))
 
@@ -30,3 +48,13 @@ static func once(id: String, n: int) -> bool:
 	c.save(file)
 	print("[D22Tokens] +%d for %s, now %d (d22_tokens.gd; %s)" % [n, id, c.get_value("tokens", "total"), file])
 	return true
+
+
+## Draft 24 (D24Save.forget): as if `id` had never been paid; its tokens go back too.
+static func take_back(id: String, n: int) -> void:
+	var c := _open()
+	if not bool(c.get_value("paid", id, false)):
+		return
+	c.set_value("paid", id, false)
+	c.set_value("tokens", "total", maxi(int(c.get_value("tokens", "total", 0)) - n, 0))
+	c.save(file)

@@ -40,6 +40,8 @@ var _guide: Control  # Draft 14 U7: the Combat Guide while open
 var _gore: Control  # Draft 15: the GORE options page while open
 var _banner_tween: Tween
 var _palace_button: Button  # Draft 22, testing: to the palace and back
+var _anew_button: Button     # Draft 24, testing: the island from the beginning (only there)
+var _island_button: Button  # Draft 24, testing: to the island and back
 var _icon: LevelIcon
 
 
@@ -240,10 +242,13 @@ func _build_ui() -> void:
 		items.append([str(Config.value("d18_skip", "button")), _skip_area])  # Draft 18: for testing
 	if Config.has_value("d22_test", "enabled") and bool(Config.value("d22_test", "enabled")):
 		items.append([str(Config.value("d22_test", "button")), _palace])  # Draft 22: for testing, until the story goes there
+	if D24Scene.on():
+		items.append([str(Config.value("d24_island", "button")), _island])  # Draft 24: for testing
+		items.append([str(Config.value("d24_island", "anew")), _island_anew])
 	if D18StreetLights.on():
 		items.append([D18StreetLights.button_text(), D18StreetLights.next_level])  # Draft 18
 	if not items.is_empty():
-		var half := 160.0 + 45.0 * items.size()
+		var half := minf(160.0 + 45.0 * items.size(), 520.0)
 		_pause_panel.offset_left = -260.0  # (offsets: it is already on screen)
 		_pause_panel.offset_right = 260.0
 		_pause_panel.offset_top = -half
@@ -260,6 +265,15 @@ func _build_ui() -> void:
 			if item[1] == _palace:
 				b.name = "Palace"
 				_palace_button = b
+			if items.size() > 7:   # (nine lines: a little closer, or they do not fit)
+				b.custom_minimum_size.y = 60
+				box.add_theme_constant_override("separation", 12)
+			if item[1] == _island_anew:
+				b.name = "IslandAnew"
+				_anew_button = b
+			if item[1] == _island:
+				b.name = "IslandTest"
+				_island_button = b
 			if item[1] == D18StreetLights.next_level:
 				b.name = "StreetLights"
 				b.custom_minimum_size.x = 440
@@ -292,6 +306,10 @@ func toggle_pause() -> void:
 	_pause_panel.visible = tree.paused
 	if _palace_button:
 		_palace_button.text = str(Config.value("d22_test", "back" if _in_palace() else "button"))
+	if _anew_button:
+		_anew_button.visible = _on_island()
+	if _island_button:
+		_island_button.text = str(Config.value("d22_test", "back") if _on_island() else Config.value("d24_island", "button"))
 	_pause_level.text = "Personality: %s" % level()
 	_pause_level.visible = not LevelIcon.d14()  # Draft 14: no personality text
 
@@ -310,6 +328,31 @@ func _in_palace() -> bool:
 		return false
 	var path := get_tree().current_scene.scene_file_path
 	return path == str(Config.value("d22_test", "scene")) or D23Wake.on() and path == str(Config.value("d23_wake", "scene"))  # Draft 23
+
+
+func _island_anew() -> void:
+	get_tree().paused = false
+	_pause_panel.visible = false
+	D24Save.forget()
+	D24Scene.go(get_tree())
+
+
+func _on_island() -> bool:
+	return get_tree().current_scene != null and get_tree().current_scene.scene_file_path == str(Config.value("d24_island", "scene"))
+
+
+## Draft 24 (testing): to the island, or from there back to the start of the game.
+func _island() -> void:
+	var back := _on_island()
+	get_tree().paused = false
+	_pause_panel.visible = false
+	if back:
+		D17GameSpeed.reset()
+		AudioCues.stop_all()
+		D18Story.suit = false
+		D22Swap.to(get_tree(), "res://scenes/main.tscn")
+	else:
+		D24Scene.go(get_tree())
 
 
 ## Draft 22 (testing): to the palace, or from there back to the start of the game.

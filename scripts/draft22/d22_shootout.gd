@@ -193,6 +193,8 @@ func _join(delta: float) -> void:
 ## The empty gun is thrown, his hand is empty: some seconds to get another one, less when somebody is at him,
 ## then it goes on with the fists. true = this is over.
 func _mind_fists(delta: float) -> bool:
+	if watch.palace.town:  # (D24: the fight with the fists needs the palace; here he takes a gun: D22Disarm)
+		return false
 	if not pistol.bare() or men.any(func(m: Man) -> bool: return m.g.armed or m.state in ["down", "fetch"]) or pistol.lying.any(func(e: Dictionary) -> bool: return e.has("gun") and e["n"] > 0 and (e["at"] as Vector3).distance_to(walk.at) < 6.0) and _bare < _f("fists_after"):
 		_bare = _bare + delta if pistol.bare() and not men.any(func(m: Man) -> bool: return m.g.armed) else 0.0
 		return false
