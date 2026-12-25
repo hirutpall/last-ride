@@ -626,6 +626,7 @@ func _start_alley() -> void:
 	d4 = null
 	wedding = null
 	get_node("FightYard").queue_free()
+	confrontation.in_yard = false  # (nobody may ask for places in it any more)
 	auto.visible = false
 	auto.process_mode = Node.PROCESS_MODE_DISABLED
 	AudioCues.stop("engine_rev")

@@ -117,14 +117,21 @@ static func _shoulders(r: D4Rig) -> void:
 
 ## Player 1 only (the friends keep theirs): the shoulder joints move closer together, the cloth
 ## and the arms go with them ([d25_hero] shoulder_narrow; as wide as `shoulder`: as before).
+## shoulder_raise: metres higher than the cloth was made (0 = as before).
 func _narrow() -> void:
 	var sk := rig.skeleton
-	var wide := minf(float(_h("shoulder_narrow")), float(_h("shoulder")))
+	var wide := float(_h("shoulder_narrow"))
+	var up := float(_h("shoulder_raise")) if Config.has_value("d25_hero", "shoulder_raise") else 0.0
 	for s: String in ["Left", "Right"]:
 		var i := sk.find_bone(B + s + "Arm")
-		var from := sk.get_bone_global_rest(sk.get_bone_parent(i))
 		var at := sk.get_bone_global_rest(i)
+		var collar := sk.get_bone_parent(i)  # (goes up along with it: no step between neck and shoulder)
+		var from := sk.get_bone_global_rest(collar)
+		from.origin.y += up * 0.7
+		sk.set_bone_rest(collar, sk.get_bone_global_rest(sk.get_bone_parent(collar)).affine_inverse() * from)
+		sk.set_bone_pose_position(collar, sk.get_bone_rest(collar).origin)
 		at.origin.x = signf(at.origin.x) * wide
+		at.origin.y += up
 		sk.set_bone_rest(i, from.affine_inverse() * at)
 		sk.set_bone_pose_position(i, sk.get_bone_rest(i).origin)
 	_hangs = true

@@ -996,7 +996,7 @@ func _place_frame() -> Dictionary:
 	var c: Vector3 = fight.player.global_position
 	var fwd := Vector3.FORWARD
 	var yard := false
-	if conf:
+	if conf and not session.get("roof") is D20Roof:  # (on the roof the yard is long gone)
 		c = conf.fight_point()
 		fwd = (conf.fight_forward() as Vector3).normalized()
 		yard = conf.in_yard

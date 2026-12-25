@@ -6336,3 +6336,13 @@ Everything below is in the game. Every number and text is in `data/draft4.cfg`; 
 **Too heavy on a phone:** SETTINGS > LOW or LOWEST first; then `[d27_graphics] first_phone = "LOW"`; then `[d27_real] places, cast, traffic = false`.
 **APK:** `build/last_ride_road_phone.apk`, for real phones only: `architectures/x86_64=false` in `export_presets.cfg` saves 27 MB; set it to true to run it on the emulator. If the emulator runs while exporting, signing can fail and the APK cannot be installed: look for "unsigned" in the export text.
 **Before release:** `[d27_cheats] enabled = false`, `[d24_robotics] test_tokens = 0`, check the hotel's and shops' names.
+
+## 2026-12-25 — Crash in the rooftop fight fixed, Player 1's shoulders higher and wider (committed 2026-12-25, APK 272)
+**Crash (game stops, error "Cannot call method 'to_global' on a previously freed instance"):** the Level 2 finisher THROW with bare hands on the roof asked the fight yard for its place, but `scripts/main.gd` `_start_alley` had already deleted the yard. Only in the full game, never when the roof is started alone.
+- **Fixed:** `scripts/draft15/d15_power_l2.gd` `_place_frame` (on a roof: his own place, no yard); `main.gd` `_start_alley` sets `confrontation.in_yard = false` once the yard is gone.
+- **Test kept:** `../blender_real/look/big_list/l2.gd` (every Level 2 finisher on the roof with a deleted yard: stick, machete, fists). It gave the same error before the fix, none after.
+
+**Shoulders (designer: too narrow and low, take the road people as example):** `data/draft4.cfg` `[d25_hero]` `shoulder_narrow` 0.200 -> 0.214, new `shoulder_raise` 0.03 (shoulder joint 3 cm higher, collarbone 70 % of that), `arms_out` [0.07, 0.10] -> [0.14, 0.15]. Code: `scripts/draft25/d25_hero.gd` `_narrow`. Player 1 only, both outfits.
+- **Checked:** pictures beside three road people (standing, walking, running, guard); roof fight bot with stick; all Level 2 finishers on the roof; Mini Boss ending (hands hold as before; short gaps at a grab up to 0.42 m, before 0.37 m); street fight -> alley in the main scene. **Not checked:** gun poses in the palace, parkour, a phone.
+- **If it looks wrong:** shoulder pads above the collar -> `shoulder_raise` lower; too wide -> `shoulder_narrow` 0.207; arms too far out -> `arms_out` lower.
+- **APK 272 "Draft 27.1"** has both changes: `build/last_ride_road_phone.apk` (signature checked, not run on a phone); the one before is `last_ride_road_phone_271.apk`.
