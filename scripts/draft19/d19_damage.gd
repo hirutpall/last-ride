@@ -43,6 +43,16 @@ static func _dead(m: Material) -> Material:
 		d.set_shader_parameter("rough", 0.75)
 		d.set_shader_parameter("gloss", 0.15)
 		d.set_shader_parameter("night", 1.0)
+	elif d.resource_name == "paint":  # (Draft 27: the cars made in Blender)
+		d.albedo_color = Color(0.5, 0.5, 0.5)
+		d.roughness = 0.75
+		d.clearcoat_enabled = false
+	elif d.resource_name == "cglass":
+		d.vertex_color_use_as_albedo = false
+		d.albedo_color = Color(0.3, 0.34, 0.36)
+		d.roughness = 0.7
+	elif d.resource_name == "glow":
+		d.albedo_color = Color(0.12, 0.12, 0.12)
 	elif d is StandardMaterial3D and d.emission_enabled:
 		d.emission_enabled = false
 		d.albedo_color = (d.albedo_color as Color).darkened(0.7)
@@ -55,7 +65,7 @@ static func _bend(a: Array, level: int, mat: Material) -> void:
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 	var amount: float = [0.0, 0.55, 1.0, 1.7, 2.7][level]
-	var tail := mat is StandardMaterial3D and (mat as StandardMaterial3D).emission_enabled
+	var tail := mat is StandardMaterial3D and ((mat as StandardMaterial3D).emission_enabled or mat.resource_name == "glow")
 	for i in v.size():
 		var p := v[i]
 		var q := p

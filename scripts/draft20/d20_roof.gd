@@ -87,6 +87,7 @@ static func make_rig(kind: String, i: int) -> D5Rig:
 			r.setup(HumanoidRig.Look.DRIVER, Config.value("humanoid", "driver_shirt_color"), true, (Config.value("humanoid", "driver_trouser_colors") as Array)[i])
 		_:
 			r.setup(HumanoidRig.Look.PLAYER, D19Mafia._c("npc_shirt"), false, D19Mafia._c("npc_trousers"))
+			D27Cast.one(r, "npcs", 0)
 	return r
 
 
@@ -145,6 +146,14 @@ func prepare() -> void:
 		shape.shape = box
 		shape.position = Vector3(-15.7, 1.5, 0)
 		_wall.add_child(shape)
+		for o: Array in SOLID.slice(1, 4):  # Draft 27: the water tanks too (the picture turned black in them)
+			var tank := CollisionShape3D.new()
+			var round := CylinderShape3D.new()
+			round.radius = 1.0
+			round.height = 3.4
+			tank.shape = round
+			tank.position = Vector3(o[0], 1.7, o[1])
+			_wall.add_child(tank)
 		add_child(_wall)
 
 
@@ -173,6 +182,11 @@ func _start() -> void:
 	session = D20RoofSession.new()
 	session.name = "RoofFight%d" % tries
 	add_child(session)
+	# Draft 27: in the full game this roof is turned with the city. The fighters set their direction as
+	# one of the world (rotation.y), so all of them, and the camera, were off by the turn of the roof:
+	# Player 1 fought and ran sideways. The fight itself now stands straight in the world.
+	session.top_level = true
+	session.global_transform = Transform3D.IDENTITY
 	session.start_roof(self, frame * PLAYER_AT, frame * Vector3.ZERO)
 	session.restart_requested.connect(retry)
 	for i in START:

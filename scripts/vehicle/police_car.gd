@@ -17,18 +17,24 @@ var _siren: AudioStreamPlayer
 
 func _ready() -> void:
 	visible = false
-	_box(Vector3(1.9, 0.9, 4.4), Vector3(0, 0.75, 0), _flat(Color(0.95, 0.95, 0.95)))
-	_box(Vector3(1.7, 0.6, 2.2), Vector3(0, 1.5, 0.2), _flat(Color(0.15, 0.2, 0.35)))
+	var real := D27Traffic.on()   # Draft 27: a white SUV with the lights on its roof
+	if real:
+		add_child(D27Traffic.make("suv", Color(0.9, 0.9, 0.88)))
+	else:
+		_box(Vector3(1.9, 0.9, 4.4), Vector3(0, 0.75, 0), _flat(Color(0.95, 0.95, 0.95)))
+		_box(Vector3(1.7, 0.6, 2.2), Vector3(0, 1.5, 0.2), _flat(Color(0.15, 0.2, 0.35)))
 	_red = _flat(Color(1, 0, 0))
 	_blue = _flat(Color(0, 0.3, 1))
-	_box(Vector3(0.5, 0.2, 0.3), Vector3(-0.35, 1.9, 0.2), _red)
-	_box(Vector3(0.5, 0.2, 0.3), Vector3(0.35, 1.9, 0.2), _blue)
+	_box(Vector3(0.5, 0.12 if real else 0.2, 0.22 if real else 0.3), Vector3(-0.3, 1.8 if real else 1.9, 0.1), _red)
+	_box(Vector3(0.5, 0.12 if real else 0.2, 0.22 if real else 0.3), Vector3(0.3, 1.8 if real else 1.9, 0.1), _blue)
 
 	var lettering := Label3D.new()
 	lettering.text = "POLICE"
 	lettering.font_size = 64
-	lettering.pixel_size = 0.012
-	lettering.position = Vector3(0, 0.8, 2.25)
+	lettering.pixel_size = 0.005 if real else 0.012
+	lettering.position = Vector3(0, 0.93, 2.19) if real else Vector3(0, 0.8, 2.25)
+	lettering.modulate = Color(0.08, 0.12, 0.4) if real else Color.WHITE
+	lettering.outline_size = 0 if real else 12
 	add_child(lettering)
 
 	_siren = AudioStreamPlayer.new()

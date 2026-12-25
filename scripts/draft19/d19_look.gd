@@ -77,12 +77,31 @@ static func _dress(m: StandardMaterial3D, kind: String) -> void:
 	m.uv1_triplanar = bumps and not own
 	m.uv1_world_triplanar = float(k[3]) > 0.5
 	m.uv1_scale = Vector3.ONE / float(k[0])
+	# Draft 27: fine grain on close ground and walls (a second, much smaller picture).
+	var grain: bool = bumps and not own and D27Real.on("grain") and (D27Real.v("grain_kinds") as Array).has(kind)
+	if grain != m.has_meta("grain"):  # (the grain only darkens: a lighter colour makes up for it)
+		var lift := float(D27Real.v("grain_lift"))
+		m.albedo_color = Color(m.albedo_color * (lift if grain else 1.0 / lift), m.albedo_color.a)
+		if grain:
+			m.set_meta("grain", true)
+		else:
+			m.remove_meta("grain")
+	m.detail_enabled = grain
+	if grain:
+		m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+		m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+		m.detail_albedo = D27Real.picture("weave_grit_grain")
+		m.detail_normal = D27Real.picture("weave_grit_normal")
+		m.uv2_triplanar = true
+		m.uv2_world_triplanar = m.uv1_world_triplanar
+		m.uv2_scale = Vector3.ONE * float(D27Real.v("grain_scale"))
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if kind in ["asphalt", "paving"] else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 static func _picture(named: String) -> Texture2D:
 	if not _pictures.has(named):
-		_pictures[named] = load(DIR + named + ".res")
+		var photo := D27Place.picture(named)   # Draft 27
+		_pictures[named] = photo if photo else load(DIR + named + ".res")
 	return _pictures[named]
 
 
@@ -111,6 +130,8 @@ static func paint(m: ShaderMaterial) -> void:
 
 
 static func _refresh() -> void:
+	_pictures.clear()   # (LOW has smaller ones)
+	D27Place.refresh()
 	for e: Array in _known.duplicate():
 		var m: Material = (e[0] as WeakRef).get_ref()
 		if m == null:
@@ -154,6 +175,10 @@ func setup(m: Node) -> void:
 		_sun.shadow_blur = _f("shadow_blur")
 		_sun.directional_shadow_max_distance = _f("shadow_distance")
 		_sun.directional_shadow_fade_start = 0.7
+		if Config.has_value("d27_real", "sun_parts"):  # (four pictures of every shadow a frame are too much for a phone)
+			var q := maxi(0, D18StreetLights.LEVELS.find(D18StreetLights.level()))
+			_sun.directional_shadow_mode = int((D27Real.v("sun_parts") as Array)[q]) as DirectionalLight3D.ShadowMode
+			_sun.directional_shadow_max_distance = float((D27Real.v("sun_far") as Array)[q])
 	if _env:
 		_env.fog_light_color = _c("haze_color")
 		_env.adjustment_contrast = _f("contrast")
@@ -161,11 +186,25 @@ func setup(m: Node) -> void:
 		var sky := _env.sky.sky_material as ProceduralSkyMaterial if _env.sky else null
 		if sky:
 			sky.sky_cover = _clouds()
+	if D27Real.on("light"):
+		_strong()
 	_make_dome()
 	var auto := main.get("auto") as Node3D
 	if auto:
 		shadow(auto, Vector2(0.95, 1.75))
 	_apply()
+
+
+## Draft 27: stronger light ([d27_real] light): more sun, less light from everywhere, a film
+## tone (ACES). Worked out from the settings, not from the scene, whose environment
+## outlives a restart. Rain (EnvAtmosphere) and nightfall (D18Night) start from here.
+func _strong() -> void:
+	if _sun:
+		_sun.light_energy = _f("sun_energy") * float(D27Real.v("light_sun"))
+	if _env and bool(Config.value("env_atmosphere", "enabled")):
+		_env.tonemap_mode = Environment.TONE_MAPPER_ACES
+		_env.ambient_light_energy = float(Config.value("env_atmosphere", "ambient_energy")) * float(D27Real.v("light_around"))
+		_env.tonemap_exposure = float(Config.value("env_atmosphere", "exposure")) * float(D27Real.v("light_exposure"))
 
 
 ## Shadows a little cool, light a little warm; middle greys stay as they are.
@@ -234,6 +273,7 @@ func _process(_delta: float) -> void:
 	var t := float(falls.night) if is_instance_valid(falls) else 0.0
 	if t != _night:
 		_night = t
+		D27Traffic.night(t)
 		_dome.visible = t > 0.35
 		_dome_mat.set_shader_parameter("night", smoothstep(0.35, 1.0, t))
 		_glow()
@@ -259,6 +299,8 @@ func _thin() -> void:
 	for n: Node in road.find_children("*", "GeometryInstance3D", true, false):
 		var g := n as GeometryInstance3D
 		var path := str(road.get_path_to(g))
+		if g.get_parent().is_in_group("d27_kit"):  # Draft 27: they have their own distances
+			continue
 		if g is MultiMeshInstance3D and path.begins_with("TrafficJam"):
 			var mm := (g as MultiMeshInstance3D).multimesh
 			mm.visible_instance_count = -1 if part >= 1.0 else int(mm.instance_count * part)

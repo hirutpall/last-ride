@@ -96,8 +96,12 @@ func _make_car(color: Color, i: int) -> Node3D:
 	var car := Node3D.new()
 	car.name = "ArrivalCar%d" % (i + 1)
 	add_child(car)
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = VehicleShapes.to_mesh(VehicleShapes.car(color))
+	var mesh: MeshInstance3D
+	if D27Traffic.on():  # Draft 27
+		mesh = D27Traffic.make(D27Traffic.of(i), color)
+	else:
+		mesh = MeshInstance3D.new()
+		mesh.mesh = VehicleShapes.to_mesh(VehicleShapes.car(color))
 	car.add_child(mesh)
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()

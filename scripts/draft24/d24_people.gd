@@ -17,6 +17,10 @@ static func _n(key: String) -> float:
 	return float(Config.value("d24_people", key))
 
 
+func _who() -> String:
+	return "island"
+
+
 func begin(w: D24Watch) -> void:
 	watch = w
 	walk = w.walk

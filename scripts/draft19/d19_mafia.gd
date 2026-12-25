@@ -65,6 +65,7 @@ func build(b: D19Blockade) -> void:
 			r.setup(HumanoidRig.Look.DRIVER, Config.value("humanoid", "driver_shirt_color"), true, (Config.value("humanoid", "driver_trouser_colors") as Array)[i])
 		else:
 			r.setup(HumanoidRig.Look.PLAYER, _c("npc_shirt"), false, _c("npc_trousers"))
+			D27Cast.one(r, "npcs", 0)
 		_keep(r, others)
 		await get_tree().process_frame
 	if D20Roof.on():
@@ -86,6 +87,9 @@ func _keep(r: D4Rig, list: Array[D4Rig]) -> void:
 ## watch, a moustache; the leader also has dark glasses and a thicker chain.
 ## `cloth`: another colour than white (Draft 20: the Mafia Boss, D20Capture).
 static func _dress_mafia(r: D4Rig, i: int, skin: Color, cloth: Color = _c("white")) -> void:
+	if D27Cast.on():  # Draft 27: real bodies: 0 the Mini Boss, the others his men
+		D27Cast.suit_up(r, "mini" if i == 0 else (D27Cast.k("mafia") as Array)[i % (D27Cast.k("mafia") as Array).size()])
+		return
 	var white := D18Shapes.material(cloth, 0.75)
 	var gold := D18Shapes.material(_c("gold"), 0.25, 0.7, 0.25)
 	var dark := D18Shapes.material(Color(0.03, 0.025, 0.02), 0.5)

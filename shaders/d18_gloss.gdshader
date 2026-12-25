@@ -12,6 +12,7 @@ uniform float gloss : hint_range(0.0, 2.0) = 1.0;
 uniform float flake : hint_range(0.0, 1.0) = 0.25;
 uniform float night : hint_range(0.0, 1.0) = 0.0;  // less to reflect, the colour stays
 uniform float look = 0.0;  // Draft 19 M7: street lamps sweep over the paint, flakes sparkle
+uniform float painted : hint_range(0.0, 1.0) = 0.0;  // Draft 27: 1 = the colours of the mesh itself
 varying vec3 place;
 varying vec3 own;
 
@@ -29,18 +30,19 @@ float room(vec3 r) {
 }
 
 void fragment() {
+	vec3 paint = color.rgb * mix(vec3(1.0), pow(COLOR.rgb, vec3(2.2)), painted);
 	vec3 n = normalize(NORMAL);
 	float facing = clamp(dot(n, VIEW), 0.0, 1.0);
 	vec3 r = normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, n), 0.0)).xyz);
 	float fresnel = 0.07 + 0.75 * pow(1.0 - facing, 4.0);
 	float seen = room(r);
 	// Darker at the edges, brighter where it faces you: depth in the paint.
-	ALBEDO = color.rgb * mix(0.62, 1.08, facing);
+	ALBEDO = paint * mix(0.62, 1.08, facing);
 	METALLIC = metal;
 	ROUGHNESS = rough;
 	SPECULAR = 0.6;
 	EMISSION = vec3(seen) * fresnel * gloss * mix(vec3(1.0), vec3(0.16, 0.18, 0.26), night)
-			+ color.rgb * (seen * flake * facing * mix(1.0, 0.7, night) + 0.09 * night);
+			+ paint * (seen * flake * facing * mix(1.0, 0.7, night) + 0.09 * night);
 	if (look > 0.5) {
 		ROUGHNESS = rough * 0.75;
 		SPECULAR = 0.75;
@@ -51,6 +53,6 @@ void fragment() {
 		}
 		vec3 cell = floor(own * 260.0);
 		float speck = fract(sin(dot(cell, vec3(12.9, 78.2, 37.7))) * 43758.5);
-		EMISSION += color.rgb * step(0.965, speck) * pow(facing, 3.0) * flake * (1.0 - smoothstep(3.0, 7.0, -VERTEX.z)) * mix(0.9, 0.5, night);
+		EMISSION += paint * step(0.965, speck) * pow(facing, 3.0) * flake * (1.0 - smoothstep(3.0, 7.0, -VERTEX.z)) * mix(0.9, 0.5, night);
 	}
 }

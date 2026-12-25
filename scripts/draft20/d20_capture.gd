@@ -186,6 +186,9 @@ static func hitman(i: int) -> D4Rig:
 	var skins: Array = Config.value("d19_mafia", "skins")
 	var r := D4Rig.new()
 	r.setup(HumanoidRig.Look.PLAYER, black, false, black.darkened(0.2))
+	if D27Cast.on():  # Draft 27: real bodies
+		D27Cast.suit_up(r, (D27Cast.k("hitmen") as Array)[i % (D27Cast.k("hitmen") as Array).size()])
+		return r
 	var skin := D18Shapes.material(skins[(i * 2 + 1) % skins.size()], 0.8)
 	var shoes := D18Shapes.material(Color(0.02, 0.02, 0.025), 0.3)
 	for piece: MeshInstance3D in r._pieces:
@@ -216,6 +219,8 @@ static func golden_boss() -> D4Rig:
 	var yellow: Color = Config.value("d20_capture", "yellow")
 	var r := D5Rig.new()
 	r.setup(HumanoidRig.Look.PLAYER, yellow, false, yellow.darkened(0.1))
+	if D27Cast.suit_up(r, "boss"):  # Draft 27: a real body
+		return r
 	D19Mafia._dress_mafia(r, 0, Config.value("d20_capture", "boss_skin"), yellow)
 	var gold := D18Shapes.material(Config.value("d20_capture", "boss_gold"), 0.16, 0.75, 0.22)
 	for piece in r.find_children("*", "MeshInstance3D", true, false):  # the chains stand out from the cloth

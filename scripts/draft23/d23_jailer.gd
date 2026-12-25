@@ -173,6 +173,9 @@ func _jailer() -> D4Rig:
 	var black := Color(0.03, 0.028, 0.032)
 	var r := D4Rig.new()
 	r.setup(HumanoidRig.Look.PLAYER, black, false, Color(0.05, 0.045, 0.045))
+	if D27Cast.one(r, "jailer", 0):  # Draft 27: a real body; iron on his arms, the keys at his hip
+		_iron(r)
+		return r
 	D19Clothes.outfit(r, "kurta", {"shirt": black, "trousers": Color(0.05, 0.045, 0.045), "belt": Color(0.2, 0.1, 0.05)})
 	var skin := D18Shapes.material(Config.value("d23_event1", "jailer_skin"), 0.62)
 	var plain: Color = Config.value("humanoid", "skin_color")
@@ -203,12 +206,34 @@ func _jailer() -> D4Rig:
 	var head: BoneAttachment3D = r.joints["head"]
 	var h := r._rest("Head")
 	r._box(head, Vector3(0.17, 0.09, 0.07), h + Vector3(0, 0.02, 0.1), D18Shapes.material(Color(0.05, 0.035, 0.03), 0.9))
+	_keys(r, 0.23)
+	r.scale = Config.value("d23_event1", "jailer_size")
+	return r
+
+
+func _keys(r: D4Rig, out: float) -> void:
 	var hip: BoneAttachment3D = r.joints["hips"]
 	var gold := D18Shapes.material(Color(0.8, 0.6, 0.22), 0.3, 0.6, 0.15)
 	for k in 5:
-		r._box(hip, Vector3(0.018, 0.13, 0.03), r._rest("Hips") + Vector3(-0.23, -0.12 - 0.012 * (k % 2), 0.03 * (k - 2)), gold, Basis(Vector3.RIGHT, 0.16 * (k - 2)))
-	r.scale = Config.value("d23_event1", "jailer_size")
-	return r
+		r._box(hip, Vector3(0.018, 0.13, 0.03), r._rest("Hips") + Vector3(-out, -0.12 - 0.012 * (k % 2), 0.03 * (k - 2)), gold, Basis(Vector3.RIGHT, 0.16 * (k - 2)))
+
+
+## Draft 27: iron round his wrists, for the real body.
+func _iron(r: D4Rig) -> void:
+	_keys(r, float(D27Cast.k("keys_out")))
+	var iron := D18Shapes.material(Color(0.1, 0.1, 0.11), 0.4, 0.4)
+	for side: String in ["Left", "Right"]:
+		var w := r._rest(side + "Hand")
+		var up := (w - r._rest(side + "ForeArm")).normalized()
+		var band := r._limb(r._attach(side + "ForeArm"), w - up * 0.09, w - up * 0.015, 0.1, 0.1, iron)
+		band.name = "Band"
+		var c := CylinderMesh.new()
+		c.top_radius = float(D27Cast.k("iron"))
+		c.bottom_radius = c.top_radius * 1.12
+		c.height = 0.075
+		c.radial_segments = 16
+		c.rings = 1
+		band.mesh = c
 
 
 # --- small helps for the steps -----------------------------------------------------------------------------------------------

@@ -11,7 +11,7 @@ static var _mat: ShaderMaterial
 static func material() -> ShaderMaterial:
 	if _mat == null:
 		_mat = ShaderMaterial.new()
-		_mat.shader = load("res://shaders/d24_town.gdshader")
+		D27Place.dress(_mat, "d24_town")   # Draft 27
 		_mat.set_shader_parameter("local", 1.0)
 	return _mat
 

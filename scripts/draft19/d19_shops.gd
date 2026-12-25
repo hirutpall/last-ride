@@ -19,6 +19,7 @@ static var _signs := []
 static var _mats := []
 
 var _parts := [[], [], []]  # plain, lit, halo: [pos, normals, colours, uv, triangles]
+var _more: Array = []  # Draft 27: [mesh, material, transform] that stay on their own
 
 
 static func on() -> bool:
@@ -68,6 +69,14 @@ static func make(kind: String, i: int) -> Node3D:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = D19Detail.value("shop_sight" if k == 1 else "shop_far")
 		out.add_child(mi)
+	for e: Array in two[2]:  # Draft 27: the bikes of the showroom
+		var mi := MeshInstance3D.new()
+		mi.mesh = e[0]
+		mi.material_override = e[1]
+		mi.transform = e[2]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = D19Detail.value("shop_sight") * 0.6
+		out.add_child(mi)
 	return out
 
 
@@ -78,7 +87,7 @@ static func _meshes(kind: String, i: int) -> Array:
 		var shell := D19Shops.new()
 		var inside := D19Shops.new()
 		shell.call("_" + kind, inside, named, i)
-		_made[key] = [shell._mesh(), inside._mesh()]
+		_made[key] = [shell._mesh(), inside._mesh(), inside._more]
 	return _made[key]
 
 
@@ -291,6 +300,14 @@ func _showroom(inside: D19Shops, named: String, i: int) -> void:
 		var x := lerpf(-11.0, 11.0, (k / 2 + 0.5) / ceilf(n / 2.0))
 		var at := Vector3(x, 4.65 if up else 0.5, -2.2)
 		inside._cyl(1.25, 0.25, at + Vector3.DOWN * 0.12, Color(0.82, 0.82, 0.84), 0, 14)
+		if D27Traffic.on():   # Draft 27
+			var real := D27Traffic.make("motorbike", colors[(k * 3 + i) % colors.size()], "whole", true)
+			real.transform = Transform3D(Basis(Vector3.UP, PI / 2.0 + (0.45 if k % 4 < 2 else -0.45)), at)
+			var lit := real.material_override.duplicate() as ShaderMaterial  # (under the lamps of the shop)
+			lit.set_shader_parameter("light", Vector3(4.5, 4.2, 3.6) * float(D27Traffic.v("light")))
+			inside._more.append([real.mesh, lit, real.transform])
+			real.free()
+			continue
 		for s in m.get_surface_count():
 			inside._arrays(m.surface_get_arrays(s), at, Basis(Vector3.UP, PI / 2.0 + (0.45 if k % 4 < 2 else -0.45)), Color(0, 0, 0, 0), 1)
 

@@ -96,7 +96,7 @@ func _open_one(m: Vector3, out: Vector3, people: D24People, n: int, alone := fal
 	keeper.reparent(self, false)
 	keeper.position = m + out * 0.24
 	keeper.rotation = Vector3(0, atan2(-out.x, -out.z), 0)
-	keeper.visible = true
+	D19Street.sleep(keeper, false)  # (awake: else his arms stay stretched out)
 	keeper.play("do/talk" if n % 2 else "idle", 0.7)
 	places.append(m + out * 1.35)
 	await get_tree().process_frame

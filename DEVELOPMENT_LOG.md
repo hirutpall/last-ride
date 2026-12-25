@@ -6148,3 +6148,191 @@ Brief: `THE_LAST_RIDE_Blender_Map1_Environment_Brief.md`. Draft 25 was committed
 - **Not checked:** a phone; a restart in the grey sky (by reading: `_exit_tree` puts it back).
 - **If something looks wrong:** he gets stuck at the door: the `solid(...)` boxes in `build`, `_shut`, the places in `use`; attendant's arm: `point`; camera: `see_from`, `see_at`; sky too dark or light: `grey`, `grey_from_to`; houses missing elsewhere: `_lonely`. The old invisible wall along the house line (`_fr_collision`) is still there although the houses are not drawn: you cannot walk out into the field.
 - **To tone down on a phone:** `toilet_near`, `shine` (black = no glow on the wall); the lonely stretch already saves triangles.
+
+## 2026-12-24 — Draft 27 taken back; the hotel "The Grand Mysuru" and four supercars made in Blender, WAITS FOR APPROVAL (not committed)
+- **Taken back at the user's request:** everything made after DRAFT 26.4 (the real-surfaces trial, called Draft 27). Its files are kept in `C:\game DeV\LAST RIDE\undone_draft27_real_surfaces\` (`changes.patch` + the files). The toilet commit 108e9f4 stays. Compile check clean after the undo.
+- **Nothing of the hotel is in the game yet.** The game still shows `scripts/draft18/d18_hotel.gd` (`[d18_hotel]`) and `scripts/draft18/d18_supercar.gd` (`[d18_cars]`).
+- **Blender files** (folder `C:\game DeV\LAST RIDE\blender_map1`): `hotel.py` (all of the hotel; `CARS`, `CR`, `car_at()` = where the cars stand; `DM` = the doorman's place), `supercar.py` (`DES` = what makes each car different, `COL` = paints, `WID/SHO/CEN/SIL/ROF/CAB` = body curves), `preview_hotel.py`, `preview_cars.py`, `hotel.blend`, letters `grand_en`, `grand_kn` in `letters.gd`.
+- **Triangles HIGH / LOW:** hotel 37,971 / 16,650; cars yellow 12,708 / 8,114, red 12,130 / 7,400, blue 12,086 / 7,356, black 11,388 / 6,958; together 86,283 / 46,478.
+- **The cars keep** the wheel places (y -1.36 / 1.34, x 0.84, radius 0.34), axes and length of `D18Supercar`, wheel as its own piece, so that driving, damage (`D19Damage._bend`) and flames can take them over.
+- **For the game step:** the forecourt is about 24 m deep, the present one 11 m (`[d18_opening] office_front`), so `car_spots`, `park_side`, `stand_side` and the opening's cameras `shot_*` must move; the phone text "The Royal Champaka Hotel" becomes the new name.
+- **Checked:** pictures from ten hotel views and seven car views; both triangle counts. **Not checked:** anything in the game, fps, phone; whether the hotel's name is a real business.
+- **If too heavy on a phone:** use the LOW version; then fewer `frond` per palm, fewer `jet` in the fountain, `n` in `chand`.
+
+## 2026-12-25 — DRAFT 27, realism upgrade step 1: one test slice in the game (not committed)
+
+Brief: `THE_LAST_RIDE_Realism_Upgrade_Brief 2.md`. Only five things; everything else waits for the approval of this look.
+- **Switches:** `data/draft4.cfg` `[d27_real]`: `enabled` (all), `hero`, `raju`, `shop`, `bike`, `tree`, `men`. false = the look from before. Old meshes and pictures are all kept.
+- **Code:** `scripts/draft27/d27_real.gd` (`D27Real.on / piece / look / beside`); `scripts/draft26/d26_raju.gd` (`build`, `_real`; his joints come from `raju_neck / raju_shoulder / raju_palm`); `scripts/draft25/d25_hero.gd` (`head_file`, `_material`: skin with relief, hair with cut-out strands); `scripts/draft20/d20_trail.gd` (same head in the trail).
+- **Meshes and pictures:** `scripts/tools/make_real_models.gd` -> `assets/models/real`, `assets/textures/real` (each picture also as `_low`); `scripts/tools/make_hero_meshes.gd -- hero_head_real` -> `assets/models/hero_head_real*.res` (hair gets lighter by whole cards, `_cards`). Made in Blender in `C:/game DeV/LAST RIDE/blender_real` (`hero_*.py`, `raju_*.py`, `bike.py`, `tree.py`, `shop_front.py`, `labels.py`). Licences: `C:/game DeV/LAST RIDE/realism_assets/LICENCES.md` (all CC0).
+- **Player 1's face** is made from the designer's own photos, with their light and the stubble taken out. The photos are not in this folder. Nose ring on the right nostril, two studs in the left ear.
+- **The two tea drinkers are hidden** with the new front (`men = false`): they are still the old kind. The scooter gave its place to the red motorbike.
+- **Triangles HIGH / LOW:** head, hair and hands 15,252 / 7,254; Raju 9,843 / 3,820; bike 9,499 / 2,200; tree 9,300 / 2,931; shop front with goods 14,892 / 7,674.
+- **Measured on the PC (GTX 1650, 1280 x 720), old -> new:** HIGH 213 -> 222 and 203 -> 206 fps, up to 518,638 triangles, pictures 252 -> 277 MB; LOW 301 -> 292 and 276 -> 274 fps, up to 218,754 triangles, pictures 160 -> 163 MB.
+- **Checked:** compile check; the whole cigarette stop played by a test in HIGH and LOW (stop, choose, walk, buy, line, packet in his hand, bench / tea table / bike / counter stop the player, back in the auto): all ok. Pictures in the game, close and normal.
+- **Also looked at:** bruises and blood on the new face, the suit with the new head.
+- **APK 270** (`export_presets.cfg`, "Draft 27 test slice"): `build/last_ride_road_phone.apk`, 175 MB. APK 241 was 102 MB: about 34 MB of the growth is this slice (both quality levels), about 39 MB the Blender shops and Player 1 of Draft 25 and 26. 241 is kept as `build/last_ride_road_phone_241.apk`.
+- **Not checked:** on a phone; a whole fight with the new head.
+- **If something looks wrong:** hair thin or with holes: `alpha_scissor_threshold` in `D25Hero._material` / `D27Real.look`; skin too light or dark: `skin_tint`, `raju_tint`; shop too dark: `room_tint`, `goods_tint`, `lamp`; bike or tree in the way: `bike_at`, `tree_at`.
+- **Too heavy on a phone:** switch `tree` off first (many cut-out leaves), then `hero`; `[d19_detail] raju_inside, real_far` (metres); `lamp = 0`.
+- **Before a release:** check the invented packet names (`blender_real/labels.py`).
+- Lighting trial, pictures only, nothing changed in the game: ACES tone, ambient x 0.6, sun x 1.4, exposure x 0.9.
+
+## 2026-12-25 — DRAFT 27, step 1b: the designer's 10-point list (cloth, swinging hem and tie, grain, mirror, baked lamp, house kit) (not committed)
+- **Switches, all in `data/draft4.cfg` `[d27_real]`:** `outfit` (new cloth), `swing` (hem and tie), `grain`, `probe`, `baked`, `kit`. false / 0 = the look from before.
+- **Outfits:** `blender_real/outfit_make.py casual|suit` -> `scripts/tools/make_hero_meshes.gd -- hero_suit_real hero_casual_real` -> `assets/models/hero_*_real*.res`. Own material per zone (wool, satin, silk, cotton, leather, metal; twill, knit, denim): `D27Real.cloth()`, numbers in `cloths`; folds and crease shadows are in the pictures `outfit_*`, threads in `weave_*` on the second UV set. `suit_tint`: navy (now) or charcoal `Color(1.3, 1.03, 0.68, 1)`. New: tie clip, cufflinks.
+- **Skin:** `skin_glow`, `skin_rim` in `D25Hero._material`. The Mobile renderer has no subsurface scattering; this is warm light from behind plus a soft edge.
+- **Swinging:** `scripts/draft27/d27_swing.gd` (SpringBoneSimulator3D; `hem`, `tie`, `thigh`, `swing_far`). Six new bones in the casual outfit, nine in the suit, always at the END of the skeleton. `D19Clothes._fit` skips them.
+- **Grain:** `D19Look._dress` (`grain_kinds`, `grain_scale`, `grain_lift`), HIGH only. Godot has no "overlay" for this, so it multiplies and `grain_lift` restores the brightness.
+- **Mirror:** `D27Real.mirror()`, one ReflectionProbe, taken once, HIGH only. **`project.godot` `[rendering] reflections/reflection_atlas/reflection_count = 4` belongs to it:** with Godot's 64 it costs about 250 MB more. This line must go into the commit although the rest of project.godot stays out.
+- **Baked light:** `blender_real/lamp_light.py` -> `rstore_inside_light`; used in `D27Real.look`; the lamp in `d26_raju.gd` leaves the room (layer 12) out. No LightmapGI: the street is built by code when the game starts, and Godot can only bake it in the editor.
+- **House kit:** `blender_real/trim_kit.py` (trim sheet `trim_*` + `kit.json`), `scripts/draft27/d27_kit.gd` (`house`, `bike`, `flush`; MultiMesh; far shell = one plain mesh), called from `road_builder.gd` `_build_env_frontage` and `_parked_bike`. Only within `kit_around` m of `kit_stops` (now stop 4). `inside_far`, `goods_far`: goods only when near.
+- **Measured (PC, 1280 x 720), look of Draft 26 -> now:** HIGH 211 -> 200 and 204 -> 193 fps, up to 434,318 -> 561,234 triangles, 130 -> 198 draw calls, pictures 252 -> 313 MB. LOW 276 -> 262 and 270 -> 250 fps, up to 195,667 -> 262,522 triangles, 127 -> 195 draw calls, pictures 160 -> 166 MB. So this step costs speed: the houses have far more detail than the flat ones. Measured before the last change of `thigh`.
+- **Checked:** compile check; the whole cigarette stop HIGH and LOW (11 of 11 each); outfit changed three times, running, trail, cut arm, ragdoll (no broken bones); 32 s of a real street fight in the casual outfit, HIGH and LOW (no errors). Pictures in both levels.
+- **Not checked:** a phone; the suit in a whole fight; the other scenes (yard, rooftop, palace, island) with the new cloth; blood and dust on the new cloth; the mirror picture at night.
+- The old tests `test_d7_m2_main` / `test_d6_twokick_main` fail with the new look on and off: they expect four drivers.
+- **If something looks wrong:** trousers through the jacket: `TUCK` and the hem weights in `outfit_make.py`; hem too wild: `hem`, `thigh`; ground too dark: `grain_lift`; houses change too visibly: `kit_far`, `shell_shade`; bikes scrambled: the `parked_` branch in `D27Real.look`.
+- **Too heavy on a phone:** `kit_far`, `goods_far`, `inside_far` smaller; `swing_far`; `kit = false`; `grain = false` and `probe` 0 on HIGH.
+- **Approved by the designer on 2026-12-25** as shown: navy suit, present lighting. Not committed.
+
+## 2026-12-25 — DRAFT 27, step 1c: the stronger lighting, chosen by the designer (not committed)
+- **Switch:** `data/draft4.cfg` `[d27_real] light` (false = the light from before). `light_sun` 1.4, `light_around` 0.6, `light_exposure` 0.9, tone ACES; `light_night` [1.2, 1.7] = exposure and surrounding light at full night.
+- **Code:** `D19Look._strong` (worked out from `[env_atmosphere]` and `[d19_look] sun_energy`, so a restart does not add it twice); `D18Night._show`. Rain (`EnvAtmosphere.set_rain`) starts from the new sun by itself.
+- **Everywhere in the main scene** (street, fight, night). Palace, hangar, jail and island have their own light and are unchanged.
+- **Checked:** pictures of day, rain, dusk and night on HIGH, day and night on LOW; two restarts out of the night (same values each time); a 32 s street fight in the rain on HIGH; compile check. Speed on HIGH the same with and without (200 / 197 against 198 / 192 fps).
+- **Not checked:** a phone; the fight yard, the night drive and the rooftops themselves (only the night street at Raju Stores).
+- **If something looks wrong:** too dark at night: `light_night`; shadows too black by day: `light_around` up; faces or white walls too bright: `light_exposure` or `light_sun` down.
+- **Phone load:** none extra.
+
+## 2026-12-25 — DRAFT 27, step 2: hotel "The Grand Mysuru", four supercars and the doorman with real surfaces, WAITS FOR APPROVAL (not in the game, not committed)
+- **Nothing in the game changed.** Everything is in `C:\game DeV\LAST RIDE\blender_real`; the flat-coloured first version in `blender_map1` (`hotel.py`, `supercar.py`) is untouched.
+- **Files:** `hotel_tiles.py` (seamless pictures `export/h_*`: travertine, marble, granite paving, walnut, carpet, hedge, lawn, palm bark, palm leaf, windows with rooms and curtains, carbon, tyre, a grain for metal and lacquer), `hotel_model.py` (the hotel, changed copy: cut stone edges, palm leaves from a picture, no gaps between windows), `hotel_real.py` (surfaces, shade `hotel_shade.png`, lamp light `hotel_lamps.png`, `cars`, `low`), `doorman_body.py`, `doorman_dress.py`, `look/hotel_look.gd` (shows it all in the game's light, run by `look/hl.sh`). No new download: Concrete034, Plaster007 and the skin already listed in `realism_assets\LICENCES.md`; the rest is our own.
+- **Triangles HIGH / LOW:** hotel 29,353 / 14,736; yellow car 13,282 / 7,980; red 12,704 / 7,266; blue 12,660 / 7,222; black 11,962 / 6,824; doorman 9,898 / 3,741; all together 89,859 / 47,769.
+- **Measured on this PC, against the present hotel and cars, same place, front and road view:** HIGH 216 / 205 -> 203 / 194 fps, LOW 309 / 307 -> 315 / 297 fps; draws 27 -> 94 and 28 -> 106.
+- **Checked:** pictures in the game's light by day (HIGH and LOW) and at full night (HIGH). **Not checked:** a phone, rain, picture memory after compression, walking or driving there, the opening's cameras, the real place on the street (it needs about 25 m of forecourt; the pictures stand on an empty plot).
+- **Known:** the doorman stands still (head is a separate piece, his arms are not); his small face on LOW is simple; the light under the porch at night is one real lamp.
+
+## 2026-12-25 — DRAFT 27, step 2b: The Grand Mysuru in the game (approved; not committed)
+The realistic hotel, four supercars and doorman are now the opening and stand in the street.
+- **Switch:** `data/draft4.cfg` `[d27_real] hotel`. `false` = old hotel, cars, houses and opening (played through: works).
+- **Hotel:** `scripts/draft27/d27_hotel.gd` (`D27Hotel`), numbers in `[d27_hotel]`. `RoadBuilder._ready` builds it; it also stands there when the opening is not played (restart). Removed `free_after` = 330 m further on, which frees its pictures.
+- **Street:** `road_builder.gd` leaves out houses, trees, bikes, wall, pole, left kerb (`gate`) on the plot: `_plot`, `_build_env_roadside`, `_wall_run_with_gaps`, `_build_env_props`, `_build_env_frontage` (narrower houses fill the edges). People in the street turn round before the drive: `d19_street.gd`.
+- **Opening:** `scripts/draft27/d27_opening.gd` (`D27Opening`), started in `main.gd _begin_game`; places, walks, shots in `[d27_opening]`, else `[d18_opening]`, else `[d16_intro]`. After the cars leave, Player 1 is moved to the kerb on a camera cut; from the phone on everything is as before.
+- **Cars:** `scripts/draft27/d27_supercar.gd` (`D27Supercar`), bends and start times `car_ways`, `car_waits` (change them together). Only in the opening: alley, night drive and wrecks keep the old cars (dents and doors are cut from the old body).
+- **Files:** `make_real_models.gd` (`_building`, new PICTURES/MESHES) -> `assets/models/real/hotel*, car_*, doorman*`, `assets/textures/real/h_*, hotel_*, doorman_*, car_shade*`. Cars exported again with separate wheels (`blender_real/hotel_real.py cars [low]`).
+- **Fault found:** black discs behind spinning wheels = smoke puffs that have not started yet. Fixed for the new cars (`D27Supercar._make_smoke`, `billboard_keep_scale`); the OLD cars (`D18Supercar._make_smoke`) still have it.
+- **Checked (PC):** scripts compile; whole opening on HIGH and LOW, SKIP on LOW at hotel/tocars/launch, switch off on HIGH, restart (hotel comes back, no opening), removal; smallest gaps in all runs: car-car 0.70 m, car-fountain 0.40 m, car-Player 1 2.59 m. Street view HIGH 198 fps (old 199), 521k triangles (446k), 332 MB pictures (298); LOW 260 fps (268), 230k triangles (200k), 163 MB (158); 360 m on, same as before.
+- **NOT checked:** a phone, an APK, a real F5 run from the editor with age question and city menu, the hotel at night. The friends are still the old blocky figures. "The Grand Mysuru" must be checked against real hotels before release.
+- **If something looks wrong:** car hits something -> `car_ways`/`car_waits`; people in ropes or cars -> `starts`/`vias`/`stands`; bad camera -> `shot_*`, `hotel_cut`; gap or house in the plot -> `half`, `gate`, `front`; smoke -> `smoke_min`/`smoke_max`.
+- **Too heavy on a phone:** `[d27_hotel] probe` HIGH to 0, `inside_far`, `doorman_far`, `free_after` lower; last, `[d27_real] hotel = false`.
+
+## 2026-12-25 — Combat fix: no more blows at the empty air after a knockdown (not committed)
+- **Cause:** `D4Fight.pick_target` only looked in the stick's direction, or with the stick untouched in front of the camera. When the man there went down and the others stood elsewhere, there was no target and `D4Player._start_strike` punched the air.
+- **Now:** nobody stands that way -> the nearest enemy who stands, wherever he is (dash or lunge as always); the red ring (`D5Glow`) shows him before. While all of them lie on the ground the Attack button does nothing (`D4Fight.nobody_stands`). Yard and rooftop.
+- **Switch:** `data/draft4.cfg` `[d4_freeflow] next_target` (false = as before).
+- **Checked:** 55 s yard fights, attack tapped nonstop and every counter taken: old 11 blows at nobody (all after counters), new 0; set-up knockdowns with everybody else behind him: old 23, new 0; rooftop fight, new: 0. **Not checked:** by hand, on a phone.
+- **Unchanged:** the LAST enemy left can still be hit while he lies on the ground (that is an older rule: `D4Driver.can_be_hit`, `is_last`).
+- **If something looks wrong:** he runs to somebody far away -> `[d4_freeflow] lunge_range` (metres, 0 = no limit).
+
+## 2026-12-25 — DRAFT 27, step 3: the four friends with real faces, hair and cloth, APPROVED 2026-12-25 (in the game, not committed)
+Arjun: square jaw, trimmed beard, swept hair, burgundy. Vikram: dark, full beard, short crop, bottle green. Sameer: fair, combed back, grey window check. Kiran: curls, moustache, glasses, aubergine.
+- **Switch:** `data/draft4.cfg` `[d27_real] friends` (false = the figures from before; also needs `hero`, `outfit`). `friend_tints` skin, `friend_hair` hair, `friend_cloth` how light the suits are.
+- **Code:** `scripts/draft27/d27_friend.gd` (`D27Friend`, on `D25Hero`), put on by `D18Suit.friend`, so in every scene. Mouths move with their lines (`D25Hero.speak` -> `D27Friend.says`). `D25Hero`: `_wear`, `_take_off`, `_put_on`, `head_name`, `_look`. Afterimages: `d20_trail.gd`. Kiran's wounded hand: `d24_story.gd` (cloth wound round the hand instead of a box).
+- **Fixed on the way:** blood and dust on the real suits gave an error in `D27Real.cloth` (also Player 1's): `D25Hero._hang` skips surfaces without a name.
+- **Made by:** `blender_real/friend_head.py`, `friend_suit.py`, `friend_export.py` -> `scripts/tools/make_hero_meshes.gd -- friend`, `make_real_models.gd -- friend` -> `assets/models/friend_*`, `assets/textures/real/friend_*`. Skins: MakeHuman, CC0; nothing of the designer's photos is in them. They share the hands, neck, folds and cloth pictures of Player 1's suit.
+- **Triangles:** heads with hands and hair 10,181 to 13,899 (LOW about half), suits 5,438 (LOW about 2,800); lighter when far away.
+- **Measured (PC, all five close before the hotel), new / old friends:** HIGH 173 / 179 fps, 663k / 591k triangles, 106 / 142 draws, 370 / 354 MB pictures; LOW 228 / 235 fps, 305k / 308k triangles, 177 / 177 MB.
+- **Checked:** faces and bodies on HIGH and LOW, twelve movements, talking, blood, dust, bruise, afterimage; whole opening on HIGH and LOW; rooftop fight, hangar, palace rooftops, island with bandage (pictures, no script errors); the switch off. **Not checked:** a phone, an APK, the yard alley, night blockade and palace rooms with them, the island story played through.
+- **Known:** on LOW the hair is thinner and shows a grey-black scalp very close up; Sameer's stubble hardly shows; the hair does not swing.
+- **If something looks wrong:** old block shows through the suit -> `D25Hero._take_off`; suit too dark or bright -> `friend_cloth`; mouth still -> `friend_names` must be the names of the lines, camera nearer than `[d25_hero] face_far`.
+- **Too heavy on a phone:** `[d27_real] friends = false`.
+
+## 2026-12-25 — DRAFT 27, step 4: the road, kerbs, footpaths and grass from photos, APPROVED 2026-12-25 (in the game, not committed)
+Grey asphalt with cracks, repairs, oil and worn paint, a broken edge that ends in brown dirt, chipped black and white kerb stones, paver slabs with dirty joints, grass with bare places, puddles in the rain. Also the bend, the side lanes and the fight yard. The white parking slab before each shop is now four painted lines.
+- **Switch:** `data/draft4.cfg` `[d27_real] road` (false = the flat road from before, photographed: works). Numbers in `[d27_road]`; where the paint goes is still `[env_road]`, sizes of kerb and footpath `[env_roadside]`.
+- **Code:** `scripts/draft27/d27_road.gd` (`D27Road`: `surface`, `kerb`, `look`, `rain`, `dry`), called in `scripts/world/road_builder.gd`: `_build_ground_and_road`, `_build_env_roadside`, `_build_env_lanes`, `_build_yard_ends` (`_lane_tar`), `_build_end_bend` (`_across`), `_flush_roadside`, `_add_box`, parking places in the shop loop. Rain: `scripts/world/env_rain.gd` `_set_ramp`. Shaders: `shaders/d27_street.gdshaderinc`, `d27_road`, `d27_flat`, `d27_kerb` (each with `_low`: no relief; change both files together).
+- **Pictures:** `blender_real/road_tiles.py` from ambientCG Asphalt031, Ground103, Concrete034 (CC0, already on disk, nothing downloaded) -> `make_real_models.gd -- w_` -> `assets/textures/real/w_*` (9.6 MB on disk, HIGH and LOW together).
+- **Solid ground is unchanged:** all collision boxes and heights are the old ones, only their looks are hidden.
+- **Measured (PC, ride view), new / old:** HIGH 192 / 194 fps, 861k / 906k triangles, 810 / 791 draws, 360 / 348 MB pictures; LOW 296 / 293 fps, 187k / 211k triangles, 305 / 279 draws, 179 / 175 MB.
+- **Checked:** pictures by day and in rain on HIGH and LOW, night in rain on HIGH (as dark as the old road), bend, lane, yard dry and in rain; whole opening on HIGH and LOW without script errors, same gaps between cars and people; after a restart in the rain the road is dry again. **Not checked:** a phone, an APK, the whole ride with its five stops, a real yard fight on the new ground, the F5 game with menus.
+- **Unchanged:** the night drive has its own road (`shaders/d18_road.gdshader`), the traffic road behind the wall has the new tar only; trees, houses, parked bikes and walking people are still the old ones.
+- **If something looks wrong:** paint too worn or too fresh -> `worn`; dirt too brown -> `dirt_tint`; too much water -> `puddles`; too much dirt on slabs or bare grass -> `flat` `dirty`; edge too ragged -> `ragged`; road stays wet -> `D27Road.dry`; flicker at the kerb -> heights in `D27Road.surface`.
+- **Too heavy on a phone:** choose LOW; then `[d27_real] road = false`.
+
+## 2026-12-25 — DRAFT 27, step 5: houses, shop signs, parked bikes and trees of the whole street, APPROVED 2026-12-25 (in the game, not committed)
+Stained houses with balconies, windows with bars, shutters and painted signs along the whole ride; the photo tree instead of every round green one; the realistic bike in red, black and blue instead of every blocky parked one. Also the backs of the houses and the trees behind the fight yard.
+- **Switches:** `data/draft4.cfg` `[d27_real] street` (houses, signs, bikes) and `trees`; false = the street from before (photographed: works; then only the houses near Raju Stores are the new ones, as before). Numbers and sign words in `[d27_street]`.
+- **Houses, bikes:** `scripts/draft27/d27_kit.gd` (`whole`, `house`, `back`, `_name`, `_spot`, `_painted`, `flush`, `rain`), the kit approved at Raju Stores, now in stretches of `piece` metres. Beyond `house_far` a stretch is one simple mesh that wears the same picture. `road_builder.gd`: `_build_env_frontage`, `_build_yard_backs`, `_parked_bike`, `_ready`/`_build_yard` (`_kit.flush`, `_trees.flush`).
+- **Signs:** 14 trades in Kannada and English, no names of businesses. Packets only in shops of `signs_packets`; trades in `signs_shut` always have the shutter down. Picture made by `scripts/tools/make_street_pictures.gd`, then `make_real_models.gd -- street_signs`.
+- **Trees:** `scripts/draft27/d27_trees.gd` (`D27Trees`), called from `RoadBuilder._big_tree` and `_add_tree`. Full model near (HIGH only), light model, then one flat picture that turns to the camera (`shaders/d27_far_tree.gdshader`, `tree_far`); all far trees are one drawing.
+- **Fault found and fixed:** `D19Look._thin` overwrote the drawing distances of everything on the road, so on HIGH near houses and their far copies were both drawn at Raju Stores. It now leaves the group `d27_kit` alone.
+- **Also fixed:** the Kannada text ran over the edge of the blue cross-road signs and nearly of the "Old Madras Road" sign (`_build_env_lanes`, `_build_env_props`).
+- **Measured (PC), new / old:** HIGH ride 205 / 199 fps, 465k / 846k triangles, 481 / 755 draws, 362 / 360 MB pictures; HIGH at stop 2 197 / 198 fps, 597k / 792k; LOW ride 290 / 291 fps, 139k / 188k triangles, 276 / 307 draws, 180 / 179 MB; LOW at stop 2 278 / 288 fps, 183k / 196k. (Before the goods were matched to the signs, which draws less.)
+- **Checked:** day on HIGH and LOW, night in rain on HIGH, yard in rain on HIGH, all five stops except stop 3, whole opening on HIGH and LOW (no script errors, same gaps), restart after rain. **Not checked:** a phone, an APK, the whole ride driven, a fight in the yard, the F5 game with menus.
+- **Still old:** car showroom and mall, apartment blocks in the distance, cars, buses and parked autos, walking people, lamp posts, poles, the shops inside the fight yard.
+- **If something looks wrong:** houses change visibly while driving -> `house_far`; far trees brighter or darker than near ones -> `far_light`; leaves too green -> `leaf_tints`; houses too bright -> `house_light`; a sign does not fit its shop -> `signs_packets`, `signs_shut`.
+- **Too heavy on a phone (first value of each pair = LOW):** `tree_far`, `house_far`, `bike_far`, `house_end` lower; last, `trees = false`, `street = false`.
+
+## 2026-12-25 — Player 1: narrower shoulders, arms close to the body, APPROVED 2026-12-25 (in the game, not committed)
+The designer: shoulders too wide, hands hang in a curve and too far from the body, too much space under the armpits. First try (0.186 m) was too narrow and the hands too close, so it is now halfway.
+- **Now:** shoulder joint 0.200 m from the middle (was 0.212, first try 0.186). Standing and walking his wrists are 23 to 25 cm from the middle of the body (were 30 to 36, first try 19 to 22); on a last wish the upper arms a tiny bit closer (`arms_out` 0.07, 0.10).
+- **Checked:** both outfits standing, walking, running, guard, phone; a real yard fight (23 hits, counters, knockdowns), afterimage, ragdoll, cut-off arm, outfit change: no script errors. **Not checked:** a phone, rooftop stick fight, gun moves in the palace, the F5 game by hand.
+- **Code:** `scripts/draft25/d25_hero.gd` (`D25Hero`): `_narrow` (moves the joints after the cloth is bound, `_bound` = where the cloth was made for), `_arms` (turns upper arm and forearm inwards in calm moves only, blended in 0.2 s, never with a stick or gun). Player 1 only, both outfits; the four friends are unchanged.
+- **Settings:** `data/draft4.cfg` `[d25_hero]` `shoulder_narrow` (0.212 = as before), `arms_calm` (names of the moves; empty list = as before), `arms_out` (upper arm, forearm: smaller = closer).
+- **Unchanged:** all fighting, parkour, stick, gun and phone moves; they only have the narrower shoulders.
+- **If something looks wrong:** hand in the thigh or too close -> `arms_out` higher; arms jump at the start of a fight -> `_arms` (`delta * 5.0`); a hole at the sleeve -> `shoulder_narrow` higher.
+
+## 2026-12-25 — DRAFT 27, step 6: real people on the street, APPROVED 2026-12-25 (in the game, not committed)
+Eight men and women: young man in a checked shirt, office man with belly and belt, old man in lungi and towel, student with backpack, man in a long kurta, woman in a saree with a bag, young woman in salwar kameez with a plait, old woman in a saree. 14 different colourings, so nobody looks the same twice.
+- **Switch:** `data/draft4.cfg` `[d27_real] people` (false = the box figures from before; photographed: works). Everything else in `[d27_people]`: `street` and `island` (who walks there: model, colours, size), `small_steps`, `step`, `arms_in`, `mute`, `skin_light`, `cloth_light`, `strand_light`.
+- **Code:** `scripts/draft27/d27_people.gd` (`D27People.dress`, `walk_of`, `rain`), called in `scripts/draft19/d19_street.gd` `_real_body`; so also the yard, the reckless auto's customer and the island (`d24_people.gd` `_who`: only men in trousers there). Shaders `shaders/d27_person(_low).gdshader`, `d27_strands.gdshader`. Rain: `D27Road.rain`.
+- **Made by:** `blender_real/people_make.py` (`look/bakeall.sh` bakes all) -> `scripts/tools/make_people_meshes.gd` -> `assets/models/people`, `assets/textures/people`. Skins: MakeHuman, CC0 (`realism_assets/LICENCES.md`); nothing downloaded, nothing of the designer's photos in them.
+- **Triangles:** 6,400 each and up to 380 for loose hair (LOW 2,300, no loose hair), lighter far away. One drawing for the body instead of about 10.
+- **Unchanged:** where they walk, how they react, what they shout, how many there are. In saree and lungi the steps are smaller.
+- **Fault found and fixed (older):** the shopkeepers of the island stood with their arms stretched out, because they were never woken: `d24_shops.gd` (`D19Street.sleep(keeper, false)`).
+- **Measured (PC, all of them close), new / old:** HIGH 220 / 196 fps, 761k / 521k triangles, 479 / 602 draws, 384 / 362 MB pictures; LOW 311 / 289 fps, 133k / 149k triangles, 268 / 321 draws, 179 / 180 MB. Feet slide as little as before (0.27 / 0.27).
+- **Checked:** walking, waving, giving up, sitting; day on HIGH and LOW, night in rain on HIGH; free walking with shouts; island with shopkeepers. **Not checked:** a phone, an APK, the yard with them, the jump out of the way, island drivers in their cars (seen sitting on the street only), the whole ride.
+- **Known:** fingers do not move; faces do not move; on LOW the brows and moustaches are thin or missing; in the kameez a sharp fold shows at the thigh very close up.
+- **If something looks wrong:** a person floats -> `D27People._soles`; colours too strong -> `mute`; hands in the hips -> `arms_in` lower; hem tears at big steps -> add the model to `small_steps`.
+- **Too heavy on a phone:** `street_people` lower (first value of the pair = LOW); last, `[d27_real] people = false`.
+
+## 2026-12-25 — DRAFT 27, step 7: the big list (all models, settings, counters, cheats, Future Cosmetics, fixes), APK 271 "Draft 27"
+Everything below is in the game. Every number and text is in `data/draft4.cfg`; every new look has a switch back to the old one.
+
+**Models and surfaces**
+- **Traffic:** `scripts/draft27/d27_traffic.gd`, `[d27_traffic]`, `[d27_real] traffic`. Made by `blender_real/traffic_make.py`, `traffic_open.py` -> `scripts/tools/make_real_models.gd`, `make_traffic_signs.gd`, `make_riders.gd`. Also police cars, the driver's blue auto, the island's cars and garage (`d24_car.gd`, `d24_garage.gd`, `police_car.gd`, `d21_place.gd`).
+- **The cast:** Mini Boss, Mafia Boss, rebels and the mysterious auto driver each have their own look; mafia, drivers, guards, hitmen share a few bodies in different colours. `scripts/draft27/d27_cast.gd`, `[d27_cast]`, `[d27_real] cast`.
+- **Places (town, palace, hangar, jail, roofs, island ground):** photo surfaces. `scripts/draft27/d27_place.gd`, shaders `d27_place.gdshaderinc`, `d27_town`, `d27_palace`, `d27_ground`; `[d27_real] places`. LOW has no relief. Made by `blender_real/place_tiles.py`.
+- **Night race cars:** `d27_supercar.gd` `night`, `night_meshes`; dents and doors: `d19_damage.gd`, `d19_door.gd`; `[d27_real] night_cars`.
+- **Tea drinkers at Raju Stores:** `d26_raju.gd` `_drinker`, `_sip`; `[d27_real] tea_men, tea_who, tea_seat`.
+- **Fault found and fixed:** the bike showroom was empty and gave script errors (`d19_shops.gd` `_showroom`, `_more`).
+
+**Island**
+- **Opening scene:** new acting (breathing, looks, hands) and cameras: `scripts/draft27/d27_acting.gd`, `[d27_acting]`, `d24_story.gd`. The driver's line "If I was one of them ..." is filmed over Vikram's shoulder (`_alley2`).
+- **Shop FUTURE COSMETICS:** `scripts/draft27/d27_cosmetics.gd`, `[d27_cosmetics]` (`costumes`: name, text, price, colour). Nothing can be bought yet: "COMING SOON".
+- **Jetpack:** round on/off button beside the survival instinct button (key G), `d24_jet.gd`; tiny bursts in parkour: `[d24_jet] foot_*`.
+
+**Fighting**
+- **Rooftop, stick and machete: he got stuck sideways.** Main cause: in the full game the roof is turned with the city and the fight was turned once more with it; fixed in `d20_roof.gd` `_start` (`session.top_level`). The water tanks are solid now (the camera went black inside one). Also: `scripts/ui/touch_fingers.gd`, `touch_controls.gd`, `touch_button.gd` (a lost finger kept the stick pushed), `d20_weapon.gd` `stop_dance`, `[d20_staff] flourish_*`.
+- **Mini Boss ending:** hands really hold him: `scripts/draft27/d27_grip.gd`, `[d27_grip]`, `d20_qte.gd`. His fist closes round the knife (`[d25_hero] fists` "qte/knife"); the camera no longer follows him into empty sky (`_throw`, `limit_length`).
+- **Wall smash and prone smash come more often:** `[d22_env]`, `[d22_shootout] prone`; `d22_env.gd`.
+- **Fewer bullets, so the gun is thrown:** `[d22_disarm]`, `[d22_throw]`, `[d22_pistol]`, `[d23_roofs] spare`.
+
+**Settings (pause menu > SETTINGS)**
+- `scripts/draft27/d27_settings.gd`, `d27_graphics.gd`, `[d27_graphics]`: LOWEST / LOW / MEDIUM / HIGH and each thing alone. A phone starts on MEDIUM.
+- **Counters:** FPS, CPU, GPU, RAM, VRAM, TEMP: `d27_counters.gd`, `[d27_counters]`. On Android /proc is read through Java (`_lines`), because Godot may not open it.
+- **Cheats:** `d27_cheats.gd`, `[d27_cheats]`: GUNPLEASE, MOREBULLETS, EMPTYGUN, ENDLESS, RICHMAN, FLYBOY, IRONRIDE, DOCTOR, HEALME, NOHURT, RAGEMODE, TEACHME.
+- **Faults found on the emulator and fixed:** a new phone started with DETAIL HIGH (`[d18_lights] default_level_phone = "mid"`, `d18_street_lights.gd` `level`); CPU showed only "-"; SMOOTH EDGES did nothing in the palace and on the island (`d27_graphics.gd` `apply`).
+
+**Speed**
+- **Rooftops 1.35 million -> 0.60 million triangles:** every guard's torch drew all people again for its shadow. Now only torches within `[d22_guard] torch_shadow` (14 m) of the camera do.
+- **Road on LOW and MID:** the sun drew its shadows four times; now `[d27_real] sun_parts = [0, 1, 2]`, `sun_far`. Mafia chase on LOW 378k -> 289k, tower 405k -> 249k, day drive at most 178k.
+- **Most triangles measured, HIGH, PC:** road 820k, rooftops 0.60M, island 532k, roof fight 501k, palace 358k, hangar 337k, yard 296k, escape 79k (limit 1.2M). LOW: at most 320k (island), limit 350k.
+- **Compared with Hitman on phones (Feral):** the same idea: one 30 fps setting with the least graphics, one 60 fps setting with less graphics, one with everything. Exact numbers of Absolution are not published.
+
+**Checked:** rooftop bot with stick and machete; Mini Boss ending filmed; 855 island wall runs offered or refused, 78 done, all ended on top; palace roof jumps; jetpack with 3 friends; parkour bot (stretches a, b, g, h; missed jump and RETRY); settings, all cheat codes and the jetpack button in three scenes; all scenes with the new things off: no errors; APK on the Pixel 9a emulator: yard, settings, counters, island, palace.
+**Not checked:** a real phone (speed, heat, touch); parkour stretches c, e, p, q, u; how often the finishers come now over a long game; the game from start to end.
+**If something looks wrong:** hands float off the Mini Boss -> `d20_qte.gd` + `[d27_grip]`; guards without torch shadows -> `torch_shadow` higher; hard steps in road shadows -> `sun_parts`, `sun_far`; wall surfaces wrong -> `[d27_real] places = false`; a person looks wrong -> `[d27_real] cast = false`.
+**Too heavy on a phone:** SETTINGS > LOW or LOWEST first; then `[d27_graphics] first_phone = "LOW"`; then `[d27_real] places, cast, traffic = false`.
+**APK:** `build/last_ride_road_phone.apk`, for real phones only: `architectures/x86_64=false` in `export_presets.cfg` saves 27 MB; set it to true to run it on the emulator. If the emulator runs while exporting, signing can fail and the APK cannot be installed: look for "unsigned" in the export text.
+**Before release:** `[d27_cheats] enabled = false`, `[d24_robotics] test_tokens = 0`, check the hotel's and shops' names.

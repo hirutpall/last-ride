@@ -74,7 +74,7 @@ static func copy(rig: D4Rig) -> Node3D:
 		sk.set_meta("at", from.global_transform)
 		for part in clothes.skins():
 			var c := MeshInstance3D.new()
-			c.mesh = load(D19Clothes.DIR + ("hero_head" if part != clothes.suit else "tucked" if clothes.kind == "suit" else clothes.kind) + "_low.res")
+			c.mesh = (clothes as D25Hero).low_mesh(part) if clothes is D25Hero else load(D19Clothes.DIR + ("towel" if part != clothes.suit else "tucked" if clothes.kind == "suit" else clothes.kind) + "_low.res")
 			c.skin = part.skin
 			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			c.extra_cull_margin = 0.6

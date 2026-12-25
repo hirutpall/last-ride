@@ -178,6 +178,11 @@ func _make_car() -> Node3D:
 func _make_cop(i: int) -> D4Rig:
 	var r := D4Rig.new()
 	r.setup(HumanoidRig.Look.PLAYER, _c("uniform"), false, _c("uniform"))
+	if D27Cast.one(r, "police", i):  # Draft 27: a real body
+		add_child(r)
+		r.visible = false
+		r.process_mode = Node.PROCESS_MODE_DISABLED
+		return r
 	var cap := D18Shapes.material(_c("cap"), 0.7)
 	var head: BoneAttachment3D = r.joints["head"]
 	var top := r._rest("Head").y - 0.02 + D4Rig.HEAD.y

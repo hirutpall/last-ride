@@ -176,6 +176,8 @@ func _begin_game() -> void:
 
 	if D16Intro.wanted():
 		intro = D18Opening.new() if D18Opening.on() else D16Intro.new()  # Draft 18: the hotel
+		if D27Hotel.on():
+			intro = D27Opening.new()  # Draft 27: The Grand Mysuru
 		intro.name = "Intro"
 		add_child(intro)
 		intro.begin(self)  # it pulls the auto out itself at the end

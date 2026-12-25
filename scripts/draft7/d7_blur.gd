@@ -195,7 +195,12 @@ func _process(delta: float) -> void:
 		if e.t <= 0.0:
 			e.t = _f("body_every")
 			body_ghosts += 1
-			_ghost(d.rig._pieces, _f("body_alpha"), _f("body_life"))
+			if D19Clothes.of(d.rig) is D27Cast:  # Draft 27: a real body
+				var g := D20Trail.copy(d.rig)
+				fight.add_child(g)
+				D20Trail.fade(g, d.velocity.normalized(), _f("body_life"))
+			else:
+				_ghost(d.rig._pieces, _f("body_alpha"), _f("body_life"))
 	_limbs(delta)
 	_dash(delta)
 

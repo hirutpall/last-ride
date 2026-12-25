@@ -69,9 +69,11 @@ func _show(t: float) -> void:
 	_shown = t
 	if _env:
 		_env.fog_light_color = (_day.fog as Color).lerp(_c("haze"), t)
-		_env.ambient_light_energy = lerpf(_day.ambient, float(_c("ambient_energy")), t)
+		# Draft 27: the film tone swallows the dark parts, so night gets a little more light.
+		var more: Array = D27Real.v("light_night") if D27Real.on("light") else [1.0, 1.0]
+		_env.ambient_light_energy = lerpf(_day.ambient, float(_c("ambient_energy")) * float(more[1]), t)
 		_env.ambient_light_color = (_day.tint as Color).lerp(_c("ambient_tint"), t)
-		_env.tonemap_exposure = lerpf(_day.exposure, float(_c("exposure")), t)
+		_env.tonemap_exposure = lerpf(_day.exposure, float(_c("exposure")) * float(more[0]), t)
 	if _sky:
 		_sky.sky_top_color = (_day.top as Color).lerp(_c("sky_top"), t)
 		_sky.sky_horizon_color = (_day.horizon as Color).lerp(_c("sky_horizon"), t)

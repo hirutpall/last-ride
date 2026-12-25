@@ -108,6 +108,8 @@ func _find_yard() -> Node:
 func _set_ramp(t: float) -> void:
 	ramp = t
 	_rain.amount_ratio = t
+	if D27Road.on():
+		D27Road.rain(t)  # Draft 27: the photo street
 	for w: Array in _wet:
 		var mat: StandardMaterial3D = w[0]
 		var dry: Color = w[1]

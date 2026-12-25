@@ -115,6 +115,11 @@ func _spray(at: Vector3, away: Vector3, power: float) -> void:
 
 ## A stain on the body piece at `joint`, on its face towards `toward`.
 func _stain(who: Node3D, joint: Node3D, toward: Vector3, power: float) -> void:
+	var real := D19Clothes.of(who.rig) as D27Cast  # Draft 27: a real body: soaked into his cloth and skin
+	if real:
+		real.bleed(power)
+		stains += 1
+		return
 	var piece := _biggest_piece(joint)
 	if piece == null:
 		return

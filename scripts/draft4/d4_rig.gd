@@ -114,7 +114,7 @@ func setup(look: Look, shirt: Color, towel := false, trouser_color := Color(0, 0
 	var s := {"width": 1.0, "torso_width": 1.0, "depth": 1.0, "limbs": 1.0,
 			"leg_length": 1.0, "torso_length": 1.0, "arm_length": 1.0}
 	if look == Look.DRIVER:
-		s = D4Builds.shape(build)
+		s = D4Builds.shape(D4Builds.Build.NORMAL if D27Cast.on() else build)  # (Draft 27: the real body has its own size)
 	size = s
 	_build_skeleton(s)
 	_build_body(look, s, skin, shirt, trousers, feet, towel)
@@ -124,6 +124,8 @@ func setup(look: Look, shirt: Color, towel := false, trouser_color := Color(0, 0
 			worn.towel = _towel_color
 		D19Clothes.outfit(self, "shirt", worn)
 	_build_animations()
+	if look == Look.DRIVER:  # Draft 27: a real body
+		D27Cast.driver(self, maxi((Config.value("humanoid", "driver_trouser_colors") as Array).find(trouser_color), 0))
 
 
 ## Plays a move by name (see D4Animations.LIST). `speed` scales its playback.
@@ -455,7 +457,8 @@ func seated_hip_height() -> float:
 
 func _seated_clip(kind: String) -> Animation:
 	var idle := anim.get_animation("idle")
-	var c := func(k: String) -> Vector3: return Config.value("d4_seated", k)
+	var real := kind == "drive" and D27Traffic.on()  # Draft 27: his hands reach the realistic handlebar
+	var c := func(k: String) -> Vector3: return Config.value("d27_traffic" if real and k in ["drive_upper_arm", "drive_forearm"] else "d4_seated", k)
 	# Every bone's rotation in idle's first frame.
 	var rot := {}
 	for t in idle.get_track_count():

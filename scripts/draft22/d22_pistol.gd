@@ -1645,6 +1645,8 @@ func strike(g: D22Sentry, in_head: bool, area := "", way := Vector3.ZERO, at := 
 		g.rig.play("pal/hurt", 1.0, 0.0)
 	elif not D22Shootout.covered(g):  # (behind his cover he stays down)
 		g.rig.play(D22Moves.aim_clip(0.0) if watch.shootout else "hg/alert", 1.0, 0.1)
+	if env and lesson == null and env.falls_flat(g) and not watch.shootout:
+		_hurt[g] = maxf(_hurt[g], g.stun)
 	AudioCues.play("driver_hurt", 0.9)
 	if watch.shootout:
 		watch.shootout.hit(g)

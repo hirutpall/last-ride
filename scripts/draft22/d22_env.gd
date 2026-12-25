@@ -142,7 +142,7 @@ func ready() -> bool:
 
 
 func _tagged(g: D22Sentry) -> bool:
-	return is_instance_valid(g) and g.alive() and not g.held and g.rig != null and g.shown and g.hits >= int(_f("after_hits")) and g.hits < 90 and not g is D22SniperMan
+	return is_instance_valid(g) and g.alive() and not g.held and g.rig != null and g.shown and g.hits >= int(_f("after_hits_soon")) and g.hits < 90 and not g is D22SniperMan
 
 
 func _process(delta: float) -> void:
@@ -192,7 +192,7 @@ func plan(g: D22Sentry) -> Dictionary:
 			out = _plan_pillar(g, c)
 			if out.is_empty():
 				out = _plan_wall(g, c)
-	if out.is_empty():
+	if out.is_empty() or g.hits < int(_f("after_hits")) and out["kind"] not in ["wall", "prone"]:
 		return {}
 	var w := watch.way(walk.level(), walk.at, g.level, out["from"])
 	var long := walk.at.distance_to(out["from"])
@@ -257,7 +257,7 @@ func _plan_wall(g: D22Sentry, c: Dictionary) -> Dictionary:
 	if not k.is_empty():
 		return k
 	for a: float in [0.0, 30.0, -30.0, 55.0, -55.0]:
-		var p := base + n.rotated(Vector3.UP, deg_to_rad(a)) * 1.5
+		var p := base + n.rotated(Vector3.UP, deg_to_rad(a)) * maxf(1.5, (g.position - base).dot(n) + 0.7)
 		if _stands(p, base + n * 0.05):
 			return {"kind": "wall", "base": base, "n": n, "way": -n, "from": p}
 	return {}
@@ -390,6 +390,21 @@ func _plan_prone(g: D22Sentry) -> Dictionary:
 
 static func _bow(a: Vector3, b: Vector3, k: float) -> Vector3:
 	return a.lerp(b, k) + Vector3.UP * _f("leap_high") * 4.0 * k * (1.0 - k)
+
+
+## Draft 27: the bullet takes his legs away: he lies on his belly for a while (D22Pistol.strike).
+func falls_flat(g: D22Sentry) -> bool:
+	if not allowed() or on or g.lying() or g is D22SniperMan or g.hits < int(_f("flat_after")) or D22Shootout.covered(g) or watch.first and watch.first.now != "" or randf() >= _f("flat_chance"):
+		return false
+	for i in 4:  # (room for all of him)
+		if not watch.ray(g.position + Vector3.UP * 0.4, g.position + Vector3.UP * 0.4 + g.ahead().rotated(Vector3.UP, i * PI / 2.0) * (1.1 if i % 2 == 0 else 0.4)).is_empty():
+			return false
+	g._way.clear()
+	g.stun = _f("flat_seconds")
+	g.rig.play("pal/prone_low", 1.0, 0.0)
+	AudioCues.play("knockdown", 0.8)
+	print("[D22Env] %s falls on his belly (d22_env.gd falls_flat; [d22_env] flat_*)" % g.name)
+	return true
 
 
 # --- the icons ---------------------------------------------------------------------------------------------------------------

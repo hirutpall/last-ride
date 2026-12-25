@@ -42,7 +42,9 @@ func setup(m: Node) -> void:
 	main = m
 	auto = m.auto
 	_rng.randomize()
-	_shops = Config.value("road", "shop_positions")
+	_shops = (Config.value("road", "shop_positions") as Array).duplicate()
+	if D27Hotel.on():  # Draft 27: nobody walks across the hotel's drive
+		_shops.append(D27Hotel.at())
 	_end = float(Config.value("road", "length")) - 40.0
 	var road := main.get_node("Road")
 	things = road.street_things
@@ -62,8 +64,15 @@ func setup(m: Node) -> void:
 	_ready_all = true
 
 
+## Draft 27: which people belong here (D24People: the island).
+func _who() -> String:
+	return "street"
+
+
 ## A new body: shirt or long kurta, some with a bag.
 func body(i: int) -> D4Rig:
+	if D27People.on():
+		return _real_body(i)
 	var shirts: Array = _c("shirts")
 	var legs: Array = _c("trousers")
 	var bags: Array = _c("bags")
@@ -96,6 +105,18 @@ func body(i: int) -> D4Rig:
 	if D19Detail.value("street_shadows") < 0.5:
 		for p in r._pieces:
 			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sleep(r, true)
+	return r
+
+
+## Draft 27: a real man or woman (D27People) on the same skeleton, with the same moves.
+func _real_body(i: int) -> D4Rig:
+	var r := D4Rig.new()
+	r.setup(HumanoidRig.Look.PLAYER, Color.WHITE, false)
+	add_child(r)
+	D19Body._join(r)
+	D19Moves.give_street(r)
+	D27People.dress(r, i, _who())
 	sleep(r, true)
 	return r
 
@@ -221,7 +242,7 @@ func _put(p: Dictionary, d: float, s: float) -> void:
 	p.home = s
 	p.way = 1.0 if _rng.randf() < 0.45 else -1.0
 	var speeds: Array = _c("walk")
-	p.speed = _rng.randf_range(float(speeds[0]), float(speeds[1]))
+	p.speed = _rng.randf_range(float(speeds[0]), float(speeds[1])) * lerpf(1.0, float(D27People.walk_of(p.rig)[1]), 0.7)
 	p.wants = false
 	p.said = -1.0
 	p.t = 0.0
@@ -229,7 +250,7 @@ func _put(p: Dictionary, d: float, s: float) -> void:
 	var r: D4Rig = p.rig
 	sleep(r, false)
 	_walk(p)
-	r.anim.seek(_rng.randf() * r.length_of("walk"), true)
+	r.anim.seek(_rng.randf() * r.anim.current_animation_length, true)
 	_stand(p)
 
 
@@ -269,7 +290,8 @@ func _come_back() -> void:
 func _walk(p: Dictionary) -> void:
 	p.does = "walk"
 	var r: D4Rig = p.rig
-	r.play("walk", float(p.speed) / (_step * r.scale.y))
+	var w := D27People.walk_of(r)
+	r.play(w[0], float(p.speed) / (_step * r.scale.y * r.skeleton.motion_scale * float(w[1])))
 
 
 func _stand(p: Dictionary) -> void:

@@ -30,8 +30,14 @@ static func wear(r: D4Rig, which: int) -> D24Blaze:
 	b.name = "Blaze"
 	b.rig = r
 	r.add_child(b)
-	b._clothes(which)
-	b._head(which % 4)
+	if D27Cast.one(r, "rebels", which, true):  # Draft 27: a real body: flames, mask and headgear are his own
+		for q: float in [-1.0, 1.0]:
+			var a := r._rest("LeftArm" if q > 0.0 else "RightArm")
+			for k in 3:
+				b._spike(r.joints["l_shoulder" if q > 0.0 else "r_shoulder"], a + Vector3(signf(a.x) * (k * 0.045 - 0.005), 0.05 - 0.006 * k, 0.0), Vector3(signf(a.x) * 0.25, 1, 0), 0.016, 0.06, _mat("steel"))
+	else:
+		b._clothes(which)
+		b._head(which % 4)
 	b._fire()
 	return b
 

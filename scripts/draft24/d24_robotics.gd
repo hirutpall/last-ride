@@ -185,6 +185,7 @@ func begin(w: D24Watch, j: D24Jet) -> void:
 	_dummy = D4Rig.new()
 	_dummy.setup(HumanoidRig.Look.PLAYER, Color(0.1, 0.11, 0.13), false, Color(0.06, 0.065, 0.075))
 	add_child(_dummy)
+	D27Cast.one(_dummy, "dummy", 0)  # Draft 27: a real body
 	_dummy.in_air = true
 	D24JetPoses.give(_dummy)
 	D24JetModels.on(_dummy, "advanced")

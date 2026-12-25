@@ -45,6 +45,19 @@ func setup(text: String, diameter: float, color: Color) -> void:
 	label.add_theme_constant_override("outline_size", 6)
 	add_child(label)
 	_refresh()
+	set_process(false)
+
+
+func _ready() -> void:
+	TouchFingers.watch(self)
+
+
+## Draft 27: the finger was lifted while nobody told the button (pause, another app).
+func _process(_delta: float) -> void:
+	if _touch == -1:
+		set_process(false)
+	elif not TouchFingers.is_down(_touch):
+		_release()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -66,12 +79,15 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree() and held:
-		_release()
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		if held:
+			_release()
+		_touch = -1
 
 
 func _press(id: int) -> void:
 	_touch = id
+	set_process(true)
 	if latch and held:
 		let_go()
 		return

@@ -359,7 +359,10 @@ func _guest(i: int) -> void:
 		D19Clothes.outfit(r, "shorts", {"shirt": shirts[i % shirts.size()], "trousers": shorts[i % shorts.size()]}, true)
 	add_child(r)
 	D19Moves.give(r)
-	r.scale = Vector3.ONE * [1.0, 0.95, 1.03, 0.92][i % 4]
+	if D27Cast.on():  # Draft 27: real people
+		D27People.dress(r, i, "pool")
+	else:
+		r.scale = Vector3.ONE * [1.0, 0.95, 1.03, 0.92][i % 4]
 	r.position = D19Course.at(Vector3(g[0], DECK, g[1]))
 	r.rotation.y = PI / 2.0 * signf(float(g[0])) if float(g[1]) < S1 else (0.0 if absf(float(g[0])) > 9.0 else PI / 2.0 * signf(float(g[0])))
 	var l := Label3D.new()

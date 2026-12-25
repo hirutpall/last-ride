@@ -221,6 +221,14 @@ func close_cage() -> void:
 
 func _lorry() -> void:
 	lorry = Node3D.new()
+	if D27Traffic.on():   # Draft 27: an open lorry made in Blender
+		var real := D27Traffic.make("truck")
+		real.visibility_range_end = 0.0
+		lorry.add_child(real)
+		add_child(lorry)
+		lorry.position = LORRY
+		lorry.rotation.y = -PI / 2.0
+		return
 	var m := MeshInstance3D.new()
 	var parts := VehicleShapes.lorry(Color(0.75, 0.3, 0.08), Color(0.2, 0.34, 0.25))
 	parts.remove_at(6)

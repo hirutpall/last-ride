@@ -6,6 +6,7 @@ extends CharacterBody3D
 signal crashed(at: Vector3, hard: float)
 
 var kind := ""
+var number := 0           # (Draft 27: which colour)
 var colour := Color.WHITE
 var spec := {}
 var driven := false       # by Player 1
@@ -38,10 +39,16 @@ func make(what: String, c: Color) -> void:
 	safe_margin = 0.03
 	wall_min_slide_angle = 0.05
 	var size: Vector3 = spec["size"]
-	_view = MeshInstance3D.new()
-	_view.mesh = D24Models.mesh(what, c)
+	if D27Traffic.on():   # Draft 27
+		_view = D27Traffic.town(what, c, number)
+	else:
+		_view = MeshInstance3D.new()
+		_view.mesh = D24Models.mesh(what, c)
 	_view.layers = 1 | 4
-	_view.visibility_range_end = 130.0
+	if not _view is D27Traffic:
+		_view.visibility_range_end = 130.0
+	for n: Node in _view.get_children():
+		(n as VisualInstance3D).layers = 1 | 4
 	add_child(_view)
 	_box = CollisionShape3D.new()
 	var b := BoxShape3D.new()
@@ -70,6 +77,8 @@ func park(at: Vector3, yaw: float) -> void:
 ## Player 1 is in it (then nobody's ray stops at it: the camera, the bullets at him).
 func take(yes: bool) -> void:
 	driven = yes
+	if _view is D27Traffic:   # its wheels turn
+		_view.set_process(yes)
 	_box.disabled = yes
 	_roll.disabled = not yes
 	collision_layer = 0 if yes else D22Palace.LAYER

@@ -36,7 +36,7 @@ static func _c(key: String) -> Variant:
 static func level() -> String:
 	if _level == "":
 		var cf := ConfigFile.new()
-		_level = str(_c("default_level"))
+		_level = str(_c("default_level_phone" if OS.has_feature("mobile") and Config.has_value("d18_lights", "default_level_phone") else "default_level"))
 		if cf.load(file) == OK:
 			_level = str(cf.get_value("graphics", "street_lights", _level))
 		if not LEVELS.has(_level):

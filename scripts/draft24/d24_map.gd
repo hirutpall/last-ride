@@ -15,6 +15,7 @@ var quests: D24Quests
 var shops: D24Shops
 var treasure: D24Treasure
 var robotics: D24Robotics      # (null = no such store)
+var cosmetics: D27Cosmetics    # (Draft 27; null = no such store)
 var target := Vector3.INF      # his own mark
 var hidden := false            # scenes
 var line_: PackedVector3Array = []
@@ -150,7 +151,7 @@ func _process(delta: float) -> void:
 	_word.visible = (watch.first == null or watch.first.now == "") and (watch.jet == null or watch.jet._show == "")   # (the hint of a new move stands there)
 	if _word_t <= 0.0 and _word.text != "":
 		_word.text = ""
-	var show_ := not hidden and not watch.story.talking and not shops.is_open() and not (robotics and robotics.is_open()) and not (watch.jet and watch.jet.state == D24Jet.State.DEAD)
+	var show_ := not hidden and not watch.story.talking and not shops.is_open() and not (robotics and robotics.is_open()) and not (cosmetics and cosmetics.is_open()) and not (watch.jet and watch.jet.state == D24Jet.State.DEAD)
 	_draw_on.visible = show_ and not _big.visible
 	if not _draw_on.visible:
 		return
@@ -193,6 +194,8 @@ func _icons() -> Array:
 		out.append([p, "shop", false])
 	if robotics:
 		out.append([D24Robotics.MID, "jet", D24Jet.owned_now == 0])
+	if cosmetics:
+		out.append([D27Cosmetics.MID, "dress", false])
 	for i in quests.open_():
 		out.append([quests.rebels[i].position, "rebel", true])
 	for i in watch.island.yards.size():
@@ -285,6 +288,10 @@ func _icon(on: Control, p: Vector2, kind: String, k: float) -> void:
 			on.draw_colored_polygon(PackedVector2Array([p + Vector2(-3, 6) * k, p + Vector2(3, 6) * k, p + Vector2(0, 11) * k]), Color(1.0, 0.5, 0.1))
 			on.draw_colored_polygon(PackedVector2Array([p + Vector2(4, 0) * k, p + Vector2(8, 6) * k, p + Vector2(4, 5) * k]), Color(0.35, 0.88, 1.0))
 			on.draw_colored_polygon(PackedVector2Array([p + Vector2(-4, 0) * k, p + Vector2(-8, 6) * k, p + Vector2(-4, 5) * k]), Color(0.35, 0.88, 1.0))
+		"dress":   # a hanger
+			var c := Color(0.86, 0.5, 1.0)
+			on.draw_arc(p + Vector2(0, -6) * k, 2.6 * k, -PI, PI * 0.5, 8, c, 1.8 * k)
+			on.draw_polyline(PackedVector2Array([p + Vector2(0, -3.4) * k, p + Vector2(0, -1) * k, p + Vector2(9, 5.5) * k, p + Vector2(-9, 5.5) * k, p + Vector2(0, -1) * k]), c, 2.2 * k)
 		"rebel":
 			on.draw_circle(p, 9.0 * k, Color(0.25, 0.75, 1.0))
 			on.draw_string(_font, p + Vector2(-5, 7) * k, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, int(20 * k), Color.BLACK)
@@ -333,7 +340,7 @@ func _make_big() -> void:
 
 
 func open(yes: bool) -> void:
-	if yes and (hidden or watch.story.talking or shops.is_open() or robotics and robotics.is_open() or walk.busy and garage.driving == null and not (watch.jet and watch.jet.state == D24Jet.State.AIR)):
+	if yes and (hidden or watch.story.talking or shops.is_open() or robotics and robotics.is_open() or cosmetics and cosmetics.is_open() or walk.busy and garage.driving == null and not (watch.jet and watch.jet.state == D24Jet.State.AIR)):
 		return
 	_big.visible = yes
 	get_tree().paused = yes
@@ -393,6 +400,10 @@ func _draw_big() -> void:
 	if robotics:
 		_icon(_big_draw, Vector2(60, y), "jet", 1.4)
 		_text(_big_draw, Vector2(92, y + 9), _s("word_jet"), 25, Color.WHITE)
+		y += 52.0
+	if cosmetics:
+		_icon(_big_draw, Vector2(60, y), "dress", 1.4)
+		_text(_big_draw, Vector2(92, y + 9), D27Cosmetics._s("sign"), 25, Color.WHITE)
 		y += 52.0
 	_big_draw.draw_circle(Vector2(60, y), 7.0, Color(0.45, 0.75, 1.0))
 	_text(_big_draw, Vector2(92, y + 9), str((Config.value("d24_map", "words") as Array)[5]), 25, Color.WHITE)

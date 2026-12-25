@@ -60,6 +60,27 @@ func _ready() -> void:
 	_knob = _make_circle(KNOB_SIZE, Color(1, 1, 1, knob_a))
 	_stick_area.add_child(_knob)
 	_reset_stick()
+	TouchFingers.watch(self)
+
+
+## Draft 27: the stick follows the finger that really is on the screen (TouchFingers): a thumb that
+## stayed on it while the controls were hidden steers again at once, and one that was lifted
+## unnoticed lets go.
+func _process(_delta: float) -> void:
+	if _stick_touch != -1 and not TouchFingers.is_down(_stick_touch):
+		_stick_touch = -1
+		_reset_stick()
+	if _look_touch != -1 and not TouchFingers.is_down(_look_touch):
+		_look_touch = -1
+	if not is_visible_in_tree():
+		return
+	if _stick_touch == -1:
+		for id: int in TouchFingers.down:
+			if id != _look_touch and _stick_area.get_global_rect().has_point(TouchFingers.down[id][0]):
+				_stick_touch = id
+				break
+	if _stick_touch != -1 and TouchFingers.down.has(_stick_touch):
+		_move_stick(TouchFingers.down[_stick_touch][1] - _stick_area.get_global_rect().position)
 
 
 ## Releases the stick (e.g. when the controls are hidden).

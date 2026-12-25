@@ -62,6 +62,7 @@ func begin(w: D24Watch) -> void:
 		elif what == "driver":
 			col = Color(0.1, 0.25, 0.55)
 		add_child(c)
+		c.number = n
 		c.make(what, col)
 		c.park(e[0], e[1])
 		c.crashed.connect(_crash.bind(c))
@@ -80,6 +81,9 @@ func begin(w: D24Watch) -> void:
 	walk.extra = func() -> Dictionary:
 		var a := before.call() as Dictionary if before.is_valid() else {}
 		return a if not a.is_empty() else _offer()
+	if D27Traffic.on():   # Draft 27: it is night here
+		D27Traffic.night(_f("lamps"))
+		tree_exiting.connect(D27Traffic.night.bind(0.0))
 	print("[D24Garage] %d vehicles parked (d24_garage.gd begin; [d24_car] parked)" % cars.size())
 
 
@@ -155,6 +159,7 @@ func ride(c: D24Car) -> void:
 	await get_tree().create_timer(0.22, false).timeout
 	c.take(true)
 	_sit(walk.rig, c, 0)
+	D27Traffic.hold_bar(walk.rig, c._view, c.kind)   # Draft 27
 	var n := 1
 	for m in crew.mates if crew else []:
 		var yes: bool = n < c.seats().size()
@@ -229,6 +234,7 @@ func throw_out() -> void:
 
 
 func _leave(c: D24Car, p: Vector3) -> void:
+	D27Traffic.let_bar(walk.rig)
 	c.take(false)
 	driving = null
 	for cue: String in ["sc_eng_low", "sc_skid", "engine_rev"]:
@@ -448,7 +454,10 @@ func make_town(p: D24People) -> void:
 		var c := D24Car.new()
 		var colours: Array = Config.value("d24_car", "colours")
 		add_child(c)
+		c.number = i * 3 + 1
 		c.make(kinds[i], colours[(i * 3 + 1) % colours.size()])
+		if c._view is D27Traffic:
+			c._view.set_process(true)
 		c._roll.disabled = true
 		var r := p.body(40 + i)
 		D19Street.sleep(r, false)
@@ -458,6 +467,7 @@ func make_town(p: D24People) -> void:
 		r.position = (c.spec["seats"][0] as Vector3) - Vector3.UP * r.seated_hip_height()
 		r.rotation = Vector3.ZERO
 		c.rider = r
+		D27Traffic.hold_bar(r, c._view, c.kind)   # Draft 27
 		town.append(c)
 		_send(c, 24.0)
 		await get_tree().process_frame

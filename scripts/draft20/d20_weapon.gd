@@ -46,6 +46,7 @@ var _button: Label
 var dancing := false  # he has just picked one up: everybody else is slow
 var onlookers: Array = []  # D4Rigs who are slow too (friends)
 var _dance_time := 0.0
+var _danced := false  # this try: the whole dance only once ([d20_staff] flourish_once)
 var _swished := 0
 var _loose: D19Loose
 var held := false  # for tests: the button is held
@@ -261,7 +262,7 @@ func take(spot := []) -> void:
 	stick.set_meta("spot", spot)
 	if again:
 		pass
-	elif D20Staff.on() and player.state == D4Player.State.FREE and not fight.over:
+	elif D20Staff.on() and player.state == D4Player.State.FREE and not fight.over and not (_danced and bool(Config.value("d20_staff", "flourish_once"))):
 		_dance()
 	elif player.state == D4Player.State.FREE and player.velocity.length() < 0.3:
 		player.rig.play("stick/take", _f("take_speed"), 0.0)
@@ -279,6 +280,7 @@ func _dance() -> void:
 	player.rig.play("stick/flourish", speed, 0.0)
 	player._execute_length /= speed
 	dancing = true
+	_danced = true
 	_dance_time = 0.0
 	_swished = 0
 	_slow_others(float(Config.value("d20_staff", "others_speed")))
@@ -287,6 +289,15 @@ func _dance() -> void:
 	var feel := _feel()
 	if feel:
 		feel.close = float(Config.value("d20_staff", "zoom"))
+
+
+## Draft 27: the stick, ATTACK, DASH or COUNTER end the dance: before, he turned about in it for four
+## seconds and nothing he pressed did anything.
+func stop_dance() -> void:
+	if not dancing or player.state != D4Player.State.EXECUTE:
+		return
+	_dance_over()
+	player._finish()
 
 
 func _dance_over() -> void:
@@ -314,6 +325,9 @@ func _step_dance(delta: float) -> void:
 	var now := player.rig.anim.current_animation
 	if dancing and (player.state != D4Player.State.EXECUTE or fight.over):
 		_dance_over()
+	elif dancing and player.stick.length() > float(Config.value("d20_staff", "flourish_stick")) and player.state_time > float(Config.value("d20_staff", "flourish_least")):
+		stop_dance()
+		return
 	if now in ["stick/whirl", "stick/fling", "stick/caught"]:
 		_dance_time += delta * player.rig.anim.speed_scale
 		if _dance_time > 0.17:

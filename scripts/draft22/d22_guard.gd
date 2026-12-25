@@ -64,6 +64,8 @@ static func _man(i: int) -> D4Rig:
 	var trousers := Color(0.05, 0.055, 0.075)
 	var r := D4Rig.new()
 	r.setup(HumanoidRig.Look.PLAYER, shirt, false, trousers)
+	if D27Cast.one(r, "guards", i):  # Draft 27: a real body
+		return r
 	var skin := D18Shapes.material((Config.value("d19_mafia", "skins") as Array)[(i * 2 + 1) % 3], 0.8)
 	for piece: MeshInstance3D in r._pieces:
 		var m := piece.material_override as StandardMaterial3D
@@ -93,6 +95,11 @@ static func torch(who: Node3D) -> Array:
 	_beam.light_color = Color(0.9, 0.95, 1.0)
 	_beam.light_energy = _f("torch")
 	_beam.shadow_enabled = not D19Detail.low()
+	if Config.has_value("d22_guard", "torch_shadow"):  # (each shadow draws all people near it once more)
+		_beam.distance_fade_enabled = true
+		_beam.distance_fade_begin = 90.0
+		_beam.distance_fade_shadow = _f("torch_shadow")
+		_beam.distance_fade_length = 4.0
 	_torch.add_child(_beam)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

@@ -207,6 +207,8 @@ func _build() -> void:
 	_body = Node3D.new()
 	add_child(_body)
 	var key := str(_look)
+	if not _built.has(key) and D27Supercar.night(_look) != "":  # Draft 27: the car made in Blender
+		_built[key] = D27Supercar.night_meshes(D27Supercar.night(_look))
 	if not _built.has(key):  # each design is modelled once, then reused
 		var s := D18Shapes.new()
 		_shell(s)

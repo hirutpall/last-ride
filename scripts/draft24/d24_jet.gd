@@ -24,6 +24,7 @@ const WAIST := 0.95
 var watch: D24Watch
 var walk: D22Walk
 var island: D24Island
+var _wear_b: Control       # on / off, under the instinct
 var kind := ""              # what he wears: "", "pack", "advanced"
 var state := State.NONE
 var v := Vector3.ZERO
@@ -132,7 +133,7 @@ func begin(w: D24Watch) -> void:
 	_make_ui()
 	walk.acting.connect(func(a: Dictionary) -> void:
 		if kind == "advanced" and str(a.get("kind", "")) in ["jump", "leap", "climb", "vault", "over"]:
-			_blast([0, 1, 2, 3], 1.0))
+			_foot_blast())
 	var k := str(D24Save.value("jet", ""))
 	if k in owned():
 		wear(k)
@@ -150,6 +151,10 @@ func wear(k: String) -> void:
 	kind = k
 	owned()
 	D24Save.put("jet", k)
+	if k != "":
+		D24Save.put("jet_last", k)
+	if _wear_b:
+		_wear_b.queue_redraw()
 	walk.lift = 1.0
 	_jet_b.visible = k != ""
 	if k == "":
@@ -178,6 +183,50 @@ func height() -> float:
 
 func can_start() -> bool:
 	return kind != "" and state == State.NONE and not walk.busy and not walk.filmed and walk.ui.visible and not walk.on_ladder and not walk.scoped and not watch.sniper._down and not watch.story.talking and watch.garage.driving == null and not get_tree().paused
+
+
+## Draft 27: the round button under the survival instinct: takes the jetpack off and puts it on again (the one worn last;
+## the store changes to the other). Only there when he owns one.
+func change() -> void:
+	var has := owned()
+	if has.is_empty() or state != State.NONE or walk.busy or walk.filmed or watch.sniper._down or watch.garage.driving:
+		AudioCues.play("reply_timeout", 1.0)
+		return
+	var last := str(D24Save.value("jet_last", has[-1]))
+	AudioCues.play("cloth_change", 1.1)
+	wear("" if kind != "" else last if last in has else str(has[-1]))
+	watch.sniper.say(_s("on_text") if kind != "" else _s("off_text"))
+
+
+func _make_wear() -> void:
+	_wear_b = Control.new()
+	_wear_b.name = "WearJet"
+	var s := D22Map._m("size")
+	_wear_b.position = Vector2(40 + s + 6, 40 + s * 0.62 + 108)
+	_wear_b.size = Vector2.ONE * 104.0
+	_wear_b.draw.connect(_draw_wear)
+	_wear_b.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventScreenTouch and e.pressed or e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION:
+			_wear_b.accept_event()
+			change())
+	walk.ui.add_child(_wear_b)
+
+
+## Two tanks with a flame under them; orange = on his back, grey = off.
+func _draw_wear() -> void:
+	var c := _wear_b.size / 2
+	var yes := kind != ""
+	var col := Color(1.0, 0.55, 0.14) if yes else Color(0.62, 0.67, 0.72)
+	_wear_b.draw_circle(c, 46.0, Color(0, 0, 0, 0.55))
+	_wear_b.draw_arc(c, 46.0, 0, TAU, 40, col, 4.0, true)
+	for x: float in [-11.0, 11.0]:
+		var m := c + Vector2(x, -6)
+		_wear_b.draw_line(m + Vector2(0, -13), m + Vector2(0, 11), col, 15.0)
+		_wear_b.draw_circle(m + Vector2(0, -13), 7.5, col)
+		if yes:
+			_wear_b.draw_colored_polygon(PackedVector2Array([m + Vector2(-7, 15), m + Vector2(7, 15), m + Vector2(0, 33)]), Color(1.0, 0.86, 0.4))
+	if not yes:
+		_wear_b.draw_line(c + Vector2(-27, 27), c + Vector2(27, -27), Color(1.0, 0.3, 0.2), 5.0, true)
 
 
 ## The JET button.
@@ -346,6 +395,7 @@ func _physics_process(delta: float) -> void:
 	if walk == null or walk.ui == null:
 		return
 	if state == State.NONE:
+		_wear_b.visible = owned_now > 0
 		_on_foot(delta)
 		return
 	if state in [State.DEAD]:
@@ -1069,10 +1119,21 @@ func _blast(which: Array, much: float) -> void:
 
 
 var _last_clip := ""
+var _last_blast := 0
+
+## Draft 27: at a parkour move only a short puff at the soles, and not at each one ([d24_jet] foot_every).
+func _foot_blast() -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_blast < f("foot_every") * 1000.0:
+		return
+	_last_blast = now
+	_blast([2, 3], 1.0)
+
+
 
 ## A step on a wall (D24Moves.pushed): that foot and the hand on the other side.
 func pushed_off(foot: int) -> void:
-	if kind == "advanced" and state == State.NONE:
+	if f("foot_wall") > 0.0 and kind == "advanced" and state == State.NONE:
 		_blast([2 + foot], 1.1)
 		_blast([1 - foot], 0.7)
 
@@ -1089,11 +1150,10 @@ func _on_foot(delta: float) -> void:
 	if clip == "pk/sprint" or clip == "pk/recover" or clip == "pk/climbrun":   # (the run-up is a run: no fire; up a wall: D24Moves.pushed)
 		_last_clip = clip
 		moves = moves and clip == "pk/climbrun"
-	fire.trail = move_toward(fire.trail, 0.55 if moves else 0.0, delta * 3.0)
+	fire.trail = move_toward(fire.trail, f("foot_trail") if moves else 0.0, delta * 3.0)
 	if moves:
 		if clip != _last_clip:
-			_blast([0, 1, 2, 3], 1.15)
-			AudioCues.play("sc_nitro_end", 1.35)
+			_foot_blast()
 	_last_clip = clip if walk.busy else ""
 
 
@@ -1337,6 +1397,7 @@ func _make_ui() -> void:
 	_button(ui, _s("text_land"), 120.0, Color(0.5, 0.14, 0.12), Vector2(-350, -430), press)
 	_jet_b = _button(walk.ui, _s("text_jet"), 130.0, Color(0.75, 0.3, 0.06), Vector2(-600, -190), press)
 	_jet_b.visible = false
+	_make_wear()
 	_info = _label(ui, Control.PRESET_BOTTOM_WIDE, -86, 36, Color.WHITE)
 	_alarm = _label(ui, Control.PRESET_CENTER_TOP, 190, 74, Color(1.0, 0.12, 0.06))
 	_alarm.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -1397,6 +1458,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var k := (event as InputEventKey).physical_keycode
 	if k == KEY_J:
 		press()
+	elif k == KEY_G and state == State.NONE:
+		change()
 	elif k == KEY_F and state == State.AIR:
 		do_trick()
 

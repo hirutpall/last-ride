@@ -17,6 +17,9 @@ const SPOTS := {
 	"hero_head_bruise": [[-0.045, 1.625, 0.1, 0.03], [0.045, 1.655, 0.1, 0.024], [0.03, 1.55, 0.1, 0.02]],
 }
 
+## Draft 27: the four friends, and 4..8 the men in suits of D27Cast (blender_real/friend_export.py, friend_suit.py).
+const FRIENDS := ["friend_0_head", "friend_1_head", "friend_2_head", "friend_3_head", "friend_4_head", "friend_5_head", "friend_6_head", "friend_7_head", "friend_8_head", "friend_0_suit", "friend_1_suit", "friend_2_suit", "friend_3_suit", "friend_4_suit", "friend_5_suit", "friend_6_suit", "friend_7_suit", "friend_8_suit"]
+
 var _dir := ""
 
 
@@ -32,13 +35,18 @@ func _initialize() -> void:
 		t.create_from_image(im, PortableCompressedTexture2D.COMPRESSION_MODE_BASIS_UNIVERSAL, p[1])
 		var e := ResourceSaver.save(t, PICS + str(p[0]) + ".res")
 		print("%s: %s, saved %s" % [p[0], im.get_size(), error_string(e)])
-	for n: String in ["hero_head", "hero_casual", "hero_suit"]:
+	for n: String in ["hero_head", "hero_casual", "hero_suit", "hero_head_real", "hero_casual_real", "hero_suit_real"] + FRIENDS:  # (Draft 27: _real = blender_real/hero_export.py, outfit_make.py)
 		if only.is_empty() or n in only:
 			_make(n)
 	quit()
 
 
 func _make(n: String) -> void:
+	var friend := n.begins_with("friend")
+	var real := n == "hero_head_real" or friend and n.ends_with("_head")
+	var cloth := (n.ends_with("_real") or friend) and not real  # (own zones, a second set of picture places for the weave, bones that swing)
+	if real or cloth:
+		_dir = _dir.replace("blender_player1", "blender_real")
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(_dir + n + ".json"))
 	var raw := FileAccess.get_file_as_bytes(_dir + n + ".bin")
 	var floats := func(a: Array) -> PackedFloat32Array: return raw.slice(int(a[0]), int(a[0]) + int(a[1])).to_float32_array()
@@ -59,6 +67,12 @@ func _make(n: String) -> void:
 		for i in uv.size() / 2:
 			uvs.append(Vector2(uv[i * 2], uv[i * 2 + 1]))
 		a[Mesh.ARRAY_TEX_UV] = uvs
+		if s.has("uv2"):
+			var w: PackedFloat32Array = floats.call(s.uv2)
+			var ws := PackedVector2Array()
+			for i in w.size() / 2:
+				ws.append(Vector2(w[i * 2], w[i * 2 + 1]))
+			a[Mesh.ARRAY_TEX_UV2] = ws
 		var c: PackedFloat32Array = floats.call(s.col)
 		var cs := PackedColorArray()
 		for i in c.size() / 4:
@@ -67,7 +81,7 @@ func _make(n: String) -> void:
 		a[Mesh.ARRAY_BONES] = ints.call(s.bon)
 		a[Mesh.ARRAY_WEIGHTS] = floats.call(s.wei)
 		a[Mesh.ARRAY_INDEX] = ints.call(s.tri)
-		if s.kind in ["cotton", "denim", "wool"]:
+		if s.kind in ["cotton", "denim", "wool"] or cloth or real and s.kind == "skin":
 			var st := SurfaceTool.new()
 			st.create_from_arrays(a)
 			st.generate_tangents()
@@ -89,6 +103,8 @@ func _make(n: String) -> void:
 		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a, blends, {}, null, s.kind)
 		all.append([s.kind, a, blends])
 	im.generate_lods(25.0, 60.0, [])
+	if real:
+		im = _whole_cards(im, all, d, [[0.02, 0.5], [0.06, 0.22]])
 	var low := ImporterMesh.new()
 	for s: String in d.shapes:
 		low.add_blend_shape(s)
@@ -96,6 +112,12 @@ func _make(n: String) -> void:
 	var full := 0
 	var light := 0
 	for i in all.size():
+		if real and all[i][0] == "plain":  # the teeth a little further in: the lighter lips are not exact
+			for part: Array in [all[i][1]] + all[i][2]:
+				var at: PackedVector3Array = part[Mesh.ARRAY_VERTEX]
+				for q in at.size():
+					at[q] = Vector3(at[q].x * 0.9, at[q].y, at[q].z - 0.006)
+				part[Mesh.ARRAY_VERTEX] = at
 		var a: Array = all[i][1].duplicate()
 		full += a[Mesh.ARRAY_INDEX].size() / 3
 		for l in im.get_surface_lod_count(i):  # the first lighter version with 65 % of the triangles or less
@@ -104,9 +126,19 @@ func _make(n: String) -> void:
 				if ix.size() >= a[Mesh.ARRAY_INDEX].size() * 0.3:
 					a[Mesh.ARRAY_INDEX] = ix
 				break
+		if real and all[i][0] == "plain":
+			for part: Array in [a] + all[i][2]:
+				var at: PackedVector3Array = part[Mesh.ARRAY_VERTEX]
+				for q in at.size():
+					at[q].z -= 0.008
+				part[Mesh.ARRAY_VERTEX] = at
+		if real and all[i][0] == "hair":
+			a[Mesh.ARRAY_INDEX] = _cards(all[i][1], 0.45)
 		light += a[Mesh.ARRAY_INDEX].size() / 3
 		low.add_surface(Mesh.PRIMITIVE_TRIANGLES, a, all[i][2], {}, null, all[i][0])
 	low.generate_lods(25.0, 60.0, [])
+	if real:
+		low = _whole_cards(low, [], d, [[0.04, 0.5]])
 	_save(im.get_mesh(), n, d)
 	_save(low.get_mesh(), n + "_low", d)
 	var lods := []
@@ -117,10 +149,60 @@ func _make(n: String) -> void:
 		lods.append("%s %s" % [all[i][0], one])
 	print("%s: %d triangles (light %d), far away: %s" % [n, full, light, lods])
 	for key: String in SPOTS:
-		if not key.begins_with(n if n != "hero_suit" else "hero_casual"):
+		if not key.begins_with("hero_head" if n.begins_with("hero_head") or real else "hero_casual"):
 			continue
 		for side in 2:
-			_stain(all, SPOTS[key], side, key.replace("hero_casual", n) + "_%d" % side, d)
+			_stain(all, SPOTS[key], side, (key.replace("hero_head", n) if real else key.replace("hero_casual", n)) + "_%d" % side, d)
+
+
+## Draft 27: hair made of cards gets lighter by leaving out whole cards; the simplifier
+## of Godot tears them. The other surfaces keep their lighter versions.
+func _whole_cards(im: ImporterMesh, _all: Array, d: Dictionary, steps: Array) -> ImporterMesh:
+	var out := ImporterMesh.new()
+	for s: String in d.shapes:
+		out.add_blend_shape(s)
+	out.set_blend_shape_mode(Mesh.BLEND_SHAPE_MODE_NORMALIZED)
+	for i in im.get_surface_count():
+		var a := im.get_surface_arrays(i)
+		var lods := {}
+		if im.get_surface_name(i) == "hair":
+			for e: Array in steps:
+				lods[e[0]] = _cards(a, e[1])
+		else:
+			for l in im.get_surface_lod_count(i):
+				lods[im.get_surface_lod_size(i, l)] = im.get_surface_lod_indices(i, l)
+		var shapes := []
+		for b in im.get_blend_shape_count():
+			shapes.append(im.get_surface_blend_shape_arrays(i, b))
+		out.add_surface(Mesh.PRIMITIVE_TRIANGLES, a, shapes, lods, null, im.get_surface_name(i))
+	return out
+
+
+## The triangles of a share of the cards, spread evenly.
+func _cards(a: Array, share: float) -> PackedInt32Array:
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var up := PackedInt32Array(range(a[Mesh.ARRAY_VERTEX].size()))
+	var top := func(v: int) -> int:
+		while up[v] != v:
+			v = up[v]
+		return v
+	for t in range(0, ix.size(), 3):
+		var r: int = top.call(ix[t])
+		up[top.call(ix[t + 1])] = r
+		up[top.call(ix[t + 2])] = r
+	var keep := {}
+	var sum := 0.0
+	var out := PackedInt32Array()
+	for t in range(0, ix.size(), 3):
+		var r: int = top.call(ix[t])
+		if not keep.has(r):
+			sum += share
+			keep[r] = sum >= 1.0
+			if sum >= 1.0:
+				sum -= 1.0
+		if keep[r] or t >= ix.size() - 192 * 3:  # (the last ones are the eyelashes)
+			out.append_array(ix.slice(t, t + 3))
+	return out
 
 
 ## The normals of a shape: only turned where it moves.
@@ -193,6 +275,8 @@ func _stain(all: Array, spots: Array, side: int, to: String, d: Dictionary) -> v
 
 func _save(m: ArrayMesh, n: String, d: Dictionary) -> void:
 	m.set_meta("bones", d.bones)
+	if d.has("extra"):
+		m.set_meta("extra", d.extra)  # (bone -> [its parent, its place in the T-pose]: D25Hero._swing)
 	m.resource_name = n
 	var e := ResourceSaver.save(m, OUT + n + ".res", ResourceSaver.FLAG_COMPRESS)
 	if e != OK:

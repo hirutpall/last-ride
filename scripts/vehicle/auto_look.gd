@@ -28,6 +28,9 @@ func _ready() -> void:
 		var n := auto.get_node_or_null(part) as Node3D
 		if n:
 			n.visible = false
+	if D27Traffic.on():  # Draft 27: the realistic auto
+		D27Traffic.dress_auto(auto, self)
+		return
 	if _shared_mesh == null:
 		_shared_mesh = _build()
 	var body := MeshInstance3D.new()

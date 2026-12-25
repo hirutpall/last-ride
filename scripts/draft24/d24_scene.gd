@@ -11,6 +11,7 @@ var garage: D24Garage
 var people: D24People
 var shops: D24Shops
 var robotics: D24Robotics
+var cosmetics: D27Cosmetics
 var jet: D24Jet
 var auto: D24Auto
 var treasure: D24Treasure
@@ -85,9 +86,14 @@ func _ready() -> void:
 		robotics = D24Robotics.new()
 		add_child(robotics)
 		await robotics.begin(watch, jet)
+	if D27Cosmetics.allowed():
+		cosmetics = D27Cosmetics.new()
+		add_child(cosmetics)
+		await cosmetics.begin(watch)
 	map = D24Map.new()
 	add_child(map)
 	map.robotics = robotics
+	map.cosmetics = cosmetics
 	map.begin(watch, garage, quests, shops, treasure)
 	(watch.sniper as D24Nurse).medkits = int(D24Save.value("medkits", int(Config.value("d24_health", "first"))))
 	for y: int in D24Save.value("yards", []):

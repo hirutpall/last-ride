@@ -82,6 +82,8 @@ static func _in_door(p: Vector3, glass: bool) -> bool:
 
 
 static func _is_glass(m: Material) -> bool:
+	if m.resource_name == "cglass":  # (Draft 27)
+		return true
 	return m is ShaderMaterial and (m.get_shader_parameter("color") as Color).get_luminance() < 0.03 and float(m.get_shader_parameter("flake")) == 0.0
 
 

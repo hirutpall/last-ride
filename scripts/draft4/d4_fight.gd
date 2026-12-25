@@ -144,6 +144,19 @@ func add_driver(d: D4Driver) -> void:
 ##  - stick untouched: the nearest driver in front of the camera.
 ## lunge_range limits the distance when it is above 0. Null if none.
 func pick_target(from: Node3D, stick_dir: Vector3, view: Node3D) -> Node3D:
+	var who := _pick_that_way(from, stick_dir, view)
+	if who == null and bool(Config.value("d4_freeflow", "next_target")):
+		return nearest_in_direction(from.global_position, Vector3.FORWARD, PI)  # Draft 27: nobody stands that way: the nearest one all round
+	return who
+
+
+## Draft 27: there are enemies, but none of them can be hit now (they all lie on the ground).
+func nobody_stands() -> bool:
+	return bool(Config.value("d4_freeflow", "next_target")) and drivers.any(func(d: Node3D) -> bool: return not d.is_out()) \
+			and not drivers.any(func(d: Node3D) -> bool: return d.can_be_hit())
+
+
+func _pick_that_way(from: Node3D, stick_dir: Vector3, view: Node3D) -> Node3D:
 	if is_instance_valid(forced_target) and forced_target.can_be_hit():
 		return forced_target
 	if stick_dir.length() > 0.05:

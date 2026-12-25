@@ -44,14 +44,19 @@ static func sever(rig: D4Rig, part: String, into: Node) -> Node3D:
 			if c is BoneAttachment3D and c.bone_idx == i or (c is BoneAttachment3D and c.bone_name == sk.get_bone_name(i)):
 				c.visible = false
 	var clothes := D19Clothes.of(rig)
-	if clothes and clothes.suit and part != "Head":
-		var one := Skeleton3D.new()  # (no parents: every bone is put where it is in the world)
-		var point := Transform3D(Basis.from_scale(Vector3.ONE * SMALL), sk.get_bone_global_pose(top).origin)
-		for i in sk.get_bone_count():
-			one.add_bone(sk.get_bone_name(i))
-			one.set_bone_pose(i, sk.get_bone_global_pose(i) if with.has(i) else point)
-		piece.add_child(one)
-		one.global_transform = sk.global_transform
+	if clothes is D25Hero:  # Draft 27: one skin over all of him: every part of it, with this limb only
+		var one := _alone(sk, top, with, piece)
+		for from: MeshInstance3D in clothes.skins():
+			var c := MeshInstance3D.new()
+			c.mesh = from.mesh
+			c.skin = from.skin
+			for i in from.mesh.get_surface_count():
+				c.set_surface_override_material(i, from.get_surface_override_material(i))
+			c.extra_cull_margin = 0.6
+			one.add_child(c)
+			c.skeleton = NodePath("..")
+	elif clothes and clothes.suit and part != "Head":
+		var one := _alone(sk, top, with, piece)
 		var from := clothes.suit
 		var c := MeshInstance3D.new()
 		c.mesh = load(D19Clothes.DIR + clothes.kind + "_low.res") if ResourceLoader.exists(D19Clothes.DIR + clothes.kind + "_low.res") else from.mesh
@@ -64,8 +69,42 @@ static func sever(rig: D4Rig, part: String, into: Node) -> Node3D:
 		c.extra_cull_margin = 0.6
 		one.add_child(c)
 		c.skeleton = NodePath("..")
+	var along := _shut(rig, part)
+	_red_end(piece, at.origin, along, _wide(part))
+	return piece
+
+
+## The bones of the part as they are now; all others drawn together at its joint.
+static func _alone(sk: Skeleton3D, top: int, with: Dictionary, piece: Node3D) -> Skeleton3D:
+	var one := Skeleton3D.new()  # (no parents: every bone is put where it is in the world)
+	var point := Transform3D(Basis.from_scale(Vector3.ONE * SMALL), sk.get_bone_global_pose(top).origin)
+	for i in sk.get_bone_count():
+		one.add_bone(sk.get_bone_name(i))
+		one.set_bone_pose(i, sk.get_bone_global_pose(i) if with.has(i) else point)
+	piece.add_child(one)
+	one.global_transform = sk.global_transform
+	return one
+
+
+static func _wide(part: String) -> float:
+	return {"Head": 0.075, "LeftArm": 0.075, "RightArm": 0.075, "LeftLeg": 0.075, "RightLeg": 0.075}.get(part, 0.055)
+
+
+## Draft 27: this part of a real body is gone (a burst head); true if he has one.
+static func gone(rig: D4Rig, part: String) -> bool:
+	if not D19Clothes.of(rig) is D25Hero:
+		return false
+	_shut(rig, part)
+	return true
+
+
+## The part shrinks to nothing at its joint, with a red end there. Back: which way it pointed.
+static func _shut(rig: D4Rig, part: String) -> Vector3:
+	var sk := rig.skeleton
+	var top := sk.find_bone(B + part)
+	var at := sk.global_transform * sk.get_bone_global_pose(top)
 	sk.set_bone_pose_scale(top, Vector3.ONE * SMALL)
-	var wide: float = {"Head": 0.075, "LeftArm": 0.075, "RightArm": 0.075, "LeftLeg": 0.075, "RightLeg": 0.075}.get(part, 0.055)
+	var wide := _wide(part)
 	var along := (at.origin - (sk.global_transform * sk.get_bone_global_pose(sk.get_bone_parent(top))).origin).normalized()
 	var holder: BoneAttachment3D = null
 	for c in sk.get_children():
@@ -77,8 +116,7 @@ static func sever(rig: D4Rig, part: String, into: Node) -> Node3D:
 		holder.bone_name = sk.get_bone_name(sk.get_bone_parent(top))
 		holder.global_transform = sk.global_transform * sk.get_bone_global_pose(sk.get_bone_parent(top))
 	_red_end(holder, at.origin, along, wide)
-	_red_end(piece, at.origin, along, wide)
-	return piece
+	return along
 
 
 static func _red_end(on: Node3D, at: Vector3, along: Vector3, wide: float) -> void:

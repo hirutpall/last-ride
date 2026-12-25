@@ -78,8 +78,12 @@ func _ready() -> void:
 		_build_env_frontage()  # Draft 11 F1
 	if _big_on():
 		_build_big_sites()  # Draft 11 F2
+	if D27Hotel.on():
+		add_child(D27Hotel.build())  # Draft 27: the opening's realistic hotel
 	if _skyline_on():
 		_build_skyline()  # Draft 11 F2
+	_kit.flush(self)  # Draft 27: what the big sites added
+	_trees.flush(self)
 	if bool(Config.value("env_traffic", "enabled")):
 		_build_env_traffic()  # Draft 9 M4
 	if not yard_mode and Config.has_value("env_main_traffic", "enabled") and bool(Config.value("env_main_traffic", "enabled")):
@@ -116,6 +120,12 @@ func _build_ground_and_road() -> void:
 	# Paved shoulder along the whole left side (the auto can stop anywhere).
 	_add_box("Shoulder", Vector3(shoulder_width, 0.1, road_length + 10.0 + past),
 			Track.point((road_length + past - 10.0) / 2.0, parking_side(), -0.04), _env_color("shoulder") if env else SHOULDER_COLOR, true)
+	if D27Road.on():  # Draft 27: photo surface, same solid boxes
+		D27Road.dry()
+		for n: String in ["Road", "Shoulder"]:
+			(get_node(n).get_child(1) as MeshInstance3D).visible = false
+		D27Road.surface(self, D27Road.straight(-10.0, road_length + (past if past > 0.0 else 0.6)), Vector4(road_width / 2.0, road_width / 2.0 + shoulder_width, 0.0, 1.0))
+		return
 	if env:
 		_build_env_road()
 		return  # (the new paint replaces the old centre dashes)
@@ -161,13 +171,19 @@ func _build_shops() -> void:
 		var d: float = shops[i]
 		var tag := "Shop%d" % (i + 1)
 		# White box where the auto parks.
-		_add_box(tag + "Parking", Vector3(2.0, 0.02, 3.5), Track.point(d, park, 0.02),
+		if D27Road.on():  # Draft 27: painted lines instead of a white slab
+			for q: Array in [[Vector3(0.09, 0.02, 3.5), 0.0, 1.0], [Vector3(0.09, 0.02, 3.5), 0.0, -1.0], [Vector3(2.0, 0.02, 0.09), 1.75, 0.0], [Vector3(2.0, 0.02, 0.09), -1.75, 0.0]]:
+				_add_box(tag + "Parking", q[0], Track.point(d + q[1], park + q[2], 0.004), D27Road.v("bay"), false)
+		else:
+			_add_box(tag + "Parking", Vector3(2.0, 0.02, 3.5), Track.point(d, park, 0.02),
 				PARKING_COLOR, false)
 		# Footpath from the parked auto to the counter (the fixed walk).
 		var path_start := park + 1.0
 		var path_len := counter_side - path_start
 		_add_box(tag + "Footpath", Vector3(path_len, 0.04, 1.5),
 				Track.point(d, path_start + path_len / 2.0, 0.0), FOOTPATH_COLOR, true)
+		if D27Road.on():
+			(get_child(-1).get_child(1) as MeshInstance3D).material_override = D27Road.look("footpath")
 		# Counter and the shop building behind it.
 		var store := D18Stores.kind(i)  # Draft 18: the wedding stops' own fronts
 		var counter := _add_box(tag + "Counter", Vector3(1.0, 1.1, 3.0),
@@ -289,7 +305,10 @@ func _build_scenery() -> void:
 
 
 func _add_tree(distance: float, side: float) -> void:
-	if _lonely(distance, distance):  # Draft 26
+	if _lonely(distance, distance) or _plot(distance, side):  # Draft 26, 27
+		return
+	if D27Trees.on():  # Draft 27
+		_trees.add(distance, side, true)
 		return
 	var trunk := MeshInstance3D.new()
 	var trunk_mesh := CylinderMesh.new()
@@ -322,6 +341,8 @@ func _add_box(node_name: String, size: Vector3, pos: Vector3, color: Color,
 	box.size = size
 	mesh_instance.mesh = box
 	mesh_instance.material_override = _material(color, {"Road": "asphalt", "Shoulder": "dirt", "Ground": "dirt"}.get(node_name, ""))
+	if D27Road.on() and color == GROUND_COLOR:
+		mesh_instance.material_override = D27Road.look("ground")
 	if size.y < 0.15:
 		# Flat things (paint, road) don't need to cast shadows.
 		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -611,6 +632,8 @@ func _build_env_roadside() -> void:
 	# Draft 10 lane (left).
 	var i := 0
 	var d := d0
+	var real := D27Road.on()
+	var from := INF  # Draft 27: where the present run of stones on the left began
 	while d < d1:
 		var e := minf(d + block, d1)
 		var key := "kerb_black" if i % 2 == 0 else "kerb_white"
@@ -620,9 +643,18 @@ func _build_env_roadside() -> void:
 				at_shop = true
 		if _near_lane((d + e) / 2.0, 0.5):
 			at_shop = true
-		if not at_shop:
-			_rs_box(key, d, e, outer, outer + kw, -0.02, kh)
-		_rs_box(key, d, e, -half - kw, -half, -0.02, kh)
+		if D27Hotel.on() and absf((d + e) / 2.0 - D27Hotel.at()) < float(D27Hotel.v("gate")):  # Draft 27
+			at_shop = true
+		if real:
+			if not at_shop and from == INF:
+				from = d
+			if from != INF and (at_shop or e >= d1):
+				D27Road.kerb(self, D27Road.straight(from, d if at_shop else e), outer, 1.0, kw, kh)
+				from = INF
+		else:
+			if not at_shop:
+				_rs_box(key, d, e, outer, outer + kw, -0.02, kh)
+			_rs_box(key, d, e, -half - kw, -half, -0.02, kh)
 		d = e
 		i += 1
 
@@ -632,8 +664,11 @@ func _build_env_roadside() -> void:
 	_rs_rect("footpath", d0, d1, fl0, fl0 + fw, 0.012)
 	_rs_rect("footpath", d0, d1, fr1 - fw, fr1, 0.012)
 	var jw := _rf("joint_width")
+	if real:
+		D27Road.kerb(self, D27Road.straight(d0, d1), -half, -1.0, kw, kh)
+		jw = 0.0  # (the pavers have their own joints)
 	d = d0
-	while d < d1:
+	while d < d1 and not real:
 		_rs_rect("footpath_joint", d, d + jw, fl0, fl0 + fw, 0.016)
 		_rs_rect("footpath_joint", d, d + jw, fr1 - fw, fr1, 0.016)
 		d += _rf("joint_every")
@@ -642,7 +677,7 @@ func _build_env_roadside() -> void:
 
 	# Grass edge beyond the right footpath (the left one is M1's grass, moved out).
 	d = 0.0
-	while d < road_length:
+	while d < road_length and not real:
 		var eg := minf(d + rng.randf_range(4.0, 18.0), road_length)
 		_rs_rect("grass", d, eg, fr1 - fw - float(Config.value("env_road", "grass_width")) * rng.randf_range(0.5, 1.0), fr1 - fw, -0.016)
 		d = eg + rng.randf_range(1.0, 8.0)
@@ -739,7 +774,8 @@ func _flush_roadside(holder_name := "EnvRoadside") -> void:
 		var mi := MeshInstance3D.new()
 		mi.name = "Rs_" + id.replace("|", "_")
 		mi.mesh = mesh
-		mi.material_override = _material(_rs_color(id.get_slice("|", 0)), _look_kind(id.get_slice("|", 0)))
+		var street := D27Road.look(id.get_slice("|", 0))  # Draft 27
+		mi.material_override = street if street else _material(_rs_color(id.get_slice("|", 0)), _look_kind(id.get_slice("|", 0)))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(mi)
 	_rs.clear()
@@ -951,6 +987,8 @@ func _rs_parts(parts: Array, xf: Transform3D, d: float) -> void:
 ## parked bikes and the blocks behind are worked out as before (so the rest of the street
 ## stays the same) but not drawn there.
 var _left_out := false
+var _trees := D27Trees.new()  # Draft 27, step 5
+var _kit := D27Kit.new()  # Draft 27: houses and bikes from repeated pieces
 
 
 func _lonely(d0: float, d1: float) -> bool:
@@ -958,6 +996,12 @@ func _lonely(d0: float, d1: float) -> bool:
 		return false
 	var at := float(_shops[D18Stops.TOILET])
 	return d1 > at - float(Config.value("d26_toilet", "lonely_before")) and d0 < at + float(Config.value("d26_toilet", "lonely_after"))
+
+
+## Draft 27: is this place on the plot of the realistic hotel? (Worked out but not drawn
+## there, like _lonely.)
+func _plot(d: float, s: float) -> bool:
+	return not yard_mode and s > 0.0 and D27Hotel.touches(d, d)
 
 
 ## A key for an arbitrary colour in the merged meshes.
@@ -1031,6 +1075,12 @@ func _build_env_props() -> void:
 	for k in int(_pf("stand_autos")):
 		street_things.append(Vector2(_pf("stand_at") + k * 1.8, right_fp - 0.4))
 		var xf := _place(_pf("stand_at") + k * 1.8, right_fp - 0.4, PI / 2.0 + rng.randf_range(-0.1, 0.1))
+		if D27Traffic.on():  # Draft 27
+			var parked := D27Traffic.make("auto", Color.WHITE, "whole", true)
+			parked.transform = xf
+			parked.add_child(D27Traffic.windscreen())
+			add_child(parked, true)
+			continue
 		_rs_parts(VehicleShapes.auto_wheels(), xf, _pf("stand_at"))
 		for si in auto_mesh.get_surface_count():
 			var sm := ArrayMesh.new()
@@ -1048,7 +1098,7 @@ func _build_env_props() -> void:
 		for s: float in shops:
 			if absf(p - s) < 5.0:
 				near_shop = true
-		if _near_lane(p, 6.0):  # Draft 10 Y1
+		if _near_lane(p, 6.0) or _plot(p, pole_s):  # Draft 10 Y1, 27
 			near_shop = true
 		if not near_shop:
 			pole_ds.append(p)
@@ -1099,7 +1149,7 @@ func _build_env_props() -> void:
 	_rs_box("sign_white", name_d - 0.06, name_d - 0.02, lamp_s - 3.0, lamp_s + 0.15, 2.2, 3.45)
 	_rs_box("sign_blue", name_d - 0.07, name_d - 0.06, lamp_s - 2.95, lamp_s + 0.1, 2.25, 3.4)
 	var sign_mid := Track.point(name_d - 0.08, lamp_s - 1.43, 0.0)
-	_flat_label(str(Config.value("env_props", "road_name_kn")), sign_mid + Vector3(0, 3.02, 0), 0.0045, Color.WHITE, true)
+	_flat_label(str(Config.value("env_props", "road_name_kn")), sign_mid + Vector3(0, 3.02, 0), 0.0036, Color.WHITE, true)
 	_flat_label(str(Config.value("env_props", "road_name_en")), sign_mid + Vector3(0, 2.6, 0), 0.004, Color.WHITE, false)
 	for sd in Config.value("env_props", "speed_signs_at"):
 		_speed_sign(float(sd), lamp_s + 0.05)
@@ -1121,17 +1171,24 @@ func _build_env_props() -> void:
 func _parked_bike(rng: RandomNumberGenerator, colors: Array, d: float, s: float, yaw: float) -> void:
 	var body: Color = colors[rng.randi() % colors.size()]
 	var parts := VehicleShapes.scooter(body) if rng.randf() < _pf("scooter_share") else VehicleShapes.motorbike(body)
-	_left_out = _lonely(d, d)  # Draft 26
+	_left_out = _lonely(d, d) or _plot(d, s)  # Draft 26, 27
 	if not _left_out:
 		street_things.append(Vector2(d, s))  # Draft 19 M8: people walk round it
 	# Leaning a little on its stand.
 	var xf := _place(d, s, yaw + rng.randf_range(-0.35, 0.35)) * Transform3D(Basis(Vector3.BACK, rng.randf_range(0.06, 0.12)), Vector3.ZERO)
-	_rs_parts(parts, xf, d)
+	if not _left_out and D27Kit.near(d, d):
+		_kit.bike(d, xf)
+	else:
+		_rs_parts(parts, xf, d)
 	_left_out = false
 
 
 func _big_tree(rng: RandomNumberGenerator, d: float, s: float) -> void:
-	_left_out = _lonely(d, d)  # Draft 26
+	_left_out = _lonely(d, d) or _plot(d, s)  # Draft 26, 27
+	if D27Trees.on():
+		if not _left_out:
+			_trees.add(d, s)
+		_left_out = true  # (the old one is worked out for its random numbers only)
 	var base := Track.point(d, s)
 	var h := rng.randf_range(4.0, 5.5)
 	var trunk := CylinderMesh.new()
@@ -1283,6 +1340,8 @@ func _wall_run_with_gaps(a: float, b: float, s0: float, s1: float, h: float) -> 
 		var hw := _yf("lane_width") / 2.0
 		for l in _lanes:
 			gaps.append(Vector2(float(l) - hw, float(l) + hw))
+		if D27Hotel.on():
+			gaps.append(Vector2(D27Hotel.at() - float(D27Hotel.v("half")), D27Hotel.at() + float(D27Hotel.v("half"))))
 	var start := a
 	gaps.sort_custom(func(x: Vector2, y: Vector2) -> bool: return x.x < y.x)
 	for g: Vector2 in gaps:
@@ -1320,8 +1379,15 @@ func _build_env_lanes() -> void:
 		_rs_rect("lane_dust", l - hw - 1.0, l + hw + 1.0, outer - 2.5, outer, 0.016)
 		_rs_rect("lane_dust", l - hw, l + hw, outer, bend1, 0.02)
 		_rs_rect("lane_dust", l - hw, l + hw + run, bend0, bend1, 0.02)
-		_rs_rect("lane_asphalt", l - 1.6, l + 1.6, outer, bend0 + hw, 0.022)
-		_rs_rect("lane_asphalt", l - 1.6, l + hw + run, bend0 + hw - 1.6, bend0 + hw + 1.6, 0.023)
+		if D27Road.on():
+			_lane_tar(l, outer - 1.2, bend0 + hw + 1.6, hw - 0.2, 0.022)
+			var way := D27Road.straight(l - 1.6, l + hw + run)
+			for f: Array in way:
+				f[0] += f[1] * (bend0 + hw)
+			D27Road.surface(self, way, Vector4(1.6, hw - 0.2, 1.0, 0.0), 0.023, 0.2 - hw)
+		else:
+			_rs_rect("lane_asphalt", l - 1.6, l + 1.6, outer, bend0 + hw, 0.022)
+			_rs_rect("lane_asphalt", l - 1.6, l + hw + run, bend0 + hw - 1.6, bend0 + hw + 1.6, 0.023)
 		# Walls only behind the compound wall: near side, outer side, inner
 		# corner, inner side and the plain end wall.
 		_tall_wall(l - hw - t, l - hw, wall_in, bend1 + t)
@@ -1336,9 +1402,17 @@ func _build_env_lanes() -> void:
 		_rs_box("sign_white", sd - 0.03, sd + 0.01, ss - 0.95, ss + 0.95, 2.0, 2.62)
 		_rs_box("sign_blue", sd - 0.04, sd - 0.03, ss - 0.9, ss + 0.9, 2.04, 2.58)
 		var mid := Track.point(sd - 0.05, ss, 0.0)
-		_flat_label(str(names_kn[i % names_kn.size()]), mid + Vector3(0, 2.41, 0), 0.0028, Color.WHITE, true)
+		_flat_label(str(names_kn[i % names_kn.size()]), mid + Vector3(0, 2.41, 0), 0.0016, Color.WHITE, true)
 		_flat_label(str(names_en[i % names_en.size()]), mid + Vector3(0, 2.17, 0), 0.0024, Color.WHITE, false)
 	_flush_roadside("EnvLanes")
+
+
+## Draft 27: the tar of a side lane at distance d, from side s0 to s1, dirt on both sides.
+func _lane_tar(d: float, s0: float, s1: float, wide: float, height: float) -> void:
+	var way := []
+	for s: float in [s0, (s0 + s1) / 2.0, s1]:
+		way.append([Track.point(d, s), Track.point(-1.0, 0.0), s])
+	D27Road.surface(self, way, Vector4(1.6, wide, 1.0, 0.0), height, -wide)
 
 
 ## Main road only: makes the hidden fight yard (a copy of this builder in
@@ -1386,6 +1460,8 @@ func _build_yard() -> void:
 	_build_yard_ends()
 	if _yard_backs_on():
 		_build_yard_backs()  # Draft 11
+	_kit.flush(self)  # Draft 27
+	_trees.flush(self)
 
 
 ## Yard mode: a few poles just behind the left wall and trees behind both
@@ -1439,7 +1515,10 @@ func _build_yard_ends() -> void:
 	var t := 0.25
 	_rs_rect("lane_dust", e - hw - 1.5, e + hw + 1.5, foot, w_in, 0.017)
 	_rs_rect("lane_dust", e - hw, e + hw, w_in, w_out + stub, 0.02)
-	_rs_rect("lane_asphalt", e - 1.6, e + 1.6, foot, w_out + stub, 0.022)
+	if D27Road.on():
+		_lane_tar(e, foot, w_out + stub, hw - 0.2, 0.022)
+	else:
+		_rs_rect("lane_asphalt", e - 1.6, e + 1.6, foot, w_out + stub, 0.022)
 	_tall_wall(e - hw - t, e - hw, w_out, w_out + stub)
 	_tall_wall(e + hw, e + hw + t, w_out, w_out + stub)
 	_tall_wall(e - hw - t, e + hw + t, w_out + stub, w_out + stub + t)
@@ -1535,6 +1614,10 @@ func _build_env_frontage() -> void:
 	for l in _lanes:
 		cuts.append(float(l))
 	var a0 := _frf("start_at") - 10.0
+	var hotel := Vector2(D27Hotel.at() - float(D27Hotel.v("half")), D27Hotel.at() + float(D27Hotel.v("half"))) if D27Hotel.on() else Vector2(-1, -1)
+	if D27Hotel.on():  # Draft 27: its own granite there
+		_rs_rect("footpath", a0, hotel.x, fp_out, f0, 0.012)
+		a0 = hotel.y
 	for l: float in cuts:
 		_rs_rect("footpath", a0, l - hw, fp_out, f0, 0.012)
 		a0 = l + hw
@@ -1564,14 +1647,31 @@ func _build_env_frontage() -> void:
 			var n := rng.randi_range(int(_frf("storeys_min")), int(_frf("storeys_max")))
 			if n == prev_n:
 				n = rng.randi_range(int(_frf("storeys_min")), int(_frf("storeys_max")))
-			_left_out = _lonely(x, x + w)  # Draft 26
-			_fr_building(rng, x, x + w, n, c, f0, f0 + depth)
+			_left_out = _lonely(x, x + w) or D27Hotel.touches(x, x + w)  # Draft 26, 27
+			if not _left_out and D27Kit.near(x, x + w):
+				_kit.house(self, rng, x, x + w, n, c, f0, f0 + depth)  # Draft 27
+			else:
+				_fr_building(rng, x, x + w, n, c, f0, f0 + depth)
 			_left_out = false
+			if D27Hotel.touches(x, x + w):  # a narrower house beside the hotel's plot
+				var own := RandomNumberGenerator.new()
+				own.seed = int(x * 10.0)
+				for part: Vector2 in [Vector2(x, hotel.x), Vector2(hotel.y, x + w)]:
+					if part.y - part.x >= 3.0:
+						if D27Kit.whole():
+							_kit.house(self, own, part.x, part.y, n, c, f0, f0 + depth)
+						else:
+							_fr_building(own, part.x, part.y, n, c, f0, f0 + depth)
 			prev_c = c
 			prev_n = n
 			x += w
 			count += 1
-		_fr_collision(r.x, r.y, f0, depth)
+		if D27Hotel.touches(r.x, r.y):
+			for part: Vector2 in [Vector2(r.x, hotel.x), Vector2(hotel.y, r.y)]:
+				if part.y - part.x > 1.0:
+					_fr_collision(part.x, part.y, f0, depth)
+		else:
+			_fr_collision(r.x, r.y, f0, depth)
 
 	# Shade trees on the pavement; scooters at the kerb.
 	var t := _frf("start_at") + rng.randf_range(20.0, 60.0)
@@ -1588,6 +1688,7 @@ func _build_env_frontage() -> void:
 			for k in k_n:
 				_parked_bike(rng, bike_colors, g + k * 0.9, left_fp, -PI / 2.0 + rng.randf_range(-0.2, 0.2))
 		g += rng.randf_range(_frf("bike_gap_min"), _frf("bike_gap_max"))
+	_kit.flush(self)
 	_flush_roadside("EnvFrontage")
 
 
@@ -1774,6 +1875,9 @@ func _build_yard_backs() -> void:
 			var top := gf + (storeys - 1) * fh
 			var d0 := x
 			var d1 := x + w
+			if D27Kit.near(d0, d1) and D27Kit.whole():  # Draft 27
+				_kit.back(self, d0, d1, storeys, c, f0, f1)
+				_left_out = true
 			_rs_box("fr_wall_%d" % c, d0, d1, f0, f1, -0.02, top)
 			_rs_box("fr_grime", d0, d1, f0 - 0.03, f0, -0.02, 0.9)
 			_rs_box("fr_trim", d0, d1, f0 - 0.08, f0 + 0.2, top, top + 0.9)
@@ -1801,6 +1905,7 @@ func _build_yard_backs() -> void:
 				tm.radial_segments = 10
 				tm.rings = 1
 				_rs_mesh("m3_tank", td, tm, Transform3D(Basis(), Track.point(td, f0 + 1.7, top + 1.1)))
+			_left_out = false
 			x += w
 		_fr_collision(r.x, r.y, f0, _frf("depth"))
 	_flush_roadside("EnvYardBacks")
@@ -1854,6 +1959,14 @@ func _build_end_bend() -> void:
 		bands.append(["footpath", outer + kw, outer + kw + fw, 0.012])
 		bands.append(["kerb_white", -half - kw, -half, 0.1])
 		bands.append(["footpath", -half - kw - fw, -half - kw, 0.012])
+	if D27Road.on():
+		var long := rc * PI / 2.0
+		for way: Array in [D27Road.bend(cd, rc, rc, -PI / 2.0, 0.0, cd), _across(cross, rc, cs2, cd + long), D27Road.bend(cd, cs2, rc, 0.0, PI / 2.0, cd + long + cs2 - rc)]:
+			D27Road.surface(self, way, Vector4(half, outer, 0.0, 1.0), 0.021)
+			if _roadside_on():
+				D27Road.kerb(self, way, outer, 1.0, kw, _rf("kerb_height"), 0.012)
+				D27Road.kerb(self, way, -half, -1.0, kw, _rf("kerb_height"), 0.012)
+		bands = bands.filter(func(b: Array) -> bool: return b[0] == "footpath")
 	for b: Array in bands:
 		var o0: float = b[1]
 		var o1: float = b[2]
@@ -1862,17 +1975,17 @@ func _build_end_bend() -> void:
 		_rs_rect(b[0], cross - o1, cross - o0, rc, cs2, h)
 		_arc_ring(b[0], cd, cs2, rc - o1, rc - o0, h, 0.0, PI / 2.0, 24)
 	# Paint: centre dashes and both edge lines.
-	for c: Array in [[rc, -PI / 2.0], [cs2, 0.0]]:
+	for c: Array in [] if D27Road.on() else [[rc, -PI / 2.0], [cs2, 0.0]]:
 		for i in 12:
 			if i % 2 == 0:
 				var t0: float = c[1] + i * PI / 24.0
 				_arc_ring("eb_paint", cd, c[0], rc - 0.07, rc + 0.07, 0.033, t0, t0 + PI / 24.0, 1)
 		for o: float in [half - 0.25, -half + 0.25]:
 			_arc_ring("eb_paint", cd, c[0], rc - o - 0.08, rc - o + 0.08, 0.033, c[1], c[1] + PI / 2.0, 24)
-	for o: float in [half - 0.25, -half + 0.25]:
+	for o: float in [] if D27Road.on() else [half - 0.25, -half + 0.25]:
 		_rs_rect("eb_paint", cross - o - 0.08, cross - o + 0.08, rc, cs2, 0.033)
 	var s := rc + 1.0
-	while s < cs2 - 3.0:
+	while s < cs2 - 3.0 and not D27Road.on():
 		_rs_rect("eb_paint", cross - 0.07, cross + 0.07, s, s + 2.5, 0.033)
 		s += 6.0
 	# Walls: the right compound wall carries on round the outside all the way
@@ -1888,6 +2001,15 @@ func _build_end_bend() -> void:
 		_rs_box("wall", cd, inner_d + wt, wall, wall + wt, -0.02, _rf("wall_height"))
 		_rs_box("wall", inner_d, inner_d + wt, wall, cs2, -0.02, _rf("wall_height"))
 	_flush_roadside("EnvEndBend")
+
+
+## Draft 27: the straight crossing road between the two bends, as a way for D27Road.
+func _across(cross: float, s0: float, s1: float, along: float) -> Array:
+	var way := []
+	for i in 5:
+		var s := lerpf(s0, s1, i / 4.0)
+		way.append([Track.point(cross, s), Track.point(-1.0, 0.0), along + s - s0])
+	return way
 
 
 ## Point at angle t (radians, in the distance/side plane) on the circle of
@@ -2000,8 +2122,14 @@ func _build_showroom(rng: RandomNumberGenerator, i: int, d: float) -> void:
 		var cd := d0 + 3.5
 		while cd < d1 - 2.5:
 			if absf(cd - d) > 2.5:  # the doorway stays clear
-				_rs_parts(VehicleShapes.car(cols[rng.randi() % cols.size()]),
-						_place(cd, f0 - 3.2, PI / 2.0 + rng.randf_range(-0.08, 0.08)), cd)
+				var pick := rng.randi()
+				var place := _place(cd, f0 - 3.2, PI / 2.0 + rng.randf_range(-0.08, 0.08))
+				if D27Traffic.on():  # Draft 27
+					var shown := D27Traffic.make(D27Traffic.of(roundi(cd)), D27Traffic.paint(pick), "whole", true)
+					shown.transform = place
+					add_child(shown, true)
+				else:
+					_rs_parts(VehicleShapes.car(cols[pick % cols.size()]), place, cd)
 			cd += 3.4
 	else:
 		var bikes: Array = Config.value("env_props", "bike_colors")

@@ -189,6 +189,8 @@ static func _fit(r: D4Rig) -> Skin:
 	for i in sk.get_bone_count():
 		var bone := sk.get_bone_name(i)
 		var part := bone.trim_prefix(B)
+		if not _plain.has(bone):  # (Draft 27: the bones of a hem or a tie, always the last ones)
+			continue
 		var rest := sk.get_bone_global_rest(i)
 		var from: Vector3 = _plain[bone]
 		var to := rest.origin

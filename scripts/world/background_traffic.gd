@@ -111,11 +111,21 @@ func _ready_main() -> void:
 		var kind: String = kinds[rng.randi() % kinds.size()]
 		var variant := rng.randi() % 3
 		var key := "%s_%d" % [kind, variant]
-		if not meshes.has(key):
-			meshes[key] = _make_mesh(kind, variant)
-		var node := MeshInstance3D.new()
+		var node: MeshInstance3D
+		if D27Traffic.on():  # Draft 27: realistic vehicles, somebody at the handlebar of the autos
+			node = D27Traffic.make(D27Traffic.of(k) if kind == "car" else kind, D27Traffic.paint(k * 3 + variant))
+			if kind == "auto":
+				for who in (["drive", "ride"] if k % 2 else ["drive"]):
+					var sits := D27Traffic.sitter(who, k)
+					if sits:
+						node.add_child(sits)
+				node.add_child(D27Traffic.windscreen())
+		else:
+			if not meshes.has(key):
+				meshes[key] = _make_mesh(kind, variant)
+			node = MeshInstance3D.new()
+			node.mesh = meshes[key]
 		node.name = "Main" + key.capitalize().replace(" ", "")
-		node.mesh = meshes[key]
 		add_child(node)
 		var t := (k + rng.randf_range(0.1, 0.9)) * (_length + 60.0) / count - 60.0
 		var speed := rng.randf_range(float(Config.value("env_main_traffic", "speed_min")), float(Config.value("env_main_traffic", "speed_max")))

@@ -164,7 +164,7 @@ func _fill() -> void:
 	var p := watch.pistol
 	if p and p.has:
 		p.loaded = maxi(p.loaded, int(D22Pistol._f("magazine")))
-		p.spare = int(D22Pistol._f("spare_most"))
+		p.spare = int(Config.value("d23_roofs", "spare"))
 
 
 ## [who, words]; who is not there says nothing.

@@ -43,6 +43,7 @@ func setup_npc(look: int) -> void:
 	_npc_skin = skins[look % skins.size()]
 	_npc_feet = Config.value("d5_npc_look", "sandal_color")
 	setup(Look.PLAYER, shirts[look % shirts.size()], false, trousers[(look * 2 + 1) % trousers.size()])
+	D27Cast.one(self, "npcs", look)  # Draft 27: a real body
 
 
 func _build_body(look: Look, s: Dictionary, skin: Color, shirt: Color, trousers: Color, feet: Color, towel: bool) -> void:

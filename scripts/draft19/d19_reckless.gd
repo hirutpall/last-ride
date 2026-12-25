@@ -65,13 +65,19 @@ func setup(st: D19Street) -> void:
 	add_child(car)
 	_tilt = Node3D.new()
 	car.add_child(_tilt)
-	_whole = load("res://scripts/vehicle/auto_look.gd").prop_mesh()
+	var real := D27Traffic.on()  # Draft 27
+	_whole = D27Traffic.model("auto", "body") if real else load("res://scripts/vehicle/auto_look.gd").prop_mesh()
 	_shell = MeshInstance3D.new()
+	if real:
+		_shell.material_override = D27Traffic.look("auto")
 	_shell.mesh = _whole
 	_tilt.add_child(_shell)
 	for w in [Vector3(0, 0.3, -1.1), Vector3(-0.65, 0.3, 0.8), Vector3(0.65, 0.3, 0.8)]:
 		var wheel := MeshInstance3D.new()
-		wheel.mesh = VehicleShapes.to_mesh([VehicleShapes._wheel(Config.value("env_props", "tyre"), 0.3, 0.2, Vector3.ZERO),
+		if real:
+			wheel.add_child(D27Traffic.auto_wheel(w.x > 0.1, Basis.IDENTITY, 0.3 / D27Traffic.radius()))
+		else:
+			wheel.mesh = VehicleShapes.to_mesh([VehicleShapes._wheel(Config.value("env_props", "tyre"), 0.3, 0.2, Vector3.ZERO),
 				VehicleShapes._box(Color(0.6, 0.6, 0.62), Vector3(0.22, 0.34, 0.07), Vector3.ZERO)])
 		wheel.position = w
 		_tilt.add_child(wheel)

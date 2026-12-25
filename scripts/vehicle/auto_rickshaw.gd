@@ -29,6 +29,7 @@ var _snap_brake := 0.0
 var _snap_side := 0.0
 
 const WHEEL_RADIUS := 0.3  # matches the wheel meshes in auto_rickshaw.tscn
+var wheel_radius := WHEEL_RADIUS  # (Draft 27: the realistic wheels are a little smaller)
 const MIN_CRAWL_SPEED := 0.5  # so the auto never creeps forever near the target
 
 ## Metres from the start of the road.
@@ -263,7 +264,7 @@ func spin_wheels(delta: float) -> void:
 
 
 func _spin_wheels(delta: float) -> void:
-	var angle := current_speed * delta / WHEEL_RADIUS
+	var angle := current_speed * delta / wheel_radius
 	for wheel: Node3D in _wheels.get_children():
 		# Each wheel cylinder is turned on its side, so its own Y axis is the axle.
 		wheel.rotate_object_local(Vector3.UP, -angle)

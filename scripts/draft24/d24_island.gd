@@ -47,7 +47,7 @@ func build() -> void:
 	_rng.seed = 24
 	_materials()
 	_town = ShaderMaterial.new()
-	_town.shader = load("res://shaders/d24_town.gdshader")
+	D27Place.dress(_town, "d24_town")   # Draft 27
 	_loose = StaticBody3D.new()
 	_loose.name = "Loose"
 	_loose.collision_layer = LAYER
@@ -91,6 +91,8 @@ func build() -> void:
 	_edge_of_town()
 	if D24Robotics.allowed():
 		D24Robotics.build(self)
+	if D27Cosmetics.allowed():
+		D27Cosmetics.build(self)
 	_end("edge")
 	_air_shapes()
 	_plant_palms()
@@ -232,7 +234,7 @@ func _ground_picture() -> Image:
 ## In pieces, so that every one has its own nearest lamps.
 func _earth() -> void:
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/d24_ground.gdshader")
+	D27Place.dress(mat, "d24_ground")   # Draft 27
 	mat.set_shader_parameter("plan", ImageTexture.create_from_image(_ground_picture()))
 	mat.set_shader_parameter("area", Vector4(-190, -165, 380, 330))
 	var c := 38.0
@@ -1003,6 +1005,8 @@ func _edge_of_town() -> void:
 		drawn[0]["walls"].append([Rect2(p.x - 2.4, p.z - 2.4, 4.8, 4.8), true])
 	for e: Array in Config.value("d24_island", "boats"):  # [x, z, yaw]
 		var p := Vector3(e[0], 0.35, e[1])
+		if _in_store(p, 4.0):
+			continue
 		var b := Basis(Vector3.UP, e[2])
 		_out.box("boxb" if int(e[1]) % 2 else "boxr", Vector3(1.5, 0.7, 5.2), p, b)
 		_out.box("wood", Vector3(1.1, 0.7, 1.2), p + b * Vector3(0, 0.12, -2.9), b * Basis(Vector3.RIGHT, 0.5))
@@ -1016,10 +1020,20 @@ func _edge_of_town() -> void:
 		var d := Vector2(cos(a), sin(a))
 		var s := k / share(d.x, d.y)
 		var p := Vector3(d.x * s, 0, d.y * s)
-		if absf(p.x) < 134 and absf(p.z) < 84 or D24Plan.PORT.grow(4).has_point(Vector2(p.x, p.z)) or p.z < -100 and absf(p.x) < 78 or p.z > 118 and absf(p.x) < 60:
+		if absf(p.x) < 134 and absf(p.z) < 84 or D24Plan.PORT.grow(4).has_point(Vector2(p.x, p.z)) or p.z < -100 and absf(p.x) < 78 or p.z > 118 and absf(p.x) < 60 or _in_store(p, 3.0):
 			continue
 		_palms.append([p, _rng.randf_range(0.85, 1.2), a])
 		_box("", p - Vector3(0.2, 0, 0.2), p + Vector3(0.2, 5, 0.2), "")
+
+
+## Is this where one of the two stores outside the town stands? (no palm and no boat in there, not even an invisible trunk)
+static func _in_store(p: Vector3, more: float) -> bool:
+	var out: Array = []
+	if D24Robotics.allowed():
+		out.append([D24Robotics.MID, D24Robotics.HALF])
+	if D27Cosmetics.allowed():
+		out.append([D27Cosmetics.MID, D27Cosmetics.HALF])
+	return out.any(func(e: Array) -> bool: return absf(p.x - e[0].x) < e[1].x + more and absf(p.z - e[0].z) < e[1].y + more)
 
 
 func _plant_palms() -> void:

@@ -168,6 +168,11 @@ func _save() -> void:
 # --- banner and pause menu -----------------------------------------------------
 
 func _build_ui() -> void:
+	if D27Graphics.on():
+		add_child(D27Graphics.new())
+		add_child(D27Counters.new())
+	if D27Cheats.on():
+		add_child(D27Cheats.new())
 	var layer := CanvasLayer.new()
 	layer.layer = 50  # above the HUDs
 	add_child(layer)
@@ -249,7 +254,9 @@ func _build_ui() -> void:
 	if D24Scene.on():
 		items.append([str(Config.value("d24_island", "button")), _island])  # Draft 24: for testing
 		items.append([str(Config.value("d24_island", "anew")), _island_anew])
-	if D18StreetLights.on():
+	if D27Graphics.on():
+		items.append([str(D27Graphics.c("button")), _open_settings])  # Draft 27: graphics (the street lights too), cheats
+	elif D18StreetLights.on():
 		items.append([D18StreetLights.button_text(), D18StreetLights.next_level])  # Draft 18
 	if not items.is_empty():
 		var half := minf(160.0 + 45.0 * items.size(), 520.0)
@@ -301,6 +308,9 @@ func _show_banner(text: String) -> void:
 func toggle_pause() -> void:
 	if is_instance_valid(_guide):  # Draft 14 U7: Esc closes the guide first
 		_close_guide()
+		return
+	if is_instance_valid(_settings):  # Draft 27: and the SETTINGS page
+		_close_settings()
 		return
 	if is_instance_valid(_gore):  # Draft 15: and the GORE page
 		_close_gore()
@@ -418,6 +428,31 @@ func _close_gore() -> void:
 	if is_instance_valid(_gore):
 		_gore.get_parent().queue_free()
 	_gore = null
+	_pause_panel.visible = get_tree().paused
+
+
+var _settings: D27Settings
+
+## Draft 27: graphics and cheats.
+func _open_settings() -> void:
+	if is_instance_valid(_settings):
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 110
+	layer.name = "SettingsLayer"
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	_settings = D27Settings.new()
+	_settings.name = "Settings"
+	layer.add_child(_settings)
+	_pause_panel.visible = false
+	_settings.back_pressed.connect(_close_settings)
+
+
+func _close_settings() -> void:
+	if is_instance_valid(_settings):
+		_settings.get_parent().queue_free()
+	_settings = null
 	_pause_panel.visible = get_tree().paused
 
 

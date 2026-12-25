@@ -128,7 +128,8 @@ func _keeper(near: float) -> void:
 		var m := piece.material_override as StandardMaterial3D
 		if m and m.albedo_color.is_equal_approx(Config.value("humanoid", "skin_color")):
 			piece.material_override = skin
-	D18Suit.wear(keeper, _v("keeper_suit"), _v("keeper_tie"))
+	if not D27Cast.suit_up(keeper, "keeper"):
+		D18Suit.wear(keeper, _v("keeper_suit"), _v("keeper_tie"))
 	D22Doings.give(keeper)
 	add_child(keeper)
 	keeper.position = _v("keeper_at")

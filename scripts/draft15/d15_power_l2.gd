@@ -422,6 +422,7 @@ func _explode_head(d: D4Driver) -> void:
 	var at := _head(d) + Vector3.UP * 0.12
 	if j:
 		j.visible = false
+	D20Cut.gone(d.rig, "Head")  # Draft 27: a real body is one skin
 	# Blood red pieces (designer change: not the head's own skin and hair,
 	# whose black hair and a too-dark red read as black in the rain), with a
 	# faint glow so they stay red in shade.
@@ -550,7 +551,8 @@ func _xray(d: D4Driver, broken: Array, time := -1.0) -> void:
 		bones.append(b)
 	var cloth := D19Clothes.of(d.rig)  # Draft 19: his clothes are see-through as well
 	if cloth:
-		cloth.suit.material_override = body
+		for part in cloth.skins():
+			part.material_override = body
 		if cloth.towel:
 			cloth.towel.visible = false
 	var t := create_tween().set_ignore_time_scale(true)
@@ -560,7 +562,8 @@ func _xray(d: D4Driver, broken: Array, time := -1.0) -> void:
 			if is_instance_valid(m):
 				m.material_override = saved[m]
 		if is_instance_valid(cloth):
-			cloth.suit.material_override = null
+			for part in cloth.skins():
+				part.material_override = null
 			if cloth.towel:
 				cloth.towel.visible = true
 		for b: MeshInstance3D in bones:
@@ -612,6 +615,12 @@ func _tear_arms(d: D4Driver) -> void:
 			execution._blood(elbow.global_position, _f("hands_blood_pool"), _drops("hands_blood_drops"))
 		# His right arm ends in Player 1's left hand (they face each other).
 		var holder: Node3D = hands.get(("r_" if lr == "l_" else "l_") + "wrist")
+		if D19Clothes.of(d.rig) is D25Hero:  # Draft 27: a real body: the forearm of its one skin
+			var real := D20Cut.sever(d.rig, "LeftForeArm" if lr == "l_" else "RightForeArm", get_tree().current_scene)
+			if holder:
+				real.reparent(holder, true)
+			_pieces.append(real)
+			continue
 		var piece := Node3D.new()
 		piece.name = "TornForearm_" + lr
 		get_tree().current_scene.add_child(piece)
@@ -1207,8 +1216,12 @@ func _spawn_car(d: D4Driver) -> void:
 	last_car_path = pts
 	var node := Node3D.new()
 	node.name = "GhostCar"
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = VehicleShapes.to_mesh(VehicleShapes.car(Config.value("power_taunt_l2", "car_color")))
+	var mesh: MeshInstance3D
+	if D27Traffic.on():  # Draft 27
+		mesh = D27Traffic.make("sedan", Config.value("power_taunt_l2", "car_color"))
+	else:
+		mesh = MeshInstance3D.new()
+		mesh.mesh = VehicleShapes.to_mesh(VehicleShapes.car(Config.value("power_taunt_l2", "car_color")))
 	node.add_child(mesh)
 	get_tree().current_scene.add_child(node)
 	node.global_position = pts[0]

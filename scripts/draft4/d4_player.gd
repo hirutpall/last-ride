@@ -191,6 +191,7 @@ func is_invulnerable() -> bool:
 func attack() -> void:
 	if state == State.EXECUTE and weapon and weapon.dancing:
 		_buffered_attack = true  # Draft 20: it comes out when the dance with the stick ends
+		weapon.stop_dance()  # Draft 27: at once
 		return
 	if locked:
 		locked_attack.emit()
@@ -223,6 +224,8 @@ func dash() -> void:
 		return
 	if held:
 		return  # Draft 6: no dashing out of a driver combo (D6Combo)
+	if weapon and weapon.dancing:
+		weapon.stop_dance()
 	if fight and fight.over:
 		return
 	if state == State.DASH or state == State.DASH_IN or state == State.HIT or state == State.COUNTER or state == State.FINISHER or state == State.DEFEATED or state == State.TAUNT or state == State.EXECUTE or _dash_ready_in > 0.0:
@@ -518,6 +521,11 @@ func _start_strike() -> void:
 		var man := foe()  # (a thumb resting on the stick, or nobody that way: the man before him)
 		if man and man.can_be_hit():
 			target = man
+	if target == null and fight.nobody_stands():
+		state = State.FREE  # Draft 27: he waits in his stance, no blows at the empty air
+		state_time = 0.0
+		_buffered_attack = false
+		return
 	if watch_near > 0.0 and target:
 		_foe = target
 	move = _chain[chain_step % _chain.size()]
@@ -762,6 +770,8 @@ func counter() -> void:
 	if locked:
 		return
 	counter_pressed.emit()  # Draft 6 (D6Combo): heard in any state
+	if weapon and weapon.dancing:
+		weapon.stop_dance()
 	if held:
 		if weapon and weapon.can_block():
 			weapon.block()  # Draft 20: a combo is blocked too

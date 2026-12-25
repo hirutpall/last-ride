@@ -116,12 +116,23 @@ func _ready() -> void:
 	mat.set_shader_parameter("palette", pal)
 	var sides := [lane_sides.min(), lane_sides.max()]
 	var box := AABB(Vector3(-float(sides[1]) - 3.0, -1.0, -_f("to") - 20.0), Vector3(float(sides[1]) - float(sides[0]) + 6.0, 6.0, _f("to") - d_min + 40.0))
+	var real := D27Traffic.on()
+	if real:  # Draft 27: the same places and movement; "car" becomes three models
+		D27Traffic.new_jam()
+		var split := {}
+		for kind: String in per_kind:
+			for i in (per_kind[kind] as Array).size():
+				var to := D27Traffic.jam_kind(kind, i)
+				if not split.has(to):
+					split[to] = []
+				(split[to] as Array).append(per_kind[kind][i])
+		per_kind = split
 	for kind: String in per_kind:
 		var list: Array = per_kind[kind]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.mesh = _baked(kind)
+		mm.mesh = D27Traffic.jam_mesh(kind) if real else _baked(kind)
 		mm.instance_count = list.size()
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
@@ -129,7 +140,14 @@ func _ready() -> void:
 		var mi := MultiMeshInstance3D.new()
 		mi.name = "Jam_" + kind
 		mi.multimesh = mm
-		mi.material_override = mat
+		if not real:
+			mi.material_override = mat
+		elif mm.mesh.get_surface_count() == 1:
+			mi.material_override = D27Traffic.jam_look(kind, 0, mat)
+		else:  # (a motorbike and its rider)
+			mm.mesh = mm.mesh.duplicate()
+			for s in mm.mesh.get_surface_count():
+				mm.mesh.surface_set_material(s, D27Traffic.jam_look(kind, s, mat))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.custom_aabb = box  # the vehicles move in the shader: cover the whole stretch
 		add_child(mi)

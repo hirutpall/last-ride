@@ -22,6 +22,10 @@ static func friend(rig: D4Rig, i: int) -> void:
 	if not (Config.has_value("d19_friends", "enabled") and bool(Config.value("d19_friends", "enabled"))):
 		return
 	rig.set_meta("friend", true)  # (not Player 1: no D25Hero)
+	if D27Friend.ready_to(i):  # Draft 27: his own real face, hair and suit
+		if not rig.has_meta("suit"):
+			D27Friend.dress(rig, i)
+		return
 	var skin := D18Shapes.material((Config.value("d19_friends", "skins") as Array)[i], 0.8)
 	for piece: MeshInstance3D in rig._pieces:
 		var m := piece.material_override as StandardMaterial3D

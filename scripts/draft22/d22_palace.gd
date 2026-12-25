@@ -93,7 +93,7 @@ func build() -> void:
 
 func _stone(d: Dictionary) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/d22_palace.gdshader")
+	D27Place.dress(m, "d22_palace")   # Draft 27
 	for k: String in d:
 		m.set_shader_parameter(k, d[k])
 	return m
