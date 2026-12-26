@@ -218,7 +218,7 @@ func _view_clear(chest: Vector3, yaw: float) -> bool:
 func _clear_of_walls(from: Vector3, to: Vector3) -> Vector3:
 	if not is_inside_tree():
 		return to
-	var query := PhysicsRayQueryParameters3D.create(from, to)
+	var query := PhysicsRayQueryParameters3D.create(from, to, D28Solid.VIEW)
 	var skip: Array[RID] = [fight.player.get_rid()]
 	for d in fight.drivers:
 		skip.append(d.get_rid())

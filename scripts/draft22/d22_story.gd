@@ -33,6 +33,7 @@ var _dressed := false
 var _shot_wait := 1.0
 var _door_said := false
 var roofs: D23Roofs              # Draft 23: all five over the roofs (null = not yet)
+var first_film := 0              # Draft 28 (D28PalaceSteps): 0 the jailer, 1 the escape, 2 none, straight over the roofs
 var stash: D22Stash              # Kiran knows of it (null = none)
 
 
@@ -72,6 +73,7 @@ func begin(w: D22Watch, g: D22Guide) -> void:
 		stash.name = "Stash"
 		add_child(stash)
 		stash.begin(w)
+	D28Downed.start(self)
 	_was = walk.at
 	print("[D22Story] %d friends tied up (d22_story.gd; [d22_story])" % held.size())
 
@@ -152,7 +154,7 @@ func _men_round(p: Vector3, l: int, n: int) -> void:
 func _offer() -> Dictionary:
 	for i: int in held:
 		var h: Dictionary = held[i]
-		if i in guide.open() and walk.at.distance_to(h["at"]) < _f("reach") and not walk.running:
+		if i in guide.open() and walk.at.distance_to(h["at"]) < _f("reach") and not walk.run_on:
 			return {"kind": "do", "text": _s("text_free"), "do": _free.bind(i)}
 	return {}
 
@@ -219,17 +221,22 @@ func _join(m: D22Mate) -> void:
 func free_all() -> void:
 	guide.reach(0)
 	for i: int in held.keys():
-		var h: Dictionary = held[i]
-		for r: Node3D in h["ropes"]:
-			r.queue_free()
-		held.erase(i)
-		guide.reach(i)
-		_join(h["mate"])
-		if (h["mate"] as D22Mate).who == 0:
-			(h["mate"] as D22Mate).take_gun()
+		free_one(i)
 	if stash:
 		stash.tell()
 	place_mates()
+
+
+## Free at once and with him, without a scene.
+func free_one(i: int) -> void:
+	var h: Dictionary = held[i]
+	for r: Node3D in h["ropes"]:
+		r.queue_free()
+	held.erase(i)
+	guide.reach(i)
+	_join(h["mate"])
+	if (h["mate"] as D22Mate).who == 0:
+		(h["mate"] as D22Mate).take_gun()
 
 
 # --- talking --------------------------------------------------------------------------------------------------------------------
@@ -787,9 +794,9 @@ func _end() -> void:
 	if D23Jailer.allowed() or D23Escape.allowed():  # Draft 23
 		var dark_ := D22Story._black(walk.ui)
 		await create_tween().tween_property(dark_, "modulate:a", 1.0, 0.5).finished
-		if D23Jailer.allowed():  # event 1
+		if D23Jailer.allowed() and first_film < 1:  # event 1
 			await D23Jailer.in_palace(self)
-		if D23Escape.allowed():  # event 2 goes straight on from it
+		if D23Escape.allowed() and first_film < 2:  # event 2 goes straight on from it
 			await D23Jailer.in_palace(self, D23Escape.new())
 		if D23Escape.allowed() and D23Roofs.allowed():  # and on over the roofs, with full control
 			roofs = D23Roofs.new()

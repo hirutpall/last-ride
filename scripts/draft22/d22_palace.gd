@@ -814,6 +814,33 @@ func _gate(i: int, l: int, cuts: Dictionary) -> void:
 		_lamp(Vector3(7, y + 3.5, 51), 2.2, 1)
 
 
+## Draft 28: the steps themselves, solid for his feet only (D28Limbs); he himself glides over the ramp.
+var _tread_body: StaticBody3D
+
+func _treads(r: Rect2, y: float, n: int, run: float) -> void:
+	if not D28Limbs.on("d28_feet"):
+		return
+	if _tread_body == null:
+		_tread_body = StaticBody3D.new()
+		_tread_body.name = "Treads"
+		_tread_body.collision_layer = D28Solid.FOOT
+		_tread_body.collision_mask = 0
+		add_child(_tread_body)
+	var f := PackedVector3Array()
+	for k in n:
+		var a := _uv(r, STAIR[0] + run * k / n, WALL)
+		var b := _uv(r, STAIR[0] + run * (k + 1) / n, WALL + STAIR[3])
+		var t := y + H * (k + 1) / n
+		var q := [Vector3(a.x, t, a.y), Vector3(b.x, t, a.y), Vector3(b.x, t, b.y), Vector3(a.x, t, b.y)]
+		f.append_array([q[0], q[1], q[2], q[0], q[2], q[3]])
+	var s := ConcavePolygonShape3D.new()
+	s.backface_collision = true
+	s.set_faces(f)
+	var c := CollisionShape3D.new()
+	c.shape = s
+	_tread_body.add_child(c)
+
+
 ## Stairs from level l to l + 1.
 func _flight(i: int, l: int) -> void:
 	var r := D22Plan.rect(i)
@@ -833,6 +860,7 @@ func _flight(i: int, l: int) -> void:
 	var size := Vector3(long, 0.3, STAIR[3]) if on_x else Vector3(STAIR[3], 0.3, long)
 	var mid := Vector3(c.x, y + H / 2, c.y) - basis.y * 0.15
 	_box("", mid - size / 2, mid + size / 2, "", true, basis)
+	_treads(r, y, n, run)
 	routes.shut(l, _uv_rect(r, STAIR[0], STAIR[1], WALL, WALL + STAIR[3]).grow(-0.1))
 	drawn[l]["stairs"].append([_uv_rect(r, STAIR[0], STAIR[1], WALL, WALL + STAIR[3]), "up"])
 	var foot := _uv(r, 0.75, 1.3)

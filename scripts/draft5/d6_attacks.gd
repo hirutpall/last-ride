@@ -304,7 +304,7 @@ func _knock_back(p: D4Player, dir: Vector3, dist: float, lock: float) -> void:
 	to.y = 0.0
 	p._stop_tween()
 	var tw := p.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	tw.tween_property(p, "global_position", to, _f("knockback_time")).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	D28Solid.glide(tw, p, to, _f("knockback_time")).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	p._tween = tw
 	p.held = true
 	_lock_left = maxf(_lock_left, lock)
@@ -445,7 +445,7 @@ func _counter_grab(d: D4Driver) -> void:
 	to.y = 0.0
 	d._tween = d.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	d._tween.tween_interval(push_at)
-	d._tween.tween_property(d, "global_position", to, _f("knockback_time")).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	D28Solid.glide(d._tween, d, to, _f("knockback_time")).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	p.stats.counters += 1
 	grab_countered.emit(d)
 
@@ -470,7 +470,7 @@ func _back_off(d: D4Driver) -> void:
 	to.y = 0.0
 	d._stop_tween()
 	d._tween = d.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	d._tween.tween_property(d, "global_position", to, _f("charge_warning") * 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	D28Solid.glide(d._tween, d, to, _f("charge_warning") * 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _stun_player(d: D4Driver) -> void:

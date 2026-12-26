@@ -82,7 +82,12 @@ func _dress() -> void:
 
 
 ## The same material, wet. Null: it stays as it is (steel, glass, lights).
-func _wet_of(from: Material, skins: Array, made: Dictionary) -> StandardMaterial3D:
+func _wet_of(from: Material, skins: Array, made: Dictionary) -> Material:
+	if from is ShaderMaterial and D28Jacket._sewn.values().has(from):  # Draft 28: wool and satin
+		if not made.has(from):
+			made[from] = from.duplicate()
+			(made[from] as ShaderMaterial).set_shader_parameter("wet", 1.0)
+		return made[from]
 	var old := from as StandardMaterial3D
 	if old == null or old.metallic >= 0.3 or old.emission_enabled or old.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 		return null

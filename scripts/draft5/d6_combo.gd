@@ -179,7 +179,7 @@ func _close_in(d: D4Driver, p: D4Player) -> void:
 	var at := p.global_position + to.normalized() * _f("reach")
 	d._stop_tween()
 	d._tween = d.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	d._tween.tween_property(d, "global_position", at, _f("windup") * 0.8)
+	D28Solid.glide(d._tween, d, at, _f("windup") * 0.8)
 
 
 func _blow(d: D4Driver, p: D4Player) -> void:

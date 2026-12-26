@@ -94,7 +94,7 @@ func go(s: Dictionary) -> void:
 func wall_up(auto: bool) -> Dictionary:
 	if not bool(Config.value("d24_moves", "up")):
 		return {}
-	if not auto and not walk.running and not (walk._ladder().is_empty() and walk._thing().is_empty() and (not walk.extra.is_valid() or (walk.extra.call() as Dictionary).is_empty())):
+	if not auto and not walk.run_on and not (walk._ladder().is_empty() and walk._thing().is_empty() and (not walk.extra.is_valid() or (walk.extra.call() as Dictionary).is_empty())):
 		return {}      # (standing there he may want something else)
 	var from := walk.at + Vector3.UP * 1.0
 	var h := walk._ray(from, from + walk.facing * _f("up_reach"))

@@ -72,6 +72,7 @@ func enter(t: D20Friends, r: D20Roof, f: D4Fight, body: D4Rig, i: int) -> void:
 	body.transform = Transform3D.IDENTITY
 	collision_layer = 0
 	collision_mask = 0
+	D28Solid.person(self, D28Solid.FRIENDS)
 	give(rig)
 	D19Moves.give(rig)
 	_rest = randf_range(0.1, 0.8)

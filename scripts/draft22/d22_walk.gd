@@ -23,6 +23,7 @@ var at: Vector3:
 	set(v):
 		body.position = v
 var running := false
+var run_on := false     # Draft 28: RUN is pressed: all parkour by himself (the stick pushed right through only sprints)
 var busy := false       # on a ladder, over a thing, in a jump
 var light := 0.0
 var action := {}        # what the button would do: {kind, text, ...}
@@ -41,7 +42,9 @@ var dodge: D22Dodge      # out of the way of bullets (null = off)
 var streak: D22Streak
 var enemies: Array = []  # guards (Node3D); near one of them he goes bent low by himself
 var bent := false
-var fast := false        # at full speed on a roof or in the open
+var sprints := false     # Draft 28: RUN, or the stick (nearly) right through: ends the survival instinct (D22Instinct)
+var fast := false        # at full speed on a roof or in the open, with RUN: parkour by himself
+var quick := false       # Draft 28: the same speed, also by the stick alone: nothing by himself, JUMP does it
 var hint: Label
 var health := 1.0        # 0 .. 1; comes back after some seconds without a hit
 var lights_at := Vector3.INF  # D22Sniper: the lamps there are the ones that shine
@@ -80,6 +83,10 @@ var _touch: TouchControls
 var _act: TouchButton
 var _act_text: Label
 var _run: TouchButton
+var _by_stick := false  # Draft 28: the wish comes from the stick on the screen
+var limbs: D28Limbs     # Draft 28: hands on walls, feet on steps
+var _lifted := 0.0      # Draft 28: metres the figure still is below (or above) him after a step
+var _at_it := 0.0       # Draft 28: so long he walks against something low
 var _rest := 0.0        # seconds the stick has been let go
 
 
@@ -118,6 +125,7 @@ func begin(p: D22Palace, start: Vector3, look_yaw: float) -> void:
 	c.position.y = TALL / 2
 	body.add_child(c)
 	add_child(body)
+	D28People.follow(body, self, func() -> bool: return busy or ui == null)
 	rig = D4Rig.new()
 	rig.setup(HumanoidRig.Look.PLAYER, Config.value("humanoid", "player_shirt_color"), false, Config.value("humanoid", "player_trouser_color"))
 	add_child(rig)
@@ -140,7 +148,46 @@ func begin(p: D22Palace, start: Vector3, look_yaw: float) -> void:
 		dive = D22Dive.new()
 		add_child(dive)
 		dive.begin(self)
+	limbs = D28Limbs.of(rig, body, D28Solid.TOUCH, D28Solid.STAND, _calm, func() -> Vector3: return facing * _speed)
+	D28Gaze.crowd(self, rig, _calm)
 	put(start, look_yaw)
+
+
+## Draft 28: he only walks or stands: no fight, no ladder, no jump, no cover, no gun in front of his eye.
+func _calm() -> bool:
+	return ui != null and not (busy or fighting or flying or filmed or scoped or on_ladder or cover.on or gun and gun.aiming)
+
+
+## Draft 28: something low before him: up on it without breaking his stride ([d28_over] step).
+func _step_up(go: Vector3) -> void:
+	var d := go.normalized()
+	var y := _floor(at + d * (R + 0.12), float(Config.value("d28_over", "step")) + 0.05, 0.0)
+	if y < at.y + 0.03 or y > at.y + float(Config.value("d28_over", "step")) or not _fits(Vector3(at.x, y, at.z) + d * 0.08):
+		return
+	_lifted += at.y - y
+	at = Vector3(at.x, y + 0.01, at.z) + d * 0.08
+
+
+## Draft 28: he walks against a box or a railing up to his waist, with room behind it: over it by himself ([d28_over] vault).
+func _low_thing(delta: float) -> Dictionary:
+	var wants := _wish()
+	if not Config.has_value("d28_over", "enabled") or not bool(Config.value("d28_over", "enabled")) or not _calm() or bent or not body.is_on_floor() or _speed < 0.5 or wants.length() < 0.5 or wants.normalized().dot(facing) < 0.92:
+		_at_it = 0.0
+		return {}
+	var h := _ray(at + Vector3.UP * 0.4, at + Vector3.UP * 0.4 + facing * (R + 0.32))
+	if h.is_empty():
+		_at_it = 0.0
+		return {}
+	_at_it += delta
+	if _at_it < float(Config.value("d28_over", "after")) / (2.0 if running else 1.0):
+		return {}
+	_at_it = 0.0
+	var o := _thing()
+	var most: Array = Config.value("d28_over", "vault")
+	if o.get("kind", "") != "vault" or o["top"] - at.y < float(most[0]) or o["top"] - at.y > float(most[1]) or absf((o["to"] as Vector3).y - at.y) > 0.6 or parkour.window_ahead(at, facing):
+		return {}
+	o["calm"] = not running      # (from a walk: a hand on it and over, nothing for show)
+	return o
 
 
 ## Puts him somewhere at once.
@@ -196,6 +243,8 @@ func _physics_process(delta: float) -> void:
 			_after()
 			return
 	var by_himself := _automatic(delta)
+	if by_himself.is_empty():
+		by_himself = _low_thing(delta)
 	if not by_himself.is_empty():
 		_do(by_himself)
 		return
@@ -215,7 +264,7 @@ func _physics_process(delta: float) -> void:
 func _automatic(delta: float) -> Dictionary:
 	var v := body.get_real_velocity()
 	var wish := _wish()
-	if not running or gun and not gun.fetch.is_empty() or not body.is_on_floor() or not D22Parkour.auto() or Vector2(v.x, v.z).length() < 3.6 and _straight == 0.0 and not (climb and climb.on_ledge()) or wish.length() < 0.7 or wish.normalized().dot(facing) < 0.95:
+	if not run_on or gun and not gun.fetch.is_empty() or not body.is_on_floor() or not D22Parkour.auto() or Vector2(v.x, v.z).length() < 3.6 and _straight == 0.0 and not (climb and climb.on_ledge()) or wish.length() < 0.7 or wish.normalized().dot(facing) < 0.95:
 		_straight = 0.0
 		return {}
 	_straight += delta
@@ -266,6 +315,7 @@ func _after() -> void:
 
 func _wish() -> Vector3:
 	var v := stick
+	_by_stick = v == Vector2.ZERO and _touch.move_vector != Vector2.ZERO
 	if v == Vector2.ZERO:
 		v = _touch.move_vector
 	if v == Vector2.ZERO and keyboard:
@@ -284,14 +334,22 @@ func _step_walk(delta: float) -> void:
 	_rest = _rest + delta if way.length() < 0.2 else 0.0
 	if _run.latch and _run.held and _rest > 0.4 and _run._touch == -1:
 		_run.let_go()
-	running = (sprint or _run.held or (keyboard and Input.is_key_pressed(KEY_SHIFT)) or fetching and fighting and _p("fetch_runs") > 0.0) and way.length() > 0.2
-	fast = running and _open and not fetching
-	var want := (D22Parkour.speed() if fast else _p("sprint")) if running else _p("sneak") if bent else _p("walk")
+	run_on = (sprint or _run.held or (keyboard and Input.is_key_pressed(KEY_SHIFT)) or fetching and fighting and _p("fetch_runs") > 0.0) and way.length() > 0.2
+	var push := D28Stick.push(way.length()) if _by_stick and not fetching else 0.0   # 0 = walks, 1 = sprints
+	running = run_on or push > D28Stick.JOG
+	sprints = run_on and not fetching or push >= 0.95
+	fast = run_on and _open and not fetching
+	quick = running and _open and not fetching
+	var calm := _p("sneak") if bent else _p("walk")
+	var want := (D22Parkour.speed() if quick else _p("sprint")) if running else calm
 	if running:
 		want *= lift
+	if _by_stick and D28Stick.on():     # Draft 28: so far pushed, so quick ([d28_stick])
+		var length := maxf(way.length(), 0.05)
+		want = want / length if run_on or push >= 1.0 else lerpf(calm, want if running else calm, push) / length if push > 0.0 else calm * maxf(length / D28Stick.f("walk_below"), 0.4) / length
 	if dodge:
 		want *= lerpf(1.0, D22Dodge._f("limp_run" if running else "limp_walk"), dodge.limps)
-	_speed = move_toward(_speed, want * way.length(), delta * (16.0 if fast else 14.0))
+	_speed = move_toward(_speed, want * way.length(), delta * (16.0 if quick else 14.0))
 	var clip := "pal/low" if bent else "idle"
 	if way.length() > 0.12:
 		var k := 1.0 - exp(-(9.0 if running else 11.0) * delta)
@@ -312,6 +370,9 @@ func _step_walk(delta: float) -> void:
 		body.velocity.y = maxf(body.velocity.y - GRAVITY * delta, -16.0)
 	var before := at
 	body.move_and_slide()
+	_lifted = lerpf(_lifted, 0.0, 1.0 - exp(-11.0 * delta)) if absf(_lifted) > 0.002 else 0.0
+	if ground and go != Vector3.ZERO and body.is_on_wall() and Config.has_value("d28_over", "enabled") and bool(Config.value("d28_over", "enabled")):
+		_step_up(go)
 	if dive and _in_the_lake():
 		return
 	var fallen := 0.0
@@ -340,8 +401,8 @@ func _step_walk(delta: float) -> void:
 		clip = "pk/leap"
 	_noise -= Vector2(at.x - before.x, at.z - before.z).length()
 	if not bent and _noise <= 0.0 and _air == 0.0 and _speed > 0.5:
-		_noise = 1.9 if fast else 1.15 if running else 0.78
-		step_sound(1.12 if fast else 1.0)
+		_noise = 1.9 if quick else 1.15 if running else 0.78
+		step_sound(1.12 if quick else 1.0)
 	if fighting and gun and gun.rush and not gun.bare():
 		clip = D22Rush.stance(clip)
 	if rig.current() != clip:
@@ -351,7 +412,7 @@ func _step_walk(delta: float) -> void:
 			rig.play(clip, 1.0, 0.3)
 	var pace: float = {"pk/sprint": 5.6, "hg/run": D21Moves.PACE["run"], "pal/creep": D22Moves.PACE["creep"], "walk": 1.4, "rush/fight_go": D22Rush.PACE["fight_go"], "rush/rush": D22Rush.PACE["rush"]}.get(clip, 0.0)
 	rig.anim.speed_scale = maxf(_speed / pace, 0.4) if pace > 0.0 else 1.0
-	rig.position = at
+	rig.position = at + Vector3.UP * _lifted
 	rig.rotation.y = atan2(-facing.x, -facing.z)
 
 
@@ -377,7 +438,7 @@ func _wet(what: Callable) -> void:
 
 ## Bent low he stops at every edge; running only where it is too deep to jump down.
 func _mind_the_edge(go: Vector3) -> Vector3:
-	var deep := _w("deepest") if running and not (climb and climb.on_ledge()) else 1.0
+	var deep := _w("deepest") if run_on and not (climb and climb.on_ledge()) else 1.0
 	var d := go.normalized() * 0.42
 	if _floor(at + d, 0.5, deep) > -INF:
 		return go
@@ -489,7 +550,7 @@ func _find_action() -> Dictionary:
 		a = {}
 	if a.is_empty() and extra.is_valid():
 		a = extra.call()
-	if a.is_empty() and fast:
+	if a.is_empty() and quick:
 		a = parkour.over(2.6)
 		if not a.is_empty():
 			a["text"] = str(Config.value("d22_walk", "text_over"))
@@ -499,7 +560,7 @@ func _find_action() -> Dictionary:
 		a = _thing()
 	if a.is_empty():
 		a = _gap()
-	if a.is_empty() and fast:
+	if a.is_empty() and quick:
 		a = parkour.hop()
 	return a
 
@@ -562,7 +623,7 @@ func _gap() -> Dictionary:
 			edge = i * 0.3
 			break
 	if edge == INF:
-		if running and not fast and _room(at, facing, 3.2) > 3.0:
+		if running and not quick and _room(at, facing, 3.2) > 3.0:
 			return {"kind": "jump", "text": str(Config.value("d22_walk", "text_jump")), "to": at + facing * 2.9, "flat": true}
 		return {}
 	if not _ray(at + Vector3.UP * 1.0, at + Vector3.UP * 1.0 + facing * (edge + 0.3)).is_empty():
@@ -668,7 +729,7 @@ func _do(a: Dictionary) -> void:
 			await parkour.go_over(a)
 		"chute", "do":
 			await (a["do"] as Callable).call()
-	_speed = maxf(_speed, D22Parkour.speed() * 0.85 if fast else 0.0) if running else 0.0
+	_speed = maxf(_speed, D22Parkour.speed() * 0.85 if quick else 0.0) if running else 0.0
 	_after()
 
 
@@ -733,7 +794,7 @@ func _vault(a: Dictionary) -> void:
 	_face(d)
 	var wall: Vector3 = a["wall"]
 	var fast := running
-	var o := parkour.over(1.6)
+	var o := {} if a.get("calm", false) else parkour.over(1.6)
 	if o.get("how", "on") != "on":
 		await parkour.go_over(o)
 		return
@@ -742,6 +803,8 @@ func _vault(a: Dictionary) -> void:
 	AudioCues.play("hit_cloth", 1.05)
 	var over := Vector3(wall.x, maxf(a["top"] - 0.35, at.y), wall.z) + d * 0.15
 	var t := 0.24 if fast else 0.32
+	if limbs:      # a hand on it
+		limbs.pivot(Vector3(wall.x, a["top"], wall.z) + d * 0.1 + d.cross(Vector3.UP) * 0.2, t * 1.25)
 	await _glide(over, t, 0.0)
 	await _glide(a["to"], t, 0.0)
 	touch_down(3.4)
@@ -841,7 +904,7 @@ func _head_off_the_wall(delta: float) -> void:
 	if want == Vector3.ZERO and _nudge.length() < 0.004:
 		_nudge = Vector3.ZERO
 	else:
-		rig.position = at + _nudge
+		rig.position = at + _nudge + Vector3.UP * _lifted
 
 
 func _process(delta: float) -> void:

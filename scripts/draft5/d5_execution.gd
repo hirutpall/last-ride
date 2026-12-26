@@ -230,7 +230,7 @@ func _shock() -> void:
 			scared.append(o)
 		o._stop_tween()
 		o._tween = o.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		o._tween.tween_property(o, "global_position", o.global_position + away.normalized() * back, _f("step_time"))
+		D28Solid.glide(o._tween, o, o.global_position + away.normalized() * back, _f("step_time"))
 		o._tween.tween_callback(func() -> void:
 			if is_instance_valid(o) and o.state == D4Driver.State.STUNNED:
 				o._loop("npc_scared" if is_scared else "stunned", 1.0 if is_scared else float(Config.value("d5_taunt", "stunned_speed"))))

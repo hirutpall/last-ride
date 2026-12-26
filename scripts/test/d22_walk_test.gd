@@ -229,3 +229,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		var e := D22Plan.on_side(i, "N" if i in [7, 8, 9, 10, 11] else "S", D22Plan.rect(i).get_center().x)
 		var r := palace.routes
 		walk.put(r.place(0, r.cell(0, e[0] + e[1] * 2.5, 12)), 0.0 if e[1].z > 0 else PI)
+
+
+## SKIP AREA in the pause menu (Draft 28: all steps of the palace).
+func skip_area() -> void:
+	D28PalaceSteps.skip(self)

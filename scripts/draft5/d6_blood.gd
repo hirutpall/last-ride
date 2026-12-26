@@ -120,6 +120,10 @@ func _stain(who: Node3D, joint: Node3D, toward: Vector3, power: float) -> void:
 		real.bleed(power)
 		stains += 1
 		return
+	var skin := D28Head.real(who.rig)   # Draft 28: Player 1 and his friends too (the boxes under them are not seen, the stains on those were)
+	if skin:
+		_soak(who, skin, power)
+		return
 	var piece := _biggest_piece(joint)
 	if piece == null:
 		return
@@ -175,6 +179,25 @@ func _stain(who: Node3D, joint: Node3D, toward: Vector3, power: float) -> void:
 			old.queue_free()
 	_stains[who] = list
 	stains += 1
+
+
+## On a real skin: first his face, then his clothes.
+func _soak(who: Node3D, skin: D25Hero, power: float) -> void:
+	stains += 1
+	var had := float(who.get_meta("d28_blood", 0.0))
+	var now := minf(had + power * float(Config.value("d28_head", "blood_step")), 1.0)
+	var list: Array = (_stains.get(who, []) as Array).filter(func(e: Variant) -> bool: return is_instance_valid(e))
+	if list.is_empty():
+		had = 0.0
+		now = power * float(Config.value("d28_head", "blood_step"))
+	who.set_meta("d28_blood", now)
+	var red: Color = _stain_mat.albedo_color
+	var i := 0 if who is D4Player else 1
+	if list.is_empty():
+		list.append(skin.mark("blood", i, red))
+	elif list.size() == 1 and now > 0.45:
+		list.append(skin.stain("blood", i, red))
+	_stains[who] = list
 
 
 ## The joint's main body piece (its biggest mesh).

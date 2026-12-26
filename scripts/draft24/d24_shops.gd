@@ -108,7 +108,7 @@ static func w_paint() -> Dictionary:
 
 func _offer() -> Dictionary:
 	for p in places:
-		if p.distance_to(walk.at) < _f("reach") and not walk.running:
+		if p.distance_to(walk.at) < _f("reach") and not walk.run_on:
 			if watch.shootout:
 				return {}
 			return {"kind": "do", "text": _s("text"), "do": open}

@@ -229,7 +229,7 @@ func _process(delta: float) -> void:
 
 
 func _offer() -> Dictionary:
-	if Vector2(walk.at.x - place.x, walk.at.z - place.z).length() < _f("reach") and absf(walk.at.y) < 1.0 and not walk.running and not watch.shootout:
+	if Vector2(walk.at.x - place.x, walk.at.z - place.z).length() < _f("reach") and absf(walk.at.y) < 1.0 and not walk.run_on and not watch.shootout:
 		return {"kind": "do", "text": _s("text"), "do": open}
 	return {}
 

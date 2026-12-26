@@ -17,6 +17,7 @@ var at_it := false
 
 var _button: TouchButton
 var _text: Label
+var _sword := false
 var _wait := 0.0
 var _way_for: D22Sentry
 var _way_at := 0
@@ -52,6 +53,18 @@ func _physics_process(delta: float) -> void:
 		power = false
 	_look()
 	var tower := watch.sniper.offer() if watch.sniper else ""
+	var sword := tower == "" and watch.katana != null and watch.katana.takes_over()     # Draft 28: the button is the katana's
+	if sword != _sword:
+		_sword = sword
+		_button.recolour(Config.value("d28_katana", "button_colour") if sword else Color(0.75, 0.16, 0.12))
+	if sword:
+		victim = null
+		second = null
+		how = ""
+		_text.text = D28Katana.s("text")
+		_button.scale = Vector2.ONE
+		_button.modulate.a = 1.0 if watch.katana.target else 0.6
+		return
 	if tower == "" and watch.pistol and how != "power":
 		tower = watch.pistol.offer()
 	var two := tower == "" and victim == null and watch.calls and watch.calls.pair_spot != Vector2.INF
@@ -214,6 +227,9 @@ func press() -> void:
 	if walk.ui == null or not walk.ui.visible:
 		return
 	if watch.sniper and watch.sniper.press():
+		return
+	if watch.katana and watch.katana.takes_over():
+		watch.katana.slash()
 		return
 	_look()
 	if how != "power" and watch.pistol and watch.pistol.press():

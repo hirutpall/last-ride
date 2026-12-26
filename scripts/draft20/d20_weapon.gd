@@ -660,7 +660,7 @@ func _send_back(d: D4Driver) -> void:
 	if away.length() < 0.05:
 		return
 	var tw := d.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	tw.tween_property(d, "global_position", d.global_position + away.normalized() * float(Config.value("d20_block", "push")), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	D28Solid.glide(tw, d, d.global_position + away.normalized() * float(Config.value("d20_block", "push")), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 # --- breaking --------------------------------------------------------------------------------------

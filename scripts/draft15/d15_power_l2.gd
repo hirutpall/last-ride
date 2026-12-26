@@ -905,7 +905,7 @@ func _arm_hit(who: D4Driver) -> void:
 	who.knock_down(_f("hands_hit_down") + float(Config.value("d4_knockdown", "getup_time")))
 	who._face(-away)
 	who._tween = who.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	who._tween.tween_property(who, "global_position", who.global_position + away * _f("hands_hit_push"), 0.3) \
+	D28Solid.glide(who._tween, who, who.global_position + away * _f("hands_hit_push"), 0.3) \
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	who._fall_loose("knockdown", away)
 	print("[D15PowerL2] Break Hands: a thrown arm knocks %s back (d15_power_l2.gd _arm_hit; [power_taunt_l2] hands_hit_*)" % who.name)
@@ -1716,7 +1716,7 @@ func _pulse_knock(d: D4Driver, at: Vector3) -> void:
 	d.knock_down(c.call("knock_down") + c.call("knock_getup"), c.call("knock_getup"))
 	d._face(-away)
 	d._tween = d.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	d._tween.tween_property(d, "global_position", d.global_position + away * c.call("knock_push"), 0.3) \
+	D28Solid.glide(d._tween, d, d.global_position + away * c.call("knock_push"), 0.3) \
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	d._fall_loose("knockdown", away)
 	AudioCues.play("knockdown")

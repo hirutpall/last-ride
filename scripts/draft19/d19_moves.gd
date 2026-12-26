@@ -347,9 +347,11 @@ static func prepare(rig: D4Rig, tree: SceneTree) -> void:
 	lib.add_animation("sprint", sprint)
 	_find_strides(rig, sprint)
 	for k: String in CLIPS:
+		if not is_instance_valid(rig):  # (Draft 28: skipped on, his scene is gone; the next one makes them)
+			return
 		lib.add_animation(k, _clip(rig, CLIPS[k], k in LOOPS))
 		await tree.process_frame
-		if k in ["sideleap", "shimmy", "swing", "vault", "hurdle", "stepon", "leap", "boxspin", "towall", "offwall", "upwall", "wallwall", "toedge", "logup", "logroll", "situp"]:  # and with left and right changed
+		if k in ["sideleap", "shimmy", "swing", "vault", "hurdle", "stepon", "leap", "boxspin", "towall", "offwall", "upwall", "wallwall", "toedge", "logup", "logroll", "situp"] and is_instance_valid(rig):  # and with left and right changed
 			lib.add_animation(k + "_r", _clip(rig, CLIPS[k].map(_other_way), k in LOOPS))
 			await tree.process_frame
 	_lib = lib

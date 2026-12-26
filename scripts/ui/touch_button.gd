@@ -48,6 +48,12 @@ func setup(text: String, diameter: float, color: Color) -> void:
 	set_process(false)
 
 
+## Draft 28: another colour (the red button becomes the katana's).
+func recolour(c: Color) -> void:
+	_color = c
+	_refresh()
+
+
 func _ready() -> void:
 	TouchFingers.watch(self)
 

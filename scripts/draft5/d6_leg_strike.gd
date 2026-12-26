@@ -390,14 +390,14 @@ func _stagger(o: Node3D, dir: Vector3) -> void:
 			dr._set_state(D4Driver.State.REACT)
 			dr._state_length = dr.rig.length_of("hit_heavy")
 		dr._tween = dr.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		dr._tween.tween_property(dr, "global_position", to, _f("push_time")).set_ease(Tween.EASE_OUT)
+		D28Solid.glide(dr._tween, dr, to, _f("push_time")).set_ease(Tween.EASE_OUT)
 	else:
 		if o is D5Npc:
 			(o as D5Npc).flinch()
 		elif o.get("rig"):
 			o.rig.play("hit_body")
 		var tw := o.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		tw.tween_property(o, "global_position", to, _f("push_time")).set_ease(Tween.EASE_OUT)
+		D28Solid.glide(tw, o, to, _f("push_time")).set_ease(Tween.EASE_OUT)
 
 
 ## Landed: lying where he fell; a bystander is sent for him.

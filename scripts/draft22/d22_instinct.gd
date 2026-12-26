@@ -2,7 +2,7 @@ class_name D22Instinct
 extends Node
 ## Draft 22, step 4: Survival Instinct (Tab, the eye button beside the map). On: a slow second, a wave,
 ## a cold tone, and red outlines of all guards within `radius` m, through walls; red dots on the map
-## (D22Map). It stays on until it is pressed again, then it needs `recharge` seconds.
+## (D22Map). It stays on until it is pressed again or he starts to sprint (Draft 28: `sprinting`), then it needs `recharge` seconds.
 ## Numbers: [d22_instinct]; shaders d22_red.gdshader, d22_red_edge.gdshader, d22_cold.gdshader.
 
 var watch: D22Watch
@@ -66,13 +66,19 @@ func reaches(p: Vector3) -> bool:
 	return p.distance_to(watch.walk.at) < _f("radius")
 
 
+## Draft 28 (designer): it ends as soon as he sprints, and does not start while he does. [d22_instinct] sprint_ends.
+func sprinting() -> bool:
+	var w := watch.walk
+	return w.sprints and not w.busy and not w.flying and Config.has_value("d22_instinct", "sprint_ends") and bool(Config.value("d22_instinct", "sprint_ends"))
+
+
 func press() -> void:
 	if not allowed() or watch.walk.ui == null or not watch.walk.ui.visible:
 		return
 	if on:
 		off()
 		return
-	if wait > 0.0:
+	if wait > 0.0 or sprinting():
 		AudioCues.play("choice_tick", 0.5)
 		return
 	on = true
@@ -137,6 +143,8 @@ func step(delta: float) -> void:
 	_cold.visible = _k > 0.0
 	_mat.set_shader_parameter("k", _k * _f("cold"))
 	_mat.set_shader_parameter("wave", _wave / 0.8)
+	if on and sprinting():
+		off()
 	if on:
 		for g in watch.guards:
 			paint(g)

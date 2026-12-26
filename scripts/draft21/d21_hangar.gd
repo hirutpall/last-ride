@@ -428,13 +428,22 @@ func _step_walk(delta: float) -> void:
 	if busy:
 		return
 	var way := _wish()
-	running = (_run.held or (keyboard and Input.is_action_pressed("dodge")) or _asked == "run" or stage == "lorry") and way.length() > 0.2
+	var pushed := D28Stick.push(way.length()) if _touch and _touch.move_vector != Vector2.ZERO else 0.0   # (Draft 28: right through = he runs)
+	running = (_run.held or (keyboard and Input.is_action_pressed("dodge")) or _asked == "run" or stage == "lorry" or pushed > D28Stick.JOG) and way.length() > 0.2
 	var speed := (_f("run") if running else _f("sneak")) * way.length()
+	if pushed > 0.0 and pushed < 1.0 and running and not _run.held:
+		speed = lerpf(_f("sneak"), _f("run"), pushed)
 	_speed = move_toward(_speed, speed, delta * 22.0)
 	if way.length() > 0.12:
 		_facing = _facing.slerp(way.normalized(), 1.0 - exp(-14.0 * delta)) if _facing.dot(way.normalized()) > -0.98 else way.normalized()
 		_facing = Vector3(_facing.x, 0, _facing.z).normalized()
 		at = place.push_out(at + way.normalized() * _speed * delta, _f("wide"))
+		if D28Solid.on("people"):  # Draft 28: not through the guards
+			var room := _f("wide") + D28Solid.f("wide")
+			for g in guards:
+				var off := (at - g.position) * Vector3(1, 0, 1)
+				if g.mode != D21Guard.Mode.DOWN and not g.held and g.visible and off.length() < room and off.length() > 0.01:
+					at = place.push_out(g.position + off.normalized() * room + Vector3(0, at.y - g.position.y, 0), _f("wide"))
 		var clip := "run" if running else "sneak"
 		if rig.current() != "hg/" + clip:
 			rig.play("hg/" + clip)

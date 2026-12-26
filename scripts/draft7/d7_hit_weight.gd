@@ -77,5 +77,5 @@ func _push() -> void:
 	var fwd := -p.global_transform.basis.z
 	fwd.y = 0.0
 	var tw := p.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	tw.tween_property(p, "global_position", p.global_position + fwd.normalized() * dist, _n("push_time")).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	D28Solid.glide(tw, p, p.global_position + fwd.normalized() * dist, _n("push_time")).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	pushes += 1

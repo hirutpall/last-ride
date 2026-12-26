@@ -31,6 +31,7 @@ var disarm: D22Disarm
 var env: D22Env            # environmental finishers (null = none)
 var pace := 1.0           # D22Env: drops and dust so fast while the world is slowed
 var lesson: D22Lesson
+var bullet: D28Bullet      # Draft 28: the picture flies with it (null = off)
 var lesson_due := false  # he has his first gun: the lesson as soon as it is quiet and he sees a guard
 var _lesson_look := 0.0
 var lying: Array = []    # ammunition: {node, at, n, box, seen}
@@ -125,6 +126,10 @@ func begin(w: D22Watch) -> void:
 		mag = D22Mag.new()
 		mag.begin(self)
 	recoil = D22Recoil.of(walk.rig)
+	if D28Bullet.allowed():
+		bullet = D28Bullet.new()
+		watch.add_child(bullet)
+		bullet.begin(self)
 	if D22Rush.allowed():
 		rush = D22Rush.new()
 		add_child(rush)
@@ -1020,7 +1025,7 @@ func lock_point() -> Vector3:
 
 
 func _can_lock() -> bool:
-	return bool(Config.value("d22_pistol", "lock")) and has and not walk.running and not walk.filmed and walk.cam.current and not (shield and shield.guard) and (aiming or can_aim() or walk.cover.on and walk.busy)
+	return bool(Config.value("d22_pistol", "lock")) and has and not walk.run_on and not walk.filmed and walk.cam.current and not (shield and shield.guard) and (aiming or can_aim() or walk.cover.on and walk.busy)
 
 
 func _seen_from_here(p: Vector3) -> bool:
@@ -1472,7 +1477,7 @@ func shoot_lamp(i: int) -> void:
 func shoot() -> void:
 	if rush and rush.counter():
 		return
-	if not has or _wait > 0.0 or walk.scoped or not walk.ui.visible:
+	if not has or _wait > 0.0 or walk.scoped or not walk.ui.visible or bullet and bullet.on:
 		return
 	if walk.busy and not aiming:
 		return
@@ -1543,6 +1548,12 @@ func _fire(hit: Dictionary, a := Vector3.ZERO, d := Vector3.FORWARD) -> void:
 	recoil.kick()
 	AudioCues.play("sc_blowoff_1", 2.3)
 	D22Reload.of(walk.rig).aim_at = watch.to_global(end)
+	if str(hit.get("kind", "")) == "head" and bullet and lesson == null and not free and bullet.wants(muzzle(), end):   # Draft 28
+		watch.hear(walk.at, _f("heard"))
+		_in_bullet_time(hit["guard"], end, str(hit.get("area", "")))
+		if loaded == 0 and spare > 0:
+			reload()
+		return
 	_streak(end)
 	watch.hear(walk.at, _f("heard"))
 	var kind := str(hit.get("kind", "wall"))
@@ -1559,6 +1570,18 @@ func _fire(hit: Dictionary, a := Vector3.ZERO, d := Vector3.FORWARD) -> void:
 	shot.emit(kind, hit.get("guard"))
 	if loaded == 0 and spare > 0:
 		reload()
+
+
+## The same shot, but the picture flies with the bullet (D28Bullet).
+func _in_bullet_time(g: D22Sentry, end: Vector3, area: String) -> void:
+	var from := muzzle()
+	if not _flashes.is_empty():
+		_flashes[0].flare(from, from.direction_to(end), 0.35, _flash_lamp)
+	await bullet.fly(from, end, g.rig)
+	if not is_instance_valid(g) or not g.alive() or g.rig == null:
+		return
+	strike(g, true, area, from.direction_to(end), end)
+	shot.emit("head", g)
 
 
 ## The light of the bullet, from the end of the barrel. Without AIM his arms come up first.

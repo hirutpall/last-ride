@@ -141,7 +141,7 @@ static func offer(tree: SceneTree) -> CanvasLayer:
 	if _asked or not allowed() or not D24Scene.on() or tree.current_scene == null:
 		return null
 	_asked = true
-	if not tree.current_scene.scene_file_path in Config.value("d24_auto", "asks_in") or (D24Save.value("auto", {}) as Dictionary).is_empty():
+	if not tree.current_scene.scene_file_path in Config.value("d24_auto", "asks_in") or (D24Save.value("auto", {}) as Dictionary).is_empty() and (not D28Checkpoint.on() or D28Checkpoint.last().is_empty()):
 		return null
 	return card(tree)
 
@@ -169,17 +169,26 @@ static func card(tree: SceneTree) -> CanvasLayer:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 78)
 	v.add_child(l)
-	for e: Array in [["go_on", true], ["anew", false]]:
+	# Draft 28: the last checkpoint, wherever it is; the island beside it.
+	var point: Dictionary = D28Checkpoint.last() if D28Checkpoint.on() else {}
+	var lines: Array = [["anew", ""]]
+	if not (D24Save.value("auto", {}) as Dictionary).is_empty():
+		lines.push_front(["go_on", "island"])
+	if not point.is_empty() and D28Checkpoint.STAGES[D28Checkpoint.index(point.id)][1] != "island":
+		lines.push_front(["point", "point"])
+	for e: Array in lines:
 		var b := Button.new()
 		b.name = e[0]
-		b.text = _s(e[0])
+		b.text = D28Checkpoint._s("go_on") % D28Checkpoint.title(point.id) if e[0] == "point" else _s(e[0])
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(720, 110)
 		b.add_theme_font_size_override("font_size", 36)
 		b.pressed.connect(func() -> void:
 			tree.paused = was
 			c.queue_free()
-			if e[1]:
-				D24Scene.go(tree))
+			if e[1] == "island":
+				D24Scene.go(tree)
+			elif e[1] == "point":
+				D28Checkpoint.resume(tree, point))
 		v.add_child(b)
 	return c

@@ -6346,3 +6346,77 @@ Everything below is in the game. Every number and text is in `data/draft4.cfg`; 
 - **Checked:** pictures beside three road people (standing, walking, running, guard); roof fight bot with stick; all Level 2 finishers on the roof; Mini Boss ending (hands hold as before; short gaps at a grab up to 0.42 m, before 0.37 m); street fight -> alley in the main scene. **Not checked:** gun poses in the palace, parkour, a phone.
 - **If it looks wrong:** shoulder pads above the collar -> `shoulder_raise` lower; too wide -> `shoulder_narrow` 0.207; arms too far out -> `arms_out` lower.
 - **APK 272 "Draft 27.1"** has both changes: `build/last_ride_road_phone.apk` (signature checked, not run on a phone); the one before is `last_ride_road_phone_271.apk`.
+
+## 2026-12-27 — DRAFT 28, part 1: nobody walks through things any more (committed 2026-12-27)
+**What does it:** `scripts/draft28/d28_solid.gd`, `d28_people.gd`, `d28_colliders.gd`, `d28_props.gd`; every number in `data/draft4.cfg` `[d28_solid]`; names of the physics layers in `project.godot` `[layer_names]`.
+- **Solid now:** things on the street and in the places, people, guards and townspeople against each other and against Player 1.
+- **Editor script:** `scripts/tools/add_colliders.gd` (open it in the script editor, File > Run) makes bodies for imported `.glb`/`.fbx` places; `scripts/tools/collider_import.gd` does it at import. There are no such places now: the models are `.res` files placed by code, and the 46 `.fbx` files are animations. The game makes the bodies itself.
+- **Left on purpose:** two-man finishers keep their exact placement; friends and enemies of the rooftop fight.
+- **Checked:** street stops at bike and pole; palace guards 0 of 9 walked through, island townspeople 0 of 6; hangar guards stay 0.56 m away (before 0.00 m); street fights with 4 seeds; rooftop and Mini Boss bots; duel rules; no cost in speed (PC). **Not checked:** a phone.
+- **If it looks wrong:** he gets stuck or is pushed -> `[d28_solid]` (switch and sizes).
+
+## 2026-12-27 — DRAFT 28, part 2: the list of twelve fixes and the wishes after it (committed 2026-12-27)
+**Jetpack**
+- UP and DOWN stand above the stick, UP lifts off, the old right button is gone: `d24_jet.gd`, `[d28_jet]`.
+- Trial of 40 s, once for each jetpack (TRY IT in the store); the clock runs from the first lift-off, also on the ground: `d24_jet.gd` `try_out`, `_step_trial`.
+- Rebels wear the same jetpack as Player 1 and fly along; they change when Player 1 changes, and a rebel who joins later gets it too: `d28_wing.gd` `dress`, `d24_jet.gd`, `d24_crew.gd` `join`, `[d28_wing]`.
+- Smaller: the pack is about half as big, the advanced one is thin bands and a thin line on the back: `d24_jet_models.gd` (`small`, `nozzle`), `[d28_jet] small` (false = the big ones).
+
+**Laser katana**
+- `scripts/draft28/d28_katana.gd`, `[d28_katana]`, price `[d24_robotics] price_katana` (10,000). `HOW`: half 50 %, arms 25 %, legs 25 %.
+- Round equip button right above the survival instinct (V): `_make_equip`, `change`, saved as "katana_on" in `D24Save`. While worn it hangs at the hip (`hip`, `hip_way`) and the red attack button is KATANA (F or X): `d22_take.gd` `press`, `D28Katana.takes_over`, `button_colour`. Nobody near: a slash in the air. Taking down from a sniper tower keeps the button first.
+- Look: dark blade, glowing orange edge: `mesh()`, `colour`. Player 1 steps a little beside the line (`beside`) so that one sees the cut.
+
+**Palace and guards**
+- 20 more guards (122): `d22_watch.gd` `_more`, `[d22_watch] more_houses, more_courts`.
+- Better eyes and a ring over the head that fills; at part of it he comes to check: `d28_meter.gd`, `d22_sentry.gd` `in_sight`, `_watch`, `d21_guard.gd`; `[d28_notice]`, `[d21_guards] sight` 8 -> 9, `angle` 64 -> 84.
+- Bullet time at 80 % of head shots, and when the last bullet hits Player 1: `d28_bullet.gd`, `[d28_bullet]`.
+- **Survival instinct ends when Player 1 sprints** (RUN, SHIFT or the stick right through) and does not start while sprinting; walking and jogging keep it: `d22_instinct.gd` `sprinting`, `d22_walk.gd` `sprints`, `[d22_instinct] sprint_ends`.
+
+**Moving, fighting, tokens**
+- Stick: below 70 % walks, right through sprints; RUN also switches all parkour on: `d28_stick.gd`, `[d28_stick]`, `d22_walk.gd`, `d21_hangar.gd`. Parkour events unchanged.
+- Rage button gone: `[d20_rage] enabled = false`.
+- Blood sits on the new heads: `d28_head.gd`, `[d28_head]`, `d22_wounds.gd`, `d6_blood.gd`, `d22_dodge.gd`. Loops over stains that are already gone made safe: `d19_clothes.gd`, `d25_hero.gd` `_take_off`.
+- 15,000 more tokens: 12 red boxes of 1,000 in the gang yards, 20 of 150 in the open: `d24_treasure.gd`, `[d28_tokens]`.
+- Friends go down in a fight, HELP over them, REVIVE (SPACE; rooftop fight: E); alone they get up 9 s after the fight: `d28_downed.gd`, `d28_help.gd`, `d28_roof_help.gd`, `[d28_downed]`.
+- First-time hints for REVIVE and KATANA: `d22_first.gd`, `[d22_first] revive_*, katana_*`.
+
+**Checked (PC, test scripts `../blender_real/look/f28`):** `kat` (57 boxes = 20,000; buying; equip on/off; slash in the air; half, arms, legs; guard whole again after a restart), `jet` (trial), `pack` (small models, rebels change along), `adv` (both kinds, reviving on the island), `pal`, `pal2`, `pal3` (guards, ring, bullet time, stick speeds 0.9 / 1.6 / 4.7 / 9.4 m/s, friend down in a real shoot-out gets up alone), `roof` (REVIVE in the rooftop fight), `ins` (instinct), `plain` (street fight, hangar, roof: no script errors).
+**Not checked:** a phone, an APK; pressing REVIVE in the palace (the button was seen, a friend got up alone); the small lamp on the bullet in dark rooms; the whole game from start to end.
+**If it looks wrong:** guards see too much or too little -> `[d28_notice] sight, angle, near`; he sprints too early -> `[d28_stick] full`; katana hangs wrong -> `[d28_katana] hip, hip_way`; blood beside the head -> `[d28_head]`.
+**Too heavy on a phone:** fewer `[d22_watch] more_houses, more_courts` first; then `[d28_bullet]` chance lower; `[d28_wing]` off (rebels stay on foot).
+
+## 2026-12-27 — DRAFT 28, part 3: checkpoints, restart buttons, skip area in the palace (committed 2026-12-27)
+**Pause menu**
+- RESTART FROM CHECKPOINT (last auto save) and RESTART SCENE (from the film before it): `scripts/autoload/personality.gd` `_again`, `scripts/draft28/d28_checkpoint.gd` `restart(tree, film)`, `[d28_checkpoint] button, button_scene`. More than 7 buttons stand in two columns.
+- SKIP AREA now also in the palace: cell -> Arjun free -> Kiran free -> foot of the tower -> tower roof -> film of the jailer -> escape -> rooftops -> island: `scripts/draft28/d28_palace_steps.gd` `skip`, `d22_walk_test.gd` `skip_area`.
+**Saved by itself** at every new part of the story, in the palace also every 20 m in quiet places (`palace_metres`): `STAGES`, `take`, `save`; file `user://checkpoint.cfg`. The start card offers CONTINUE: <name>: `d24_auto.gd`.
+**How it goes back in the ride:** the game plays quickly forward behind a black picture (`_forward`, `speed`, `most_seconds`), so it takes some seconds.
+**Checked:** all 18 checkpoints (2 to 42 s on the PC), the whole skip chain cell to island, the menu by eye. **Not checked:** the CONTINUE card by eye, a phone.
+**If it looks wrong:** stays black too long or lands in the wrong place -> `d28_checkpoint.gd` `_now_main`, `_forward`; the console prints `[D28Checkpoint] saved / back to`.
+
+## 2026-12-27 — DRAFT 28, part 4: the suit jackets (committed 2026-12-27)
+**Moves like cloth over a body:** `scripts/draft28/d28_jacket.gd`, `shaders/d28_jacket.gdshader`, `[d28_jacket]`. Player 1, the friends, the men in suits.
+- Tails: four swinging parts instead of three, looser: `[d28_jacket] hem` (`d27_swing.gd`). Coat lags 9 % behind the chest: `late`. Front and lapels swing out up to 2 cm on a stop or a turn: `out_*`. Breath about 5 mm, more after running: `breath, breath_rate`. Wrinkles across chest and armpits when an arm goes far forward or back: `tight`.
+- New bones HemBL/HemBR, Coat, PanelL/PanelR come with the model (`extra` in the export).
+**Details (Blender):** `../blender_real/suit_detail.py` (vent, flaps and welts, lapel edges, breast pocket, pocket square, four sleeve buttons, lapel pin, stitching), `outfit_make.py` (old version: `outfit_make_before_detail.py`), pictures twice as fine.
+**White shirt through the collar (designer):** `../blender_real/suit_fix.py` `tuck`: collar points under the lapels, shirt and tie under the waistcoat; `turn`: pocket flaps and lapel edges were inside out. All ten suits.
+**Checked:** pictures from four sides, running, stopping, turning; numbers: front 20 mm, coat 5 degrees, breath 4.8 mm. **Not checked:** torn, wet and bloody suit by eye, a phone.
+**If it looks wrong:** too much swing -> `hem` stiff up, `out_most` down; everything off -> `[d28_jacket] enabled = false`. **Too heavy on a phone:** that switch; then `[d27_real] swing_far` lower.
+
+## 2026-12-27 — DRAFT 28, part 5: hands on walls, bracing, vaulting, feet on steps, looking at people (committed 2026-12-27)
+**Hands and feet:** `scripts/draft28/d28_limbs.gd` (node "Limbs" on the skeleton), on top of every clip; palace, island and on foot in the ride (`d22_walk.gd` `begin`, `player.gd` `_ready`).
+- One hand on a wall or a waist-high edge beside him, slides along, down at a sharp corner: `_beside`, `[d28_touch] reach, slide_below, blend`. Both hands on a wall straight ahead, chest leans, jacket bunches (`brace_intensity`): `brace_*`, `lean`. The designer's limit was 1.2 m/s; his calm walk is 0.87 m/s, so it is 0.7.
+- Down within 0.2 s when a fight begins; never on a ladder, in cover, with the gun up, in the air, at a sprint: `_calm`.
+- Signals `hand_slide_started`, `hand_slide_stopped`, `wall_brace_impact`; quiet cloth sound: `sounds`.
+- Feet on steps and slopes, hips go down with the lower foot: `_feet`, `[d28_feet]`.
+**Low things:** up to 0.45 m he steps up, 0.45 to 1.15 m he goes over by himself if there is room behind: `d22_walk.gd` `_step_up`, `_low_thing`, `[d28_over]`; the hand on top: `pivot`, `d22_parkour.gd` `go_over`. Only palace and island, not bent low, not through windows.
+**Stairs:** `scripts/draft28/d28_stairs.gd`: smooth unseen ramp for the body, single steps only for the feet. For own Blender levels: `scripts/tools/add_stair_ramps.gd` (open scene) or `add_colliders.gd` (all). Palace: `d22_palace.gd` `_treads`.
+**Physics layers:** the numbers stay as they are, because the whole game uses them; new layer 2 "foot_detail". Wall probes see only world, props, palace (`D28Solid.TOUCH`), feet also layer 2 (`STAND`). Fights measure distances and have no hit areas, so no hitbox layers were needed.
+**Looking:** `scripts/draft28/d28_gaze.gd`, `[d28_gaze]`: eyes first, then head, a little neck, at the nearest person before him; friends and townspeople near him look back, guards never. Other things: group "look_target". The irises are moved in the picture (no eye bones). Blinking: `d25_hero.gd` `_lids`.
+**Checked (`../blender_real/look/f28` tl.gd, rt.gd):** hands left, right, low edge, corner; brace walking and running, none at 45 degrees; step, thin barrier, deep block, high wall; stairs up and down; gaze left, right, ahead, behind, far; on foot in the ride; roof fight, escape, palace to island: no errors. Cost on the PC about 0.12 ms a frame in the open, 0.18 ms at a wall. **Not checked:** a phone, the sound by ear, corners inside the furnished palace rooms, people of the street turning their heads by eye.
+**If it looks wrong:** hand floats or sinks in -> `PALM` in `d28_limbs.gd`; vaults when not wanted -> `[d28_over] after` higher or `enabled = false`; feet jerk -> `[d28_feet] quick` lower; head turns too much -> `[d28_gaze] head, neck`.
+**Too heavy on a phone:** `[d28_gaze] at_once` 4 -> 1; `[d28_feet] enabled = false`; `[d28_touch] enabled = false`.
+
+**APK 273 "Draft 28"** (2026-12-27, parts 1 to 5, committed 2026-12-27): `build/last_ride_road_phone.apk`, 361 MB, for real phones only (arm64); signature and contents checked, not run on a phone. The one before is `last_ride_road_phone_272.apk`. Cheats and test tokens are still on (`[d27_cheats] enabled`, `[d24_robotics] test_tokens`).
+**Draft 28, what to turn down on a phone, in this order:** SETTINGS > LOW; `[d22_watch] more_houses, more_courts` (20 more guards); `[d28_wing] full_fires` 2 -> 0, or `enabled = false`; `[d28_bullet] chance` 0.8 -> 0.3; `[d28_jacket] enabled = false`; `[d28_gaze] at_once` 4 -> 1; `[d28_solid] at_once` 8 -> 4, `props_near` 35 -> 20; `[d28_feet]`, then `[d28_touch] enabled = false`.

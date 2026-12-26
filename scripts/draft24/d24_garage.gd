@@ -132,7 +132,7 @@ func _near() -> D24Car:
 
 
 func _offer() -> Dictionary:
-	if driving or walk.running or watch.sniper == null or watch.sniper._down:
+	if driving or walk.run_on or watch.sniper == null or watch.sniper._down:
 		return {}
 	var c := _near()
 	if c == null:

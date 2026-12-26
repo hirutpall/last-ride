@@ -72,6 +72,7 @@ var _pieces: Array[MeshInstance3D] = []
 ## Draft 19 parkour: he jumps or climbs (nothing keeps him on top of the ground,
 ## no shadow under his feet).
 var in_air := false
+var foot_shift := 0.0  # Draft 28 (D28Limbs): metres his feet were put higher or lower on purpose
 ## Draft 19 M9: his loose falls (D19Ragdoll), once he has had one.
 var ragdoll: D19Ragdoll
 ## His size next to a normal body (D4Builds.shape); all 1 for Player 1.
@@ -427,7 +428,7 @@ func _lowest_point() -> float:
 	for p in _pieces:
 		if p.visible:
 			low = minf(low, (p.global_transform * p.get_aabb()).position.y)
-	return low - global_position.y
+	return low - global_position.y - foot_shift
 
 
 # --- seated in the auto -------------------------------------------------------

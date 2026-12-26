@@ -171,6 +171,7 @@ func _ready() -> void:
 	shape.shape = capsule
 	shape.position.y = 0.875
 	add_child(shape)
+	D28Solid.player(self)
 	rig = D4Rig.new()
 	rig.setup(HumanoidRig.Look.PLAYER, Config.value("humanoid", "player_shirt_color"))
 	D25Hero.put(rig, "casual")  # Draft 25: the figure made in Blender
@@ -597,7 +598,7 @@ func _begin_dash_in(to: Vector3) -> void:
 		var clip: float = _n.dash_clip_to - _n.dash_clip_from
 		rig.play("dash", clip / _dash_in_time, _n.dash_clip_from)
 	_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	_tween.tween_property(self, "global_position", stop, _dash_in_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	D28Solid.glide(_tween, self, stop, _dash_in_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	stats.switch_dashes += 1
 	fight.dashed.emit()
 
@@ -671,7 +672,7 @@ func _begin_strike(dir: Vector3, to: Vector3, glide: float) -> void:
 			stop.y = 0.0
 			var time: float = clampf(absf(glide) / _n.lunge_speed, 0.05, maxf(windup - 0.02, 0.05))
 			_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-			_tween.tween_property(self, "global_position", stop, time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			D28Solid.glide(_tween, self, stop, time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 			if glide > 0.05:
 				stats.lunges += 1
 	elif dir.length() > 0.05:
@@ -682,6 +683,9 @@ func _begin_strike(dir: Vector3, to: Vector3, glide: float) -> void:
 
 
 ## Roof: one step of the glide to striking distance from where the man is now.
+var _round_whom := {}  # Draft 28: on which side he goes round somebody
+
+
 func _glide_after(delta: float) -> void:
 	var left := _hit_at - state_time
 	if not is_instance_valid(target) or left < -delta:
@@ -693,7 +697,7 @@ func _glide_after(delta: float) -> void:
 	if to.length() < 0.05 or absf(gap) < 0.01:
 		return
 	var part := clampf(delta / maxf(left * 0.6, delta), 0.0, 1.0)
-	global_position += to.normalized() * clampf(gap * part, -_n.lunge_speed * delta, _n.lunge_speed * delta * 1.6)
+	D28Solid.push(self, to.normalized() * clampf(gap * part, -_n.lunge_speed * delta, _n.lunge_speed * delta * 1.6), _round_whom)
 
 
 func _process_strike() -> void:
@@ -868,7 +872,7 @@ func _dodge_from(d: Node3D) -> void:
 	_stop_tween()
 	var to: Vector3 = global_position + away.normalized() * _c.dodge_distance
 	_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	_tween.tween_property(self, "global_position", to, _c.dodge_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	D28Solid.glide(_tween, self, to, _c.dodge_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	var windows: Array = _c.chain_windows
 	_window_left = float(windows[mini(_dodges, windows.size() - 1)])
 	_dodges += 1

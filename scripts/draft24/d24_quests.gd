@@ -84,7 +84,7 @@ func open_() -> Array[int]:
 
 
 func _offer() -> Dictionary:
-	if watch.shootout or walk.running:
+	if watch.shootout or walk.run_on:
 		return {}
 	for i in open_():
 		if rebels[i].position.distance_to(walk.at) < _f("reach") and absf(rebels[i].position.y - walk.at.y) < 1.0:

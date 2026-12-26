@@ -242,6 +242,9 @@ func _build_ui() -> void:
 	resume.pressed.connect(toggle_pause)
 	box.add_child(resume)
 	var items: Array = []
+	if D28Checkpoint.on():  # Draft 28
+		items.append([D28Checkpoint._s("button"), _again.bind(false)])
+		items.append([D28Checkpoint._s("button_scene"), _again.bind(true)])
 	if Config.has_value("tutorial", "enabled") and bool(Config.value("tutorial", "enabled")):
 		# Draft 14 U7: the Combat Guide and the tutorial replay.
 		items.append_array([["COMBAT GUIDE", _open_guide], ["REPLAY TUTORIAL", replay_tutorial]])
@@ -265,6 +268,21 @@ func _build_ui() -> void:
 		_pause_panel.offset_top = -half
 		_pause_panel.offset_bottom = half
 		box.add_theme_constant_override("separation", 18)
+		# Draft 28: more lines than the screen is high: two columns.
+		var two := items.size() > 7
+		var holder: Container = box
+		if two:
+			holder = GridContainer.new()
+			(holder as GridContainer).columns = 2
+			holder.add_theme_constant_override("h_separation", 16)
+			holder.add_theme_constant_override("v_separation", 14)
+			holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			box.add_child(holder)
+			half = minf(170.0 + 42.0 * ceili(items.size() / 2.0), 520.0)
+			_pause_panel.offset_left = -450.0
+			_pause_panel.offset_right = 450.0
+			_pause_panel.offset_top = -half
+			_pause_panel.offset_bottom = half
 		for item: Array in items:
 			var b := Button.new()
 			b.text = item[0]
@@ -276,9 +294,9 @@ func _build_ui() -> void:
 			if item[1] == _palace:
 				b.name = "Palace"
 				_palace_button = b
-			if items.size() > 7:   # (nine lines: a little closer, or they do not fit)
-				b.custom_minimum_size.y = 60
-				box.add_theme_constant_override("separation", 12)
+			if two:
+				b.custom_minimum_size.x = 420
+				b.add_theme_font_size_override("font_size", 25)
 			if item[1] == _island_anew:
 				b.name = "IslandAnew"
 				_anew_button = b
@@ -289,7 +307,7 @@ func _build_ui() -> void:
 				b.name = "StreetLights"
 				b.custom_minimum_size.x = 440
 				b.pressed.connect(func() -> void: b.text = D18StreetLights.button_text())
-			box.add_child(b)
+			holder.add_child(b)
 
 
 func _show_banner(text: String) -> void:
@@ -328,7 +346,14 @@ func toggle_pause() -> void:
 	_pause_level.visible = not LevelIcon.d14()  # Draft 14: no personality text
 
 
-## Draft 18 (testing): on to the next area (main.gd skip_area).
+## Draft 28: from the last checkpoint, or from the last cinematic (D28Checkpoint).
+func _again(film: bool) -> void:
+	get_tree().paused = false
+	_pause_panel.visible = false
+	D28Checkpoint.restart(get_tree(), film)
+
+
+## Draft 18 (testing): on to the next area (skip_area of the scene: main.gd, D28PalaceSteps, D24Scene).
 func _skip_area() -> void:
 	get_tree().paused = false
 	_pause_panel.visible = false

@@ -887,6 +887,8 @@ func _run_up(goal: Vector3) -> bool:
 # --- the finishers --------------------------------------------------------------------------------------------------------------
 
 func _on_head(g: D22Sentry, p: Vector3) -> Vector3:
+	if D28Head.real(g.rig):   # Draft 28: a smaller head, a little lower
+		p += Config.value("d28_head", "env") as Vector3
 	return (g.rig.joints["head"] as Node3D).global_transform.orthonormalized() * p
 
 

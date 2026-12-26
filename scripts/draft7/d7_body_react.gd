@@ -95,5 +95,5 @@ func _stagger(d: Node3D) -> void:
 	d._stop_tween()
 	var to: Vector3 = d.global_position + away.normalized() * _n("stagger_distance")
 	d._tween = d.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	d._tween.tween_property(d, "global_position", to, _n("stagger_time")).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	D28Solid.glide(d._tween, d, to, _n("stagger_time")).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	print("[D7BodyReact] stagger: %s, hit %d in a row, %.1f m back (d7_body_react.gd; [d7_body_react])" % [d.name, _streak, _n("stagger_distance")])

@@ -207,7 +207,7 @@ func _push_back(who: Array) -> void:
 		var to := d.global_position + away.normalized() * float(Config.value("d5_taunt", "push_distance"))
 		d._stop_tween()
 		d._tween = d.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		d._tween.tween_property(d, "global_position", to, float(Config.value("d5_taunt", "push_time"))) \
+		D28Solid.glide(d._tween, d, to, float(Config.value("d5_taunt", "push_time"))) \
 				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		pushed.append(d)
 

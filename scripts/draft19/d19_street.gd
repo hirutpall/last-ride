@@ -106,6 +106,7 @@ func body(i: int) -> D4Rig:
 		for p in r._pieces:
 			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sleep(r, true)
+	r.add_to_group(D28People.GROUP)
 	return r
 
 
@@ -118,6 +119,7 @@ func _real_body(i: int) -> D4Rig:
 	D19Moves.give_street(r)
 	D27People.dress(r, i, _who())
 	sleep(r, true)
+	r.add_to_group(D28People.GROUP)
 	return r
 
 

@@ -1,7 +1,7 @@
 class_name D24Robotics
 extends Node3D
 ## Draft 24: JETPACK ROBOTICS, the futuristic store at the east end of the road past the safe house (light beam in the sky, icon on the
-## map). For tokens: JETPACK and ADVANCED JETPACK; what is bought stays for ever (D24Save "jets"), WEAR changes over.
+## map). For tokens: JETPACK and ADVANCED JETPACK, Draft 28: the LASER KATANA, and one trial of each jetpack; what is bought stays for ever (D24Save "jets"), WEAR changes over.
 ##   build(island)   the house, while the island is built (walls that are really there)
 ##   begin           what moves in it, the robot at the counter, the panel (as D24Shops: the game waits while it is open)
 ## Places, prices, words: [d24_robotics].
@@ -24,6 +24,7 @@ var _arms: Array[Node3D] = []
 var _panel: CanvasLayer
 var _money: Label
 var _buttons := {}
+var _tries := {}              # Draft 28: kind -> TRY IT
 var _t := 0.0
 var _far := false
 
@@ -303,7 +304,7 @@ func _process(delta: float) -> void:
 
 
 func _offer() -> Dictionary:
-	if Vector2(walk.at.x - place.x, walk.at.z - place.z).length() < _f("reach") and absf(walk.at.y) < 1.0 and not walk.running and not watch.shootout:
+	if Vector2(walk.at.x - place.x, walk.at.z - place.z).length() < _f("reach") and absf(walk.at.y) < 1.0 and not walk.run_on and not watch.shootout:
 		return {"kind": "do", "text": _s("text"), "do": open}
 	return {}
 
@@ -328,6 +329,8 @@ func is_open() -> bool:
 
 ## Buys it, or puts on what he has already.
 func press(kind: String) -> bool:
+	if kind == "katana":
+		return _press_katana()
 	var has := D24Jet.owned()
 	if not kind in has:
 		if not D22Tokens.spend(price(kind)):
@@ -350,11 +353,52 @@ func press(kind: String) -> bool:
 	return true
 
 
+## Draft 28: the LASER KATANA (D28Katana): bought once, his for ever.
+func _press_katana() -> bool:
+	if D28Katana.owned():
+		return false
+	if not D22Tokens.spend(price("katana")):
+		AudioCues.play("reply_timeout", 1.0)
+		_money.text = _s("poor") % [price("katana") - D22Tokens.total(), D22Tokens.total()]
+		return false
+	D24Save.put("katana", true)
+	if watch.katana:
+		watch.katana.look_again()
+	AudioCues.play("counter_success", 0.9)
+	AudioCues.play("blade_take", 1.4)
+	_fill()
+	_money.text = D28Katana.s("yours")
+	bought.emit("katana")
+	print("[D24Robotics] bought the katana for %d (d24_robotics.gd _press_katana; [d24_robotics] price_katana)" % price("katana"))
+	return true
+
+
+## Draft 28: one flight of 40 seconds without buying it (D24Jet.try_out; the clock runs from the first take-off).
+func try_it(kind: String) -> bool:
+	if not jet.try_out(kind):
+		AudioCues.play("reply_timeout", 1.0)
+		return false
+	AudioCues.play("cloth_change", 1.1)
+	_fill()
+	_money.text = str(Config.value("d28_jet", "trial_yours")) % _s("name_" + kind)
+	return true
+
+
 func _fill() -> void:
 	_money.text = _s("money") % D22Tokens.total()
+	if _buttons.has("katana"):
+		var k: Button = _buttons["katana"]
+		k.text = D28Katana.s("owned") if D28Katana.owned() else _s("buy") % price("katana")
+		k.disabled = D28Katana.owned()
+	for kind: String in _tries:
+		var b: Button = _tries[kind]
+		var gone := D24Jet.tried(kind) or jet.trial == kind
+		b.modulate.a = 0.0 if kind in D24Jet.owned() else 1.0
+		b.disabled = gone or kind in D24Jet.owned()
+		b.text = str(Config.value("d28_jet", "trial_used" if gone else "trial_try"))
 	for kind: String in ["pack", "advanced"]:
 		var b: Button = _buttons[kind]
-		b.text = _s("take_off") if jet.kind == kind else _s("wear") if kind in D24Jet.owned() else _s("buy") % price(kind)
+		b.text = _s("take_off") if jet.kind == kind and jet.trial == "" else _s("wear") if kind in D24Jet.owned() else _s("buy") % price(kind)
 
 
 func _make_panel() -> void:
@@ -376,10 +420,14 @@ func _make_panel() -> void:
 	_line(v, _s("sign"), 60, Color(0.6, 0.95, 1.0))
 	_money = _line(v, "", 30, Color(1.0, 0.85, 0.4))
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 40)
+	h.add_theme_constant_override("separation", 28)
 	v.add_child(h)
-	for kind: String in ["pack", "advanced"]:
-		var c := Color(1.0, 0.5, 0.15) if kind == "pack" else Color(0.2, 0.8, 1.0)
+	var kinds := ["pack", "advanced"]
+	if D28Katana.allowed():
+		kinds.append("katana")
+	var wide := 520.0 if kinds.size() == 2 else 470.0
+	for kind: String in kinds:
+		var c := Color(1.0, 0.5, 0.15) if kind == "pack" else Color(0.2, 0.8, 1.0) if kind == "advanced" else Color(1.0, 0.2, 0.25)
 		var box := PanelContainer.new()
 		var st := StyleBoxFlat.new()
 		st.bg_color = Color(0.03, 0.05, 0.08, 0.97)
@@ -387,19 +435,27 @@ func _make_panel() -> void:
 		st.set_border_width_all(3)
 		st.corner_radius_top_left = 34
 		st.corner_radius_bottom_right = 34
-		st.set_content_margin_all(32)
+		st.set_content_margin_all(32 if wide > 500.0 else 26)
 		box.add_theme_stylebox_override("panel", st)
 		h.add_child(box)
 		var w := VBoxContainer.new()
 		w.add_theme_constant_override("separation", 20)
 		box.add_child(w)
-		_line(w, _s("name_" + kind), 42, c)
+		_line(w, _s("name_" + kind), 42 if wide > 500.0 else 38, c)
 		var t := _line(w, _s("about_" + kind), 25, Color(0.85, 0.9, 0.95))
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		t.custom_minimum_size = Vector2(520, 190)
+		t.custom_minimum_size = Vector2(wide, 190)
 		var b := _press_button(w, 34, press.bind(kind))
-		b.custom_minimum_size = Vector2(520, 100)
+		b.custom_minimum_size = Vector2(wide, 100)
 		_buttons[kind] = b
+		if D24Jet.trials():
+			var y := _press_button(w, 28, try_it.bind(kind) if kind != "katana" else Callable(self, "_fill"))
+			y.custom_minimum_size = Vector2(wide, 74)
+			if kind == "katana":     # (only so that the three are equally high)
+				y.modulate.a = 0.0
+				y.disabled = true
+			else:
+				_tries[kind] = y
 	var low := HBoxContainer.new()
 	low.alignment = BoxContainer.ALIGNMENT_CENTER
 	low.add_theme_constant_override("separation", 40)

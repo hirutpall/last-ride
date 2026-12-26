@@ -29,6 +29,7 @@ var _gravity: float
 var _touch_block := false
 var _dodge_requested := false
 var _rig: Node3D  # HumanoidRig or D4Rig (HumanoidBody)
+var _go := Vector3.ZERO  # Draft 28: where he wants to go (a wall stops him, not his wish)
 
 @onready var fighter: Fighter = $Fighter
 @onready var _model: Node3D = $Model
@@ -40,6 +41,12 @@ func _ready() -> void:
 	_turn_speed = Config.value("on_foot", "turn_speed")
 	_gravity = Config.value("on_foot", "gravity")
 	_rig = HumanoidBody.dress(_model, HumanoidBody.Who.PLAYER)
+	D28Solid.player(self)
+	D28People.follow(self, self)
+	if _rig is D4Rig:      # Draft 28: hands on walls, feet on kerbs, his eyes
+		var calm := func() -> bool: return active and not fighter.enabled and not fighter.is_down()
+		D28Limbs.of(_rig, self, D28Solid.TOUCH, D28Solid.STAND, calm, func() -> Vector3: return _go)
+		D28Gaze.crowd(self, _rig, calm)
 	set_active(false)
 
 
@@ -99,6 +106,7 @@ func _physics_process(delta: float) -> void:
 		direction = Vector3.ZERO
 	velocity.x = direction.x * speed + fighter.push_velocity.x
 	velocity.z = direction.z * speed + fighter.push_velocity.z
+	_go = Vector3(velocity.x, 0, velocity.z)
 	if is_on_floor():
 		velocity.y = 0.0
 	else:

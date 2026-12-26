@@ -20,11 +20,14 @@ var head: MeshInstance3D
 var _face_id := {}
 var _now := {}
 var _blink := 2.0
+var _twice := false
+var open_hands := Vector2.ZERO  # Draft 28 (D28Limbs): this hand (left, right) lies on a wall, the fingers a little bent
 var _seconds := 0.0
 var _clip_was := "?"
 var _shut := 0.3  # how far his fingers are closed
 var _bound := {}  # bone -> where the cloth was made for it (before _narrow)
 var _hangs := false
+var jacket: D28Jacket  # Draft 28: the suit jacket moves on its own (null: none)
 var _hang_down := 0.0  # 1: his arms hang close to him (_arms)
 
 
@@ -55,8 +58,8 @@ static func put(r: D4Rig, outfit_name: String) -> void:
 static func _take_off(r: D4Rig) -> void:
 	var old := of(r)
 	if old:
-		for n: Node in [old.suit, old.towel, old.get("head")] + old._extra:
-			if n:
+		for n: Variant in [old.suit, old.towel, old.get("head")] + old._extra:
+			if is_instance_valid(n):      # (a stain may be gone already)
 				r.skeleton.remove_child(n)
 				n.queue_free()
 		r.skeleton.remove_child(old)
@@ -83,6 +86,7 @@ func _put_on(r: D4Rig, clothes: String, outfit_name: String) -> void:
 	c.suit = c._hang(load(DIR + c.kind + end))
 	c.head = c._hang(load(DIR + head_name() + end))
 	D27Swing.put(r, c.suit.mesh, outfit_name)
+	jacket = D28Jacket.of(self)
 	for i in c.suit.mesh.get_blend_shape_count():
 		c._shape[str(c.suit.mesh.get_blend_shape_name(i))] = i
 	for i in c.head.mesh.get_blend_shape_count():
@@ -164,7 +168,7 @@ func _hang(mesh: ArrayMesh) -> MeshInstance3D:
 
 ## The material of one part of him: cloth, or skin, hair, eyes, metal.
 func _look(what: String, cloth: bool) -> Material:
-	return D27Real.cloth(what, kind) if cloth else _material(what)
+	return D28Jacket.sew(D27Real.cloth(what, kind), what if "suit" in kind else "") if cloth else _material(what)
 
 
 ## [d25_hero] looks: kind -> [roughness, shine, strength of the relief].
@@ -273,6 +277,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	_blow(delta)
 	if _hangs:
 		_arms(delta)
+	if jacket:
+		jacket.move(delta)
 	var cam := get_viewport().get_camera_3d()
 	if cam and cam.global_position.distance_to(rig.global_position) > float(_h("face_far")):
 		return
@@ -330,12 +336,9 @@ func _to(what: String, w: float, speed: float, delta: float) -> void:
 
 
 func _face(delta: float) -> void:
-	_blink -= delta
-	if _blink < -0.14:
-		_blink = randf_range(2.0, 5.0)
-	var shut := 1.0 if _blink < 0.0 or bool(_h("eyes_shut").has(_clip())) else 0.0
-	_to("blink_l", shut, 14.0, delta)
-	_to("blink_r", shut, 14.0, delta)
+	var shut := 1.0 if bool(_h("eyes_shut").has(_clip())) else _lids(delta)
+	_to("blink_l", shut, 40.0, delta)
+	_to("blink_r", shut, 40.0, delta)
 	var hard := _hard()
 	var talk := _talking()
 	var t := _seconds
@@ -344,6 +347,27 @@ func _face(delta: float) -> void:
 	_to("mouth_wide", maxf(0.0, -sin(t * 5.3)) * 0.35 if talk else 0.0, 5.0, delta)
 	_to("mouth_smile", 0.0 if hard > 0.0 else float(_h("smile")), 1.5, delta)
 	_to("brows_down", hard, 4.0, delta)
+
+
+## How far the lids are down: quickly shut (0.06 s), open again a little softer (0.09 s); now and then twice.
+func _lids(delta: float) -> float:
+	_blink -= delta
+	if _blink >= 0.0:
+		return 0.0
+	var t := -_blink
+	if t < 0.06:
+		return smoothstep(0.0, 0.06, t)
+	if t < 0.15:
+		return 1.0 - smoothstep(0.06, 0.15, t)
+	_twice = not _twice and randf() < 0.15
+	_blink = 0.22 if _twice else randf_range(2.5, 5.5)
+	return 0.0
+
+
+## D28Gaze: he looks at somebody else.
+func blink_now() -> void:
+	if _blink > 0.3:
+		_blink = 0.0
 
 
 func _talking() -> bool:
@@ -372,8 +396,8 @@ func _hands(delta: float) -> void:
 		_shut = by[fits]
 	var w := _shut
 	var holds := _held()
-	_to("fist_l", 1.0 if holds.x > 0.0 else w, 6.0, delta)
-	_to("fist_r", 1.0 if holds.y > 0.0 else w, 6.0, delta)
+	_to("fist_l", 1.0 if holds.x > 0.0 else lerpf(w, 0.16, open_hands.x), 6.0, delta)
+	_to("fist_r", 1.0 if holds.y > 0.0 else lerpf(w, 0.16, open_hands.y), 6.0, delta)
 
 
 ## Which hand holds something: (left, right).

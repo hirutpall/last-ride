@@ -95,6 +95,7 @@ func reset(start := 0) -> void:
 		return
 	held = false
 	notice = 0.0
+	D28Meter.hide_on(self)
 	_known.clear()
 	_chair = false
 	careful = false
@@ -273,10 +274,12 @@ func _watch(delta: float) -> void:
 		puzzle(D21Place.CHAIR + Vector3(1.1, 0, 0))
 		_swing = 0.35
 	if notice > 0.05 or mode in [Mode.LOOK, Mode.GO, Mode.SEARCH]:
+		D28Meter.show_on(self, notice, 2.35)
 		_show("?", Color(1.0, 0.85, 0.2).lerp(Color(1.0, 0.3, 0.1), notice))
 		_icon.scale = Vector3.ONE * (0.6 + 0.6 * maxf(notice, 0.45))
 	else:
 		_icon.visible = false
+		D28Meter.show_on(self, 0.0, 2.35)
 
 
 func puzzle(at: Vector3) -> void:
@@ -324,6 +327,7 @@ func aim(at: Vector3) -> void:
 
 
 func put_down() -> void:
+	D28Meter.hide_on(self)
 	mode = Mode.DOWN
 	held = false
 	_icon.visible = false

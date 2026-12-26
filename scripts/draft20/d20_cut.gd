@@ -87,7 +87,7 @@ static func _alone(sk: Skeleton3D, top: int, with: Dictionary, piece: Node3D) ->
 
 
 static func _wide(part: String) -> float:
-	return {"Head": 0.075, "LeftArm": 0.075, "RightArm": 0.075, "LeftLeg": 0.075, "RightLeg": 0.075}.get(part, 0.055)
+	return {"Head": 0.075, "LeftArm": 0.075, "RightArm": 0.075, "LeftLeg": 0.075, "RightLeg": 0.075, "Spine1": 0.17}.get(part, 0.055)
 
 
 ## Draft 27: this part of a real body is gone (a burst head); true if he has one.

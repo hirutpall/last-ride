@@ -41,6 +41,7 @@ func setup(npc_look: int) -> void:
 	add_child(rig)
 	collision_layer = 0
 	collision_mask = 0
+	D28Solid.person(self, D28Solid.PEOPLE)
 
 
 func fight_player() -> Node3D:

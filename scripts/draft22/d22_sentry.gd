@@ -45,6 +45,8 @@ var _torch: Node3D
 var _beam: SpotLight3D
 var _cone: MeshInstance3D
 var _fit := 0.0
+var _saw := Vector3.INF     # Draft 28: where he last saw something of him
+var _saw_level := 0
 
 
 func setup(w: D22Watch, i: int, house_: int, level_: int, round_: Array) -> void:
@@ -54,6 +56,7 @@ func setup(w: D22Watch, i: int, house_: int, level_: int, round_: Array) -> void
 	_round = round_
 	_level0 = level_
 	name = "Sentry%02d" % (i + 1)
+	add_to_group(D28People.GROUP)
 	if Config.has_value("d22_melee", "enabled") and bool(Config.value("d22_melee", "enabled")):
 		var hands: Array = Config.value("d22_melee", "hands")
 		weapon = str(hands[number % hands.size()])
@@ -73,10 +76,16 @@ func reset() -> void:
 	held = false
 	found = false
 	notice = 0.0
+	_saw = Vector3.INF
+	D28Meter.hide_on(self)
 	careful = 0.0
 	roused = false
 	stun = 0.0
 	hits = 0
+	if rig and rig.has_meta("cut"):     # Draft 28: the katana: he needs a whole body
+		rig.queue_free()
+		rig = null
+		shown = false
 	D22Wounds.clear(rig)
 	D22Env.whole(rig)
 	if has_meta("pool"):
@@ -222,28 +231,42 @@ func awake() -> bool:
 	return mode == Mode.HUNT or careful > 0.0
 
 
+## Draft 28: [d28_notice] has the wider and longer sight; off = [d22_guard] as before.
+static func _n(key: String) -> float:
+	return D28Meter.f(key) if D28Meter.on() else D22Guard._f(key)
+
+
 ## Far in the light, a third of it in the dark; in the beam of his torch as in the light.
 func range_() -> float:
 	var lit := watch.light
 	if _torch and _torch.visible and ahead().dot((watch.walk.at - position).normalized()) > 0.96:
 		lit = 1.0
-	return D22Guard._f("sight") * lerpf(D22Guard._f("dark_share"), 1.0, lit) * (D22Watch._f("awake_sight") if awake() else 1.0)
+	return _n("sight") * lerpf(_n("dark_share"), 1.0, lit) * (D22Watch._f("awake_sight") if awake() else 1.0)
 
 
 func in_sight() -> bool:
 	var to := watch.walk.at - position
 	var d := to.length()
-	if d > range_():
+	var new := D28Meter.on()
+	if d > range_() and not (new and d < D28Meter.f("near_front")):
 		return false
 	var flat := Vector3(to.x, 0, to.z)
 	if absf(to.y) > flat.length() * 1.5 + 1.0:
 		return false
-	if ahead().dot(flat.normalized()) < cos(deg_to_rad(D22Guard._f("angle") / 2.0)) and d > 0.8:
-		return false
+	var before := ahead().dot(flat.normalized())
+	if before < cos(deg_to_rad(_n("angle") / 2.0)) and d > 0.8:
+		if not new or d > D28Meter.f("near"):
+			return false
+		# Right beside him he is noticed too; behind him only when he runs. Bent low he is not.
+		var w := watch.walk
+		if w.bent and not w.running or before < -0.35 and not w.running:
+			return false
 	return watch.sees_player(eye())
 
 
 func step(delta: float) -> void:
+	if mode == Mode.DOWN or held or mode == Mode.SHOOT:
+		D28Meter.hide_on(self)
 	if mode == Mode.DOWN or held:
 		if _torch:
 			_torch.visible = false
@@ -394,30 +417,42 @@ func _watch(delta: float) -> void:
 	if not (lured and watch.walk.cover.on) and what != "doze" and watch.can_be_seen() and in_sight():
 		var k := clampf(position.distance_to(watch.walk.at) / range_(), 0.0, 1.0)
 		var quick := (1.5 if watch.walk.running else 1.0) * (D22Watch._f("awake_quick") if awake() else 0.55 if what in ["tv", "phone", "talk"] else 1.0)
-		notice = minf(notice + delta / lerpf(D22Guard._f("near_seconds"), D22Guard._f("far_seconds"), k) * quick, 1.0)
+		notice = minf(notice + delta / lerpf(_n("near_seconds"), _n("far_seconds"), k) * quick, 1.0)
+		_saw = watch.walk.at
+		_saw_level = watch.walk.level()
 		if notice >= 1.0:
 			mode = Mode.SEEN
 			_way.clear()
 			_clip("alert")
 			_show("!", Color(1.0, 0.12, 0.08), 1.4)
+			D28Meter.show_on(self, 1.0, 2.2)
 			watch.spotted(self)
 			return
-		if notice > D22Guard._f("suspect"):
+		if notice > _n("suspect"):
 			if mode in [Mode.ROUND, Mode.SEARCH, Mode.HUNT]:
 				puzzle(watch.walk.at)
 			else:
 				_spot = watch.walk.at
 				_spot_level = watch.walk.level()
 	else:
-		notice = maxf(notice - delta * D22Guard._f("forget"), 0.0)
+		if D28Meter.on() and _saw != Vector3.INF and notice > D28Meter.f("checks_from") and mode == Mode.ROUND:   # gone again: he comes and looks
+			puzzle(_saw)
+			_spot_level = _saw_level
+			_saw = Vector3.INF
+		notice = maxf(notice - delta * _n("forget"), 0.0)
 	if _icon == null:
 		return
+	D28Meter.show_on(self, notice, 2.2)
 	if _hunt > 0.0:
 		_show("?", Color(1.0, 0.35, 0.08), 1.25)
 	elif what == "doze":
 		_show("z", Color(0.7, 0.8, 1.0, 0.8), 0.45 + 0.1 * sin(_t * 1.8))
 	elif notice > 0.05 or mode != Mode.ROUND:
-		_show("?", Color(1.0, 0.9, 0.4).lerp(Color(1.0, 0.35, 0.1), notice), 0.6 + 0.6 * notice)
+		var big := 0.6 + 0.6 * notice
+		if D28Meter.on():     # (inside the ring)
+			var cam := get_viewport().get_camera_3d()
+			big = 0.8 * D28Meter.f("size") / 0.6 * D28Meter.far_size(cam.global_position.distance_to(global_position) if cam else 5.0)
+		_show("?", Color(1.0, 0.9, 0.4).lerp(Color(1.0, 0.35, 0.1), notice), big)
 	else:
 		_icon.visible = false
 
@@ -459,6 +494,7 @@ func put_down() -> void:
 	mode = Mode.DOWN
 	held = false
 	notice = 0.0
+	D28Meter.hide_on(self)
 	_way.clear()
 	if _icon:
 		_icon.visible = false

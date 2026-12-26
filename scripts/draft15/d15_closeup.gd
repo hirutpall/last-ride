@@ -181,7 +181,7 @@ func _ray_hit(a: Vector3, b: Vector3) -> Variant:
 	var space := get_world_3d().direct_space_state
 	var exclude: Array[RID] = []
 	for i in 8:
-		var q := PhysicsRayQueryParameters3D.create(a, b)
+		var q := PhysicsRayQueryParameters3D.create(a, b, D28Solid.VIEW)
 		q.exclude = exclude
 		var h := space.intersect_ray(q)
 		if h.is_empty():

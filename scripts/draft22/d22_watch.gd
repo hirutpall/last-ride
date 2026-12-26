@@ -20,6 +20,7 @@ var instinct: D22Instinct
 var sniper: D22Sniper
 var calls: D22Calls    # the buttons over two guards and over one who passes a doorway
 var pistol: D22Pistol      # step 5; null = switched off
+var katana: D28Katana      # Draft 28 (null = none)
 var first: D22First        # the hints when a new move is possible for the first time (null = none)
 var story: D22Story        # the friends (null = none)
 var shootout: D22Shootout  # while one goes on
@@ -104,9 +105,29 @@ func _plan_rounds() -> void:
 	await get_tree().process_frame
 	_places(rng)
 	_guard_the_fort()
+	await _more()
 	if D22Pistol.allowed() and D22Pistol.in_library() and D22Lesson.allowed():
 		D22Lesson.place_guards(self)
 	print("[D22Watch] %d guards, %d of them on roofs, rounds made in %d ms (d22_watch.gd _plan_rounds; [d22_watch] houses, courts)" % [guards.size(), guards.filter(func(g: D22Sentry) -> bool: return g.lamp).size(), Time.get_ticks_msec() - t])
+
+
+## Draft 28 (designer): more of them, after the others, so that everybody else keeps his round.
+func _more() -> void:
+	if not Config.has_value("d22_watch", "more_houses"):
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(_f("seed")) + 28
+	var was := guards.size()
+	var houses: Array = Config.value("d22_watch", "more_houses")
+	for i in houses.size():
+		var floors := int(D22Plan.HOUSES[i][5])
+		for k in int(houses[i]):
+			_add(rng, i, (k + i) % floors, D22Plan.rect(i).grow(-0.6), false)
+	await get_tree().process_frame
+	for c: Vector2 in Config.value("d22_watch", "more_courts"):
+		_add(rng, -1, 0, Rect2(c - Vector2(9, 9), Vector2(18, 18)), false)
+	await get_tree().process_frame
+	print("[D22Watch] %d more guards (d22_watch.gd _more; [d22_watch] more_houses, more_courts)" % (guards.size() - was))
 
 
 ## The men at the doors of the interrogation building (D22Fort.posts): they stay there.

@@ -33,6 +33,7 @@ func make(s: D22Story, i: int) -> void:
 	story = s
 	who = i
 	name = str((Config.value("d22_story", "names") as Array)[i])
+	add_to_group(D28People.GROUP)
 	rig = D4Rig.new()
 	rig.setup(HumanoidRig.Look.PLAYER, Config.value("d18_opening", "friend_shirts")[i], false, Config.value("d18_opening", "friend_trousers")[i])
 	add_child(rig)

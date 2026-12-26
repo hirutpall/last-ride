@@ -106,7 +106,7 @@ func _add(area: String, at: Vector3, way: Vector3) -> void:
 	var head := area == "head"
 	var bone: Node3D = rig.joints[JOINTS.get(area, "chest")]
 	if head:  # somewhere on the forehead or cheek, as seen by the bullet
-		at = bone.global_transform * Vector3(0, D4Rig.HEAD.y * randf_range(0.5, 0.75) - 0.02, -0.01)
+		at = bone.global_transform * (D28Head.forehead() if D28Head.real(rig) else Vector3(0, D4Rig.HEAD.y * randf_range(0.5, 0.75) - 0.02, -0.01))
 		at += way.cross(Vector3.UP).normalized() * randf_range(-0.045, 0.045)
 	var up := Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT
 	var own := Transform3D(Basis.looking_at(-way, up), at)  # (z = the way of the bullet)
@@ -122,6 +122,8 @@ func _add(area: String, at: Vector3, way: Vector3) -> void:
 
 ## Which pieces are drawn a second time with the blood on them: only those near a wound.
 func _wear(head: bool) -> void:
+	var real := D28Head.real(rig)   # Draft 28: one skin over all bones, or a head and a suit
+	var skins: Array = real.skins() if real else []
 	for n: Node in rig.skeleton.find_children("*", "MeshInstance3D", true, false):
 		var m := n as MeshInstance3D
 		if m.layers == 0 or m in _worn or m.material_override is ShaderMaterial or m is D19Blob or m.name == "Pistol":
@@ -132,7 +134,7 @@ func _wear(head: bool) -> void:
 		var on_head: bool = b is BoneAttachment3D and str(b.bone_name).ends_with("Head")
 		if b is BoneAttachment3D and (str(b.bone_name).contains("Hand") or on_head != head):
 			continue
-		if head and not on_head:
+		if head and not on_head and not m in skins:
 			continue
 		_worn.append(m)
 		if m.material_overlay == null:

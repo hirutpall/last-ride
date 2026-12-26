@@ -10,6 +10,7 @@ var feel: D20Feel
 var finish: D20Finish
 var parkour: D20Parkour
 var friends: D20Friends
+var help: D28RoofHelp     # Draft 28: a friend on his knee who waits for Player 1 (null = off)
 var rage: D20Rage
 var team: D20Team
 var gags: D20Taunt
@@ -95,6 +96,7 @@ func start_roof(r: D20Roof, player_at: Vector3, look_at_: Vector3) -> void:
 		add_child(friends)
 		friends.begin(roof, self)
 		weapon.onlookers = []  # (they are slow by themselves: D20Friend._slow_now)
+		help = D28RoofHelp.start(self)
 	if D20Rage.on() and roof.wants("rage"):
 		rage = D20Rage.new()
 		add_child(rage)

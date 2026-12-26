@@ -194,7 +194,7 @@ func _step_back(who: Array) -> void:
 			to = d.global_position + away.normalized() * _t("push_distance")
 		to.y = d.global_position.y
 		d._stop_tween()
-		create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).tween_property(d, "global_position", to, _t("push_time")).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		D28Solid.glide(create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS), d, to, _t("push_time")).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		pushed.append(d)
 
 

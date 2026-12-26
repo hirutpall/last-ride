@@ -48,7 +48,15 @@ var _boost: TouchButton
 var _up: TouchButton
 var _down: TouchButton
 var _trick_b: TouchButton
-var _jet_b: TouchButton       # on the walking screen
+var _jet_b: TouchButton       # on the walking screen (Draft 28: UP, on the left; [d28_jet] left = false: JET on the right)
+var wing: D28Wing             # Draft 28: the rebels fly with him
+# Draft 28: a trial ([d28_jet] trial_*): worn without having bought it; the clock runs from the first lift-off.
+var trial := ""
+var trial_left := 0.0
+var _trial_on := false
+var _trial_out := 0.0         # so long he has been brought down already
+var _trial_ui: CanvasLayer
+var _trial_text: Label
 var _info: Label
 var _alarm: Label
 var _big: Label
@@ -131,6 +139,10 @@ func begin(w: D24Watch) -> void:
 	rush._lamp.visible = false
 	rush.hide_all()
 	_make_ui()
+	if D28Wing.on():
+		wing = D28Wing.new()
+		add_child(wing)
+		wing.begin(self)
 	walk.acting.connect(func(a: Dictionary) -> void:
 		if kind == "advanced" and str(a.get("kind", "")) in ["jump", "leap", "climb", "vault", "over"]:
 			_foot_blast())
@@ -139,10 +151,40 @@ func begin(w: D24Watch) -> void:
 		wear(k)
 
 
+static func left_on() -> bool:
+	return Config.has_value("d28_jet", "left") and bool(Config.value("d28_jet", "left"))
+
+
+static func trials() -> bool:
+	return Config.has_value("d28_jet", "trials") and bool(Config.value("d28_jet", "trials"))
+
+
+## Has he had his one try with this kind?
+static func tried(k: String) -> bool:
+	return k in (D24Save.value("jets_tried", []) as Array)
+
+
+## The store: put on for one try; not his, not kept when the game is closed.
+func try_out(k: String) -> bool:
+	if not trials() or tried(k) or k in owned() or state != State.NONE:
+		return false
+	wear(k, true)
+	print("[D24Jet] trial of %s (d24_jet.gd try_out; [d28_jet] trial_seconds)" % k)
+	return true
+
+
 ## "" = takes it off.
-func wear(k: String) -> void:
+func wear(k: String, as_trial := false) -> void:
 	if state != State.NONE:
 		return
+	trial = k if as_trial else ""
+	trial_left = float(Config.value("d28_jet", "trial_seconds")) if as_trial else 0.0
+	_trial_on = false
+	_trial_out = 0.0
+	if _trial_ui:
+		_trial_ui.visible = false
+	if wing:     # (the rebels always wear the same as he)
+		wing.dress(k)
 	D24JetModels.off(_parts)
 	_parts = []
 	if fire:
@@ -150,9 +192,10 @@ func wear(k: String) -> void:
 		fire = null
 	kind = k
 	owned()
-	D24Save.put("jet", k)
-	if k != "":
-		D24Save.put("jet_last", k)
+	if not as_trial:
+		D24Save.put("jet", k)
+		if k != "":
+			D24Save.put("jet_last", k)
 	if _wear_b:
 		_wear_b.queue_redraw()
 	walk.lift = 1.0
@@ -283,9 +326,18 @@ func start() -> void:
 	_ball.radius = 0.32
 	_shape.disabled = false
 	(b.get_child(0) as CollisionShape3D).disabled = true
-	for m in watch.story.mates:
-		m.begin_script()
-		m.rig.play("idle")
+	if wing:
+		wing.start()
+	else:
+		for m in watch.story.mates:
+			m.begin_script()
+			m.rig.play("idle")
+	if trial != "" and not _trial_on:
+		_trial_on = true
+		var had: Array = (D24Save.value("jets_tried", []) as Array).duplicate()
+		had.append(trial)
+		D24Save.put("jets_tried", had)
+	_keep_finger.call_deferred()
 	_play("rise" if running else "load", 1.0)
 	AudioCues.play("sc_nitro_start", 0.8 if kind == "advanced" else 1.05)
 	AudioCues.play("sc_nitro_loop", 0.7)
@@ -374,11 +426,16 @@ func _stop(p: Vector3) -> void:
 	for m in watch.story.mates:
 		m.scripted = false
 	watch.story.place_mates()
+	if wing:
+		wing.land()
 
 
 # --- every step ------------------------------------------------------------------------------------------------------------------
 
 func _wish() -> Vector2:
+	if _trial_on and trial_left <= 0.0 and state == State.AIR:    # (brought back over land)
+		var home: Vector3 = Basis(Vector3.UP, walk.yaw).inverse() * ((watch.safe["at"] as Vector3) - walk.at)
+		return Vector2(home.x, home.z).normalized()
 	var s := stick
 	if s == Vector2.ZERO:
 		s = _touch.move_vector
@@ -394,6 +451,8 @@ func _key(k: Key) -> bool:
 func _physics_process(delta: float) -> void:
 	if walk == null or walk.ui == null:
 		return
+	if _trial_on:
+		_step_trial(delta)
 	if state == State.NONE:
 		_wear_b.visible = owned_now > 0
 		_on_foot(delta)
@@ -441,6 +500,9 @@ func _fly(delta: float) -> void:
 	var s := _wish()
 	var up := (1.0 if hold_up or _up.held or _key(KEY_SPACE) else 0.0) - (1.0 if hold_down or _down.held or _key(KEY_Q) else 0.0)
 	var want := hold_boost or _boost.held or _key(KEY_SHIFT)
+	if _trial_on and trial_left <= 0.0:
+		want = false
+		up = 0.4 if not _solid_below() and walk.at.y < 12.0 else 0.0
 	if s.y > 0.75 and boosting and trick == "":        # stick pulled back: he brakes
 		want = false
 		_boost.let_go()
@@ -1394,8 +1456,15 @@ func _make_ui() -> void:
 	_trick_text = _trick_b.find_children("*", "Label", true, false)[0]
 	_up = _button(ui, _s("text_up"), 130.0, Color(0.2, 0.5, 0.28), Vector2(-190, -590), func() -> void: pass)
 	_down = _button(ui, _s("text_down"), 130.0, Color(0.32, 0.36, 0.45), Vector2(-190, -440), func() -> void: pass)
+	if left_on():      # Draft 28: above the stick
+		_to_left(_up, "up_at")
+		_to_left(_down, "down_at")
 	_button(ui, _s("text_land"), 120.0, Color(0.5, 0.14, 0.12), Vector2(-350, -430), press)
-	_jet_b = _button(walk.ui, _s("text_jet"), 130.0, Color(0.75, 0.3, 0.06), Vector2(-600, -190), press)
+	if left_on():      # (on foot UP takes off)
+		_jet_b = _button(walk.ui, _s("text_up"), 130.0, Color(0.2, 0.5, 0.28), Vector2.ZERO, press)
+		_to_left(_jet_b, "up_at")
+	else:
+		_jet_b = _button(walk.ui, _s("text_jet"), 130.0, Color(0.75, 0.3, 0.06), Vector2(-600, -190), press)
 	_jet_b.visible = false
 	_make_wear()
 	_info = _label(ui, Control.PRESET_BOTTOM_WIDE, -86, 36, Color.WHITE)
@@ -1412,6 +1481,59 @@ func _make_ui() -> void:
 	ui.add_child(_glow)
 	_big = _label(ui, Control.PRESET_TOP_WIDE, 26, 58, Color(1.0, 0.82, 0.3))
 	_small = _label(ui, Control.PRESET_TOP_WIDE, 100, 30, Color.WHITE)
+
+
+## Left and up from the lower left corner of the screen ([d28_jet] up_at, down_at).
+func _to_left(b: TouchButton, key: String) -> void:
+	var p: Array = Config.value("d28_jet", key)
+	b.anchor_left = 0.0
+	b.anchor_right = 0.0
+	b.offset_left = p[0]
+	b.offset_right = p[0] + 130.0
+	b.offset_top = -float(p[1])
+	b.offset_bottom = -float(p[1]) + 130.0
+
+
+## The finger that has pressed UP on the ground goes on pressing UP in the air.
+func _keep_finger() -> void:
+	for id: int in TouchFingers.down:
+		if state != State.NONE and not _up.held and _up.get_global_rect().has_point(TouchFingers.down[id][1]):
+			_up._press(id)
+
+
+# --- the trial (Draft 28) --------------------------------------------------------------------------------------------------------
+
+## The clock of the trial; at its end he is brought down (from over the sea first back over land), then it is gone.
+func _step_trial(delta: float) -> void:
+	if _trial_ui == null:
+		_trial_ui = CanvasLayer.new()
+		_trial_ui.layer = 39
+		add_child(_trial_ui)
+		_trial_text = _label(_trial_ui, Control.PRESET_TOP_WIDE, 150, 64, Color.WHITE)
+	if state == State.DEAD or state == State.NONE and (walk.filmed or walk.busy or watch.story.talking):
+		return
+	trial_left = maxf(trial_left - delta, 0.0)
+	_trial_ui.visible = true
+	_trial_text.text = str(Config.value("d28_jet", "trial_clock")) % ceili(trial_left) if trial_left > 0.0 else str(Config.value("d28_jet", "trial_down"))
+	_trial_text.modulate = Color(1.0, 0.25, 0.15) if trial_left <= 10.0 else Color(1.0, 0.85, 0.4)
+	if trial_left > 0.0:
+		return
+	if state == State.NONE:
+		var name_ := D24Robotics._s("name_" + trial)
+		var cost := D24Robotics.price(trial)
+		wear("")
+		AudioCues.play("sc_nitro_end", 0.7)
+		watch.sniper.say(str(Config.value("d28_jet", "trial_over")) % [name_, cost])
+		print("[D24Jet] the trial is over (d24_jet.gd _step_trial; [d28_jet])")
+		return
+	_trial_out += delta
+	if state == State.AIR and trick == "":
+		boosting = false
+		_boost.let_go()
+		if _solid_below():
+			land()
+	if _trial_out > float(Config.value("d28_jet", "trial_bring")):
+		throw_out()
 
 
 func _label(on_: Node, preset: int, top: float, size: int, colour: Color) -> Label:

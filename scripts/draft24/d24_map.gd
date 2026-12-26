@@ -203,7 +203,7 @@ func _icons() -> Array:
 			out.append([D24Island._c3((watch.island.yards[i]["rect"] as Rect2).get_center()), "port" if watch.island.yards[i]["port"] else "mafia", false])
 	for b in treasure.boxes:
 		if not b["open"] and (b["at"] as Vector3).distance_to(walk.at) < _m("boxes_from"):
-			out.append([b["at"], "box", false])
+			out.append([b["at"], "red" if b["red"] else "box", false])
 	out.append([watch.island.safe_roof, "home", false])
 	return out
 
@@ -303,6 +303,9 @@ func _icon(on: Control, p: Vector2, kind: String, k: float) -> void:
 		"box":
 			on.draw_rect(Rect2(p - Vector2(8, 5) * k, Vector2(16, 11) * k), GOLD)
 			on.draw_line(p + Vector2(-8, -1) * k, p + Vector2(8, -1) * k, Color(0.4, 0.25, 0.05), 2.0 * k)
+		"red":     # Draft 28: a big one in a hideout
+			on.draw_rect(Rect2(p - Vector2(10, 6) * k, Vector2(20, 14) * k), Color(0.95, 0.08, 0.05))
+			on.draw_line(p + Vector2(-10, -1) * k, p + Vector2(10, -1) * k, GOLD, 2.4 * k)
 		"home":
 			on.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -9) * k, p + Vector2(9, 0) * k, p + Vector2(6, 0) * k, p + Vector2(6, 8) * k, p + Vector2(-6, 8) * k, p + Vector2(-6, 0) * k, p + Vector2(-9, 0) * k]), Color(0.9, 0.9, 0.95))
 

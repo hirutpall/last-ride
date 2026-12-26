@@ -10,7 +10,7 @@ extends Node
 ## and `watch.first.done("<id>")` where it begins. Moves that only look different now get none.
 
 ## In this order, if several are possible at once. Text and switches: [d22_first].
-const OFFERS := ["cover", "prone", "wall", "pillar", "vault", "power", "drop", "chain", "whistle", "behind", "pull", "shield", "throw", "taunt", "disarm", "fist", "reload"]
+const OFFERS := ["revive", "katana", "cover", "prone", "wall", "pillar", "vault", "power", "drop", "chain", "whistle", "behind", "pull", "shield", "throw", "taunt", "disarm", "fist", "reload"]
 
 static var file := "user://techniques.cfg"  # (tests: another one)
 static var known := {}
@@ -102,6 +102,11 @@ func _can(id: String) -> bool:
 	var take := watch.take
 	var armed := pistol.has and not pistol.thrown
 	match id:
+		"revive":
+			var d := watch.story.get_node_or_null("Downed") as D28Downed if watch.story else null
+			return d != null and d.near() and walk.action.get("kind", "") == "do"
+		"katana":
+			return watch.katana != null and watch.katana.target != null
 		"cover":
 			return watch.shootout != null and not walk.cover.on and not pistol.aiming and not walk.cover._near().is_empty()
 		"prone", "wall", "pillar", "vault":
@@ -146,7 +151,7 @@ func _ring() -> Vector3:
 	if now == "reload":
 		var at := pistol.mag.spot if pistol.mag else Vector2.INF
 		return Vector3(at.x, at.y, D22Mag._f("icon_px") + 6.0) if at != Vector2.INF else Vector3.ZERO
-	var b: TouchButton = {"cover": walk.cover._button, "throw": pistol._shoot, "taunt": pistol.rush._button if pistol.rush else null}.get(now, watch.take._button)
+	var b: TouchButton = {"cover": walk.cover._button, "throw": pistol._shoot, "taunt": pistol.rush._button if pistol.rush else null, "revive": walk._act}.get(now, watch.take._button)
 	return Vector3(b.position.x + b.size.x / 2.0, b.position.y + b.size.y / 2.0, b.size.x / 2.0) if b else Vector3.ZERO
 
 
@@ -173,7 +178,9 @@ func _who(id: String) -> D22Sentry:
 			return pistol.env.first_one(id)
 		"throw":
 			return pistol._throw_target()
-		"cover", "taunt", "reload", "whistle":
+		"katana":
+			return watch.katana.target
+		"revive", "cover", "taunt", "reload", "whistle":
 			return null
 		"chain":
 			if watch.take.victim == null and watch.calls and watch.calls.pair.size() == 2:
@@ -196,6 +203,8 @@ func _remember(id: String) -> Dictionary:
 
 func goes_back() -> bool:
 	var id := now if now != "" else trial
+	if id == "revive":     # (nothing goes back for that)
+		return false
 	return id != "" and not _going and not snap.is_empty() and snap["id"] == id and int(_tried.get(id, 0)) < int(_f("tries"))
 
 
@@ -331,7 +340,7 @@ func _judge(real: float) -> void:
 			good = dead or not pistol.bare()
 		"fist":
 			good = dead or (who as D22Sentry).stun > 0.0
-		"reload", "whistle":
+		"reload", "whistle", "revive":
 			good = true
 		"taunt":
 			good = pistol.rush.kills > 0 or watch.shootout == null

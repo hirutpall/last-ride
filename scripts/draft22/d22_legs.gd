@@ -84,7 +84,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	_turn(sk, "Spine1", lean * 0.45)
 	_turn(sk, "Neck", -lean * 0.7)
 	for i in 2:
-		_leg(sk, ["Left", "Right"][i], feet[i])
+		leg(sk, ["Left", "Right"][i], feet[i])
 
 
 func _turn(sk: Skeleton3D, bone: String, deg: float) -> void:
@@ -95,7 +95,7 @@ func _turn(sk: Skeleton3D, bone: String, deg: float) -> void:
 
 
 ## The foot back to its place, the knee bends to where it pointed, more to the front.
-func _leg(sk: Skeleton3D, side: String, foot: Transform3D) -> void:
+static func leg(sk: Skeleton3D, side: String, foot: Transform3D) -> void:
 	var a := sk.find_bone(B + side + "UpLeg")
 	var b := sk.find_bone(B + side + "Leg")
 	var c := sk.find_bone(B + side + "Foot")

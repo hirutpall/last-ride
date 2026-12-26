@@ -305,7 +305,7 @@ func go_over(o: Dictionary) -> void:
 	if how == "slide":
 		m["way"] = slide_way(at, to, float(o["s0"]), float(o["s1"]), high)
 		m["secs"] = at.distance_to(to) / go * 1.06   # (it brakes him a little)
-	if how == "slide" or quick != 1.0 and how in ["vault", "kong"]:  # the gun is in the right hand: the left palm lies on it
+	if how == "slide" or (quick != 1.0 or D28Limbs.on()) and how in ["vault", "kong"]:  # the gun is in the right hand: the left palm lies on it
 		if how == "vault":
 			m["clip"] = "vault_r"
 		var palm := at + d * (float(o["s0"]) + minf((float(o["s1"]) - float(o["s0"])) * 0.5, 0.35)) - d.cross(Vector3.UP) * (0.34 if how != "kong" else 0.2)

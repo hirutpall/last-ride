@@ -195,6 +195,7 @@ func _ready() -> void:
 	_turn_left = randf_range(_n.turn_around[0], _n.turn_around[1])
 	_phase = randf() * TAU
 	collision_layer = 1 | D4Fight.DRIVER_LAYER
+	D28Solid.driver(self)
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.32 * float(D4Builds.shape(build).width)
@@ -359,7 +360,7 @@ func take_strike(from: Node3D, move: String, heavy: bool, knock_out_count := fal
 	_stop_tween()
 	var to: Vector3 = global_position + away.normalized() * (_n.heavy_knockback if heavy else _n.knockback)
 	_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	_tween.tween_property(self, "global_position", to, _n.knockback_time * (2.0 if heavy else 1.0)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	D28Solid.glide(_tween, self, to, _n.knockback_time * (2.0 if heavy else 1.0)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 ## One punch at Player 1 right now, heavy or light (`heavy`): debug keys,
@@ -430,7 +431,7 @@ func _knocked_down(from: Node3D) -> void:
 	if away.length() > 0.01:
 		_face(-away)
 		_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		_tween.tween_property(self, "global_position", global_position + away.normalized() * _n.heavy_knockback, _n.knockback_time * 2.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		D28Solid.glide(_tween, self, global_position + away.normalized() * _n.heavy_knockback, _n.knockback_time * 2.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		_fall_loose("knockdown", away)
 	if fight:
 		fight.driver_knocked_down.emit(self, knockdowns)

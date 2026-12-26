@@ -110,7 +110,7 @@ func _land_kick() -> void:
 	# (take_hit multiplies by [d7_difficulty] damage_scale: exactly kick_share)
 	p.take_hit(driver, p.max_health * _f("kick_share") / float(Config.value("d7_difficulty", "damage_scale")), true)
 	var t := p.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	t.tween_property(p, "global_position", p.global_position + away * _f("knock_back"), 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	D28Solid.glide(t, p, p.global_position + away * _f("knock_back"), 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	bubble = D16Bubble.say(session, driver, str(Config.value("d18_fight", "speaker")), str(Config.value("d18_fight", "line")), 0.0)
 	if flowers:
 		flowers.drop(away * 1.3 + Vector3.UP * 2.0)

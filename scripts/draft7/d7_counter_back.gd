@@ -112,7 +112,7 @@ static func _land(d: D4Driver, p: D4Player, damage: float) -> void:
 	p.rig.play(clip, _f("react_speed"), 0.0)
 	p.held = true
 	var tw := p.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	tw.tween_property(p, "global_position", to, fly).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	D28Solid.glide(tw, p, to, fly).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	p._tween = tw
 	# lifted in an arc as he flies (his body, not his feet' spot)
 	var lift := _f("fly_height")

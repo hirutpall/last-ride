@@ -138,6 +138,8 @@ func begin(w: D22Watch) -> void:
 	_cam.make_current()
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if not running:      # Draft 28: back to a later checkpoint
+		return
 	lift()
 	await _wake()
 	if running:
@@ -530,6 +532,8 @@ func _process(delta: float) -> void:
 
 
 func _lid(shut: float) -> void:
+	if not is_instance_valid(_dark):  # (skipped: _finish took it away)
+		return
 	var h := _dark.size.y if _dark.size.y > 0.0 else 1080.0
 	_lids[0].offset_bottom = h * 0.5 * shut
 	_lids[1].offset_top = -h * 0.5 * shut

@@ -209,7 +209,7 @@ func _strike(way: Vector3) -> void:
 	var to := player.global_position + way * f("push")
 	if session.roof.clear(to) and session.roof.clear(player.global_position + way * f("push") * 0.5):
 		player._tween = player.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		player._tween.tween_property(player, "global_position", to, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		D28Solid.glide(player._tween, player, to, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 static func _wrist(rig: D4Rig, joint: String) -> Vector3:

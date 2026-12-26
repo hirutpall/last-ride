@@ -84,6 +84,7 @@ func _ready() -> void:
 		_build_skyline()  # Draft 11 F2
 	_kit.flush(self)  # Draft 27: what the big sites added
 	_trees.flush(self)
+	_solid.flush(self, Config.value("road", "shop_positions"), yard_mode)
 	if bool(Config.value("env_traffic", "enabled")):
 		_build_env_traffic()  # Draft 9 M4
 	if not yard_mode and Config.has_value("env_main_traffic", "enabled") and bool(Config.value("env_main_traffic", "enabled")):
@@ -307,6 +308,7 @@ func _build_scenery() -> void:
 func _add_tree(distance: float, side: float) -> void:
 	if _lonely(distance, distance) or _plot(distance, side):  # Draft 26, 27
 		return
+	_solid.stand(_place(distance, side, 0.0), Vector3(0.5, 3.0, 0.0))
 	if D27Trees.on():  # Draft 27
 		_trees.add(distance, side, true)
 		return
@@ -988,6 +990,7 @@ func _rs_parts(parts: Array, xf: Transform3D, d: float) -> void:
 ## stays the same) but not drawn there.
 var _left_out := false
 var _trees := D27Trees.new()  # Draft 27, step 5
+var _solid := D28Props.new()  # Draft 28: what stands on the footpaths
 var _kit := D27Kit.new()  # Draft 27: houses and bikes from repeated pieces
 
 
@@ -1107,6 +1110,7 @@ func _build_env_props() -> void:
 		var pd: float = pole_ds[i]
 		var top := _pf("pole_height")
 		_rs_box("pole", pd - 0.12, pd + 0.12, pole_s - 0.12, pole_s + 0.12, -0.02, top)
+		_solid.stand(_place(pd, pole_s, 0.0), Vector3(0.28, 3.0, 0.28))
 		_rs_box("pole", pd - 0.06, pd + 0.06, pole_s - 0.8, pole_s + 0.8, top - 0.5, top - 0.38)  # crossarm
 		for o in [-0.7, 0.0, 0.7]:
 			_rs_box("insulator", pd - 0.04, pd + 0.04, pole_s + o - 0.04, pole_s + o + 0.04, top - 0.38, top - 0.26)
@@ -1123,6 +1127,7 @@ func _build_env_props() -> void:
 	while p < road_length:
 		var lh := _pf("lamp_height")
 		_rs_box("lamp_pole", p - 0.08, p + 0.08, lamp_s - 0.08, lamp_s + 0.08, -0.02, lh)
+		_solid.stand(_place(p, lamp_s, 0.0), Vector3(0.2, 3.0, 0.2))
 		_rs_box("lamp_pole", p - 0.05, p + 0.05, lamp_s, lamp_s + 2.2, lh - 0.1, lh)
 		_rs_box("lamp_head", p - 0.14, p + 0.14, lamp_s + 1.7, lamp_s + 2.3, lh - 0.2, lh - 0.08)
 		p += _pf("lamp_every")
@@ -1176,6 +1181,8 @@ func _parked_bike(rng: RandomNumberGenerator, colors: Array, d: float, s: float,
 		street_things.append(Vector2(d, s))  # Draft 19 M8: people walk round it
 	# Leaning a little on its stand.
 	var xf := _place(d, s, yaw + rng.randf_range(-0.35, 0.35)) * Transform3D(Basis(Vector3.BACK, rng.randf_range(0.06, 0.12)), Vector3.ZERO)
+	if not _left_out:
+		_solid.stand(xf.translated_local(D28Props.BIKE_AT), D28Props.BIKE)
 	if not _left_out and D27Kit.near(d, d):
 		_kit.bike(d, xf)
 	else:
@@ -1185,6 +1192,8 @@ func _parked_bike(rng: RandomNumberGenerator, colors: Array, d: float, s: float,
 
 func _big_tree(rng: RandomNumberGenerator, d: float, s: float) -> void:
 	_left_out = _lonely(d, d) or _plot(d, s)  # Draft 26, 27
+	if not _left_out:
+		_solid.stand(_place(d, s, 0.0), Vector3(0.6, 3.0, 0.0))
 	if D27Trees.on():
 		if not _left_out:
 			_trees.add(d, s)
@@ -1462,6 +1471,7 @@ func _build_yard() -> void:
 		_build_yard_backs()  # Draft 11
 	_kit.flush(self)  # Draft 27
 	_trees.flush(self)
+	_solid.flush(self, Config.value("road", "shop_positions"), yard_mode)
 
 
 ## Yard mode: a few poles just behind the left wall and trees behind both
@@ -1475,6 +1485,7 @@ func _build_yard_props(rng: RandomNumberGenerator) -> void:
 	while p < road_length:
 		if not _near_yard_shop(p, 6.0) and absf(p - _yf("entrance_at")) > _yf("stub_half_width") + 3.0:
 			_rs_box("pole", p - 0.12, p + 0.12, pole_s - 0.12, pole_s + 0.12, -0.02, top)
+			_solid.stand(_place(p, pole_s, 0.0), Vector3(0.28, 3.0, 0.28))
 			_rs_box("pole", p - 0.06, p + 0.06, pole_s - 0.8, pole_s + 0.8, top - 0.5, top - 0.38)
 			if last >= 0.0 and p - last < 45.0:
 				for o in [-0.7, 0.0, 0.7]:

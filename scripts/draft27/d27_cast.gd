@@ -176,8 +176,8 @@ func _look(what: String, cloth: bool) -> Material:
 			m.roughness = 0.3
 		else:
 			m.albedo_color = tints.get(what, Color.WHITE)
-	_made[key] = m
-	return m
+	_made[key] = D28Jacket.sew(m, what) if cloth else m
+	return _made[key]
 
 
 ## Gold chains that lie on his chest, bracelets on both wrists.

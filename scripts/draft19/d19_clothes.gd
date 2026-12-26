@@ -289,8 +289,8 @@ func _bend(named: String, w: float) -> void:
 	if not _shape.has(named):
 		return
 	suit.set_blend_shape_value(_shape[named], w)
-	for s in _extra:
-		if s.visible:
+	for s: Variant in _extra:
+		if is_instance_valid(s) and s.visible:
 			s.set_blend_shape_value(_shape[named], w)
 
 

@@ -23,6 +23,7 @@ func town(w: D24Watch) -> void:
 	s.walk = walk
 	add_child(s)
 	roofs = s
+	D28Downed.start(self)
 	_was = walk.at
 
 
@@ -31,6 +32,9 @@ func join(m: D22Mate) -> void:
 	roofs._wait[m] = 1.0 + 0.7 * mates.size()
 	_join(m)
 	place_mates()
+	var jet := (watch as D24Watch).jet
+	if jet and jet.wing and jet.state == D24Jet.State.NONE:     # Draft 28: the same jetpack as Player 1
+		jet.wing.dress(jet.kind)
 	print("[D24Crew] %s follows, now %d (d24_crew.gd join)" % [m.name, mates.size()])
 
 

@@ -222,7 +222,7 @@ func _push_back(from: Node3D, far: float, seconds: float) -> void:
 	_face(-away)
 	_stop_tween()
 	_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	_tween.tween_property(self, "global_position", global_position + away.normalized() * far, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	D28Solid.glide(_tween, self, global_position + away.normalized() * far, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 ## Takes `much` of his health, never below the quick time event's share. True: it felled him.
@@ -444,7 +444,7 @@ func _step_to_him(delta: float) -> void:
 	if d > 0.05 and time_to_blow() > 0.22:
 		rotation.y = lerp_angle(rotation.y, atan2(-to.x, -to.z), clampf(8.0 * delta, 0.0, 1.0))
 	if d > _c("stand_off"):
-		global_position += to / d * minf((D20Quake.f("step") if _quake() else _c("red_step" if red else "step")) * delta, d - _c("stand_off"))
+		D28Solid.push(self, to / d * minf((D20Quake.f("step") if _quake() else _c("red_step" if red else "step")) * delta, d - _c("stand_off")))
 
 
 func _think(delta: float) -> void:

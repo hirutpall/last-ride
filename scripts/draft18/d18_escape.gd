@@ -75,6 +75,7 @@ func _walk_to_spot() -> void:
 	_ui.visible = false
 	session.hud.touch.visible = false
 	var p := session.player
+	p.collision_mask &= ~D28Solid.PEOPLE  # Draft 28: nobody of the crowd can hold him up now
 	var wait := 3.0  # his last hit first
 	while p.state != D4Player.State.FREE and wait > 0.0:
 		await get_tree().physics_frame
@@ -128,7 +129,7 @@ func _clear(a: Vector3, b: Vector3) -> bool:
 	var ball := SphereShape3D.new()
 	ball.radius = 0.4
 	q.shape = ball
-	q.collision_mask = session.player.collision_mask
+	q.collision_mask = session.player.collision_mask & D28Solid.VIEW
 	q.exclude = [session.player.get_rid()]
 	q.transform = Transform3D(Basis(), a + Vector3.UP * 0.8)
 	var space := get_world_3d().direct_space_state

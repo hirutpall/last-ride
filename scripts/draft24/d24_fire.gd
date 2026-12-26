@@ -10,6 +10,7 @@ extends Node3D
 var advanced := false
 var rig: D4Rig
 var power := 0.0
+var plain := false                       # Draft 28: no lamp, no hot air, no sparks (the rebels on a phone)
 var trail := 0.0                         # 0 .. 1: how bright the trails are
 var way := Vector3.DOWN                  # tests: the way of the last flame
 var _pack: Node3D                        # with it: from here (D24Jet.wear)
@@ -65,7 +66,7 @@ func make(r: D4Rig, adv: bool, pack: Node3D) -> void:
 			pair.append(m)
 		_cones.append(pair[0])
 		_stars.append(pair[1])
-	if _f("heat") > 0.0:
+	if _f("heat") > 0.0 and not plain:
 		_heat = MeshInstance3D.new()
 		var q := QuadMesh.new()
 		q.size = Vector2.ONE * 2.0
@@ -149,7 +150,7 @@ static func _cone_mesh() -> ArrayMesh:
 func nozzle(i: int) -> Array:
 	if _pack:
 		var t := _pack.global_transform
-		return [t * D24JetModels.NOZZLES[i], -t.basis.y.normalized()]
+		return [t * D24JetModels.nozzle(i), -t.basis.y.normalized()]
 	var sk := rig.skeleton
 	var a: Vector3 = (sk.global_transform * sk.get_bone_global_pose(_bones[i][0])).origin
 	var b: Vector3 = (sk.global_transform * sk.get_bone_global_pose(_bones[i][1])).origin
@@ -195,7 +196,7 @@ func _process(delta: float) -> void:
 		var d: Vector3 = e[1]
 		way = d
 		var long := _f("length") * (1.0 if advanced else 1.35) * (0.3 + 0.9 * p) * (0.92 + 0.12 * randf())
-		var wide := _f("width") * (0.72 if advanced and i < 2 else 1.0 if advanced else 1.5) * (0.75 + 0.3 * p)
+		var wide := _f("width") * (0.72 if advanced and i < 2 else 1.0 if advanced else 0.95 if D24JetModels.small() else 1.5) * (0.75 + 0.3 * p)
 		var x := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
 		_cones[i].global_transform = Transform3D(Basis(x * wide, -d * long, x.cross(-d).normalized() * wide), at)
 		(_cones[i].material_override as ShaderMaterial).set_shader_parameter("power", p)
@@ -205,7 +206,7 @@ func _process(delta: float) -> void:
 		mid += at
 		blow += d
 		_was[i].append([at + d * 0.25, Time.get_ticks_msec() / 1000.0])
-	_lamp.visible = most > 0.02
+	_lamp.visible = most > 0.02 and not plain
 	if most > 0.02:
 		mid = _mean()
 		_lamp.global_position = mid + blow.normalized() * 0.5
@@ -219,7 +220,7 @@ func _process(delta: float) -> void:
 			var mat := _heat.material_override as ShaderMaterial
 			mat.set_shader_parameter("power", minf(most, 1.3) * _f("heat"))
 			mat.set_shader_parameter("way", Vector2(s.x, -s.y))
-	_sparks.emitting = most > 0.55
+	_sparks.emitting = most > 0.55 and not plain
 	if _sparks.emitting:
 		_sparks.global_position = mid
 		_sparks.direction = blow.normalized()

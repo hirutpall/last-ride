@@ -58,5 +58,5 @@ func _look(what: String, cloth: bool) -> Material:
 			m.albedo_color = (D27Real.v("friend_tints") as Array)[who]
 		elif what == "hair":
 			m.albedo_color = (D27Real.v("friend_hair") as Array)[who]
-	_stuff[key] = m
-	return m
+	_stuff[key] = D28Jacket.sew(m, what) if cloth else m
+	return _stuff[key]

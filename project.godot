@@ -272,14 +272,25 @@ execute={
 
 joypads/ignore_joypad_on_unfocused_application=true
 
+[layer_names]
+
+3d_physics/layer_1="world"
+3d_physics/layer_2="foot_detail"
+3d_physics/layer_3="drivers"
+3d_physics/layer_4="people"
+3d_physics/layer_5="props"
+3d_physics/layer_6="friends"
+3d_physics/layer_15="sky"
+3d_physics/layer_20="palace"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"
 
 [rendering]
 
-reflections/reflection_atlas/reflection_count=4
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/multi_bounce_occlusion/enabled=true
+reflections/reflection_atlas/reflection_count=4

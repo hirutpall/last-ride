@@ -161,10 +161,15 @@ func _open_menu() -> void:
 ## The game proper: the tutorial (if wanted), else the ride, after the Draft 16
 ## intro cinematic the first time ([d16_intro]).
 func _begin_game() -> void:
+	var check := D28Checkpoint.watch_(self, "main")  # Draft 28: checkpoints
+	var back := D28Checkpoint.take("main") if check else {}
+	if not back.is_empty() and back.id != "opening":
+		check.restore_main(back)
+		return
 	if _skip_to != "":
 		_begin_at_fight()
 		return
-	if TutorialMode.wanted():  # Draft 14: the combat tutorial first ([tutorial])
+	if back.is_empty() and TutorialMode.wanted():  # Draft 14: the combat tutorial first ([tutorial])
 		tutorial = TutorialMode.new()
 		tutorial.name = "Tutorial"
 		add_child(tutorial)

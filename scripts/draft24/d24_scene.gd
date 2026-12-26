@@ -86,6 +86,10 @@ func _ready() -> void:
 		robotics = D24Robotics.new()
 		add_child(robotics)
 		await robotics.begin(watch, jet)
+	if D28Katana.allowed():
+		watch.katana = D28Katana.new()
+		watch.add_child(watch.katana)
+		watch.katana.begin(watch)
 	if D27Cosmetics.allowed():
 		cosmetics = D27Cosmetics.new()
 		add_child(cosmetics)
@@ -111,6 +115,8 @@ func _ready() -> void:
 		await story.make(watch)
 	print("[D24Scene] ready after %d ms (d24_scene.gd)" % (Time.get_ticks_msec() - t))
 	ready_ = true
+	D28Checkpoint.take("island")
+	D28Checkpoint.watch_(self, "island")  # Draft 28
 	if story and with_story and not bool(D24Save.value("story", false)):
 		map.hidden = true
 		people.hide_all(true)

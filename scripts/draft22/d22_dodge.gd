@@ -298,9 +298,17 @@ func _hits(g: Node3D, from: Vector3, muzzle: Callable, stage: String, sound: Cal
 	if not wall.is_empty() and (wall["position"] as Vector3).distance_to(spot) > 0.3:
 		_fly(out, from, from.direction_to(spot))
 		return
-	walk.gun.trace(out, spot, Color(1.0, 0.8, 0.45, 0.8), 1.0)
-	await get_tree().create_timer(minf(from.distance_to(spot) / 95.0, 0.4), false).timeout
+	var last := walk.gun.bullet if stage == "head" else null
+	if last and last.may(out, spot):     # Draft 28: the one that kills him: the picture flies with it
+		walk.busy = true                 # (he stands where it will hit him)
+		await last.fly(out, spot, walk.rig)
+		walk.busy = false
+	else:
+		walk.gun.trace(out, spot, Color(1.0, 0.8, 0.45, 0.8), 1.0)
+		await get_tree().create_timer(minf(from.distance_to(spot) / 95.0, 0.4), false).timeout
 	if not _still(g):
+		if last:
+			last.stop()
 		return
 	counts["hit"] += 1
 	var way := from.direction_to(spot)
@@ -322,7 +330,7 @@ func _hits(g: Node3D, from: Vector3, muzzle: Callable, stage: String, sound: Cal
 
 func _spot(area: String) -> Vector3:
 	if area == "head":
-		return watch.to_local((walk.rig.joints["head"] as Node3D).global_position + Vector3.UP * 0.12)
+		return watch.to_local(D28Head.mid(walk.rig))
 	return watch.to_local(D22Flinch.spot(walk.rig, area))
 
 
@@ -459,7 +467,7 @@ class Bend extends SkeletonModifier3D:
 		p.origin += by
 		sk.set_bone_global_pose(hips, p)
 		for i in 2:
-			legs._leg(sk, ["Left", "Right"][i], feet[i])
+			D22Legs.leg(sk, ["Left", "Right"][i], feet[i])
 		if k > 0.0:
 			var over := Vector3.UP.cross(_way)
 			var deg := rad_to_deg(asin(clampf(_need * 0.95 / 0.62, 0.0, 0.7)))

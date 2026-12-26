@@ -255,7 +255,7 @@ func settle() -> void:
 
 
 func _offer() -> Dictionary:
-	if absf(walk.at.y - island.safe_roof.y) > 1.0 or walk.running:
+	if absf(walk.at.y - island.safe_roof.y) > 1.0 or walk.run_on:
 		return {}
 	for who: String in residents:
 		if (residents[who][0] as Vector3).distance_to(walk.at) < 1.7:

@@ -6,7 +6,7 @@ extends SpringBoneSimulator3D
 ##   D27Swing.bones(skeleton, mesh)    # D25Hero._hang: the bones are there before the skin
 ##   D27Swing.put(rig, mesh, "suit")   # D25Hero.put
 
-const CHAINS := [["HemL1", "HemL2", "hem"], ["HemR1", "HemR2", "hem"], ["HemB1", "HemB2", "hem"], ["Tie1", "Tie3", "tie"]]
+const CHAINS := [["HemL1", "HemL2", "hem"], ["HemR1", "HemR2", "hem"], ["HemB1", "HemB2", "hem"], ["HemBL1", "HemBL2", "hem"], ["HemBR1", "HemBR2", "hem"], ["Tie1", "Tie3", "tie"]]
 
 var rig: D4Rig
 
@@ -40,6 +40,8 @@ static func put(r: D4Rig, mesh: Mesh, _outfit: String) -> void:
 	s.setting_count = chains.size()
 	for i in chains.size():
 		var k: Dictionary = D27Real.v(chains[i][2])
+		if chains[i][2] == "hem" and D28Jacket.on() and (mesh.get_meta("extra") as Dictionary).has("Coat"):  # Draft 28: the tails of the suit
+			k = Config.value("d28_jacket", "hem")
 		s.set_root_bone_name(i, D19Clothes.B + chains[i][0])
 		s.set_end_bone_name(i, D19Clothes.B + chains[i][1])
 		s.set_extend_end_bone(i, true)

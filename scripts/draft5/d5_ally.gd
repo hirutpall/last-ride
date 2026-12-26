@@ -43,6 +43,7 @@ func setup(f: D4Fight, npc_letter: String, npc_look: int) -> void:
 	add_child(rig)
 	collision_layer = 0
 	collision_mask = 0
+	D28Solid.person(self, D28Solid.FRIENDS)
 	rig.play("fight_idle")
 
 
@@ -66,6 +67,7 @@ func take_hit(from: Node3D, _damage := 0.0) -> bool:
 	if hits_taken >= int(_f("ally_hits")):
 		out = true
 		mind = Mind.OUT
+		collision_layer = 0  # (he lies there)
 		velocity = Vector3.ZERO
 		rig.anim.speed_scale = 1.0
 		rig.play("knockdown")

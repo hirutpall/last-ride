@@ -344,7 +344,7 @@ func _view_clear(chest: Vector3, yaw: float) -> bool:
 func _clear_of_walls(from: Vector3, to: Vector3) -> Vector3:
 	if not is_inside_tree():
 		return to
-	var query := PhysicsRayQueryParameters3D.create(from, to)
+	var query := PhysicsRayQueryParameters3D.create(from, to, D28Solid.VIEW)
 	var skip: Array[RID] = [fight.player.get_rid()]
 	for d in fight.drivers:
 		skip.append(d.get_rid())
@@ -450,7 +450,7 @@ func _find_vehicles() -> void:
 	var near := float(Config.value("d17_vehicles", "search_radius"))
 	for body: Node in root.find_children("*", "StaticBody3D", true, false):
 		var sb := body as StaticBody3D
-		if sb.collision_layer == D22Palace.LAYER:
+		if sb.collision_layer == D22Palace.LAYER or sb.collision_layer == D28Solid.PROPS:
 			continue  # (Draft 22: the palace, thousands of boxes, none of them a vehicle)
 		if not sb.is_visible_in_tree() or sb.global_position.distance_to(p) > near:
 			continue

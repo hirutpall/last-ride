@@ -135,7 +135,7 @@ func marked() -> Array[Vector3]:
 func _offer() -> Dictionary:
 	for i in boxes.size():
 		var b := boxes[i]
-		if not b["open"] and b["at"].distance_to(walk.at) < _f("reach") and not walk.running:
+		if not b["open"] and b["at"].distance_to(walk.at) < _f("reach") and not walk.run_on:
 			return {"kind": "do", "text": _s("text_open"), "do": _open.bind(i)}
 	return {}
 

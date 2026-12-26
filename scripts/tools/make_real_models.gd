@@ -16,7 +16,7 @@ const MESHES := ["raju", "raju_low", "rstore", "rstore_low", "bike_red", "bike_r
 const PICTURES := {
 	"trim_color": ["color", 2048, 1024, ""], "trim_normal": ["normal", 2048, 1024, ""], "trim_orm": ["data", 1024, 512, ""],
 	"rstore_inside_light": ["color", 512, 256, "rstore_low_inside_light"], "bike_black_color": ["color", 1024, 512, "bike_black_low_color"], "bike_blue_color": ["color", 1024, 512, "bike_blue_low_color"],
-	"outfit_suit_color": ["color", 1024, 512, ""], "outfit_suit_normal": ["normal", 1024, 512, ""], "outfit_suit_rough": ["data", 512, 256, ""],
+	"outfit_suit_color": ["color", 2048, 512, ""], "outfit_suit_normal": ["normal", 2048, 512, ""], "outfit_suit_tension": ["normal", 1024, 256, ""], "outfit_suit_rough": ["data", 512, 256, ""],
 	"outfit_casual_color": ["color", 1024, 512, ""], "outfit_casual_normal": ["normal", 1024, 512, ""], "outfit_casual_rough": ["data", 512, 256, ""],
 	"weave_wool_normal": ["normal", 256, 128, ""], "weave_wool_grain": ["rgba", 256, 128, ""],
 	"weave_cotton_normal": ["normal", 256, 128, ""], "weave_cotton_grain": ["rgba", 256, 128, ""],
