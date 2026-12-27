@@ -507,7 +507,10 @@ func _process(_delta: float) -> void:
 		_close += (close - _close) * (1.0 - exp(-4.0 * real))
 		if close == 0.0 and _close < 0.05:
 			_close = 0.0
-		if _zoom > 0.0 or _close > 0.0:
+		if D28View.on():      # (Draft 28: D4Camera._polish has the last word on the angle)
+			_zoom = maxf(_zoom - real * _f("zoom_back"), 0.0)
+			camera.zoomed = _zoom + _close
+		elif _zoom > 0.0 or _close > 0.0:
 			if _fov == 0.0:
 				_fov = camera.fov
 			_zoom = maxf(_zoom - real * _f("zoom_back"), 0.0)

@@ -6420,3 +6420,30 @@ Everything below is in the game. Every number and text is in `data/draft4.cfg`; 
 
 **APK 273 "Draft 28"** (2026-12-27, parts 1 to 5, committed 2026-12-27): `build/last_ride_road_phone.apk`, 361 MB, for real phones only (arm64); signature and contents checked, not run on a phone. The one before is `last_ride_road_phone_272.apk`. Cheats and test tokens are still on (`[d27_cheats] enabled`, `[d24_robotics] test_tokens`).
 **Draft 28, what to turn down on a phone, in this order:** SETTINGS > LOW; `[d22_watch] more_houses, more_courts` (20 more guards); `[d28_wing] full_fires` 2 -> 0, or `enabled = false`; `[d28_bullet] chance` 0.8 -> 0.3; `[d28_jacket] enabled = false`; `[d28_gaze] at_once` 4 -> 1; `[d28_solid] at_once` 8 -> 4, `props_near` 35 -> 20; `[d28_feet]`, then `[d28_touch] enabled = false`.
+
+## 2026-12-27 — Hands crossed when bracing on a wall: fixed (committed 2026-12-27, not in APK 273)
+- **Cause:** `scripts/draft28/d28_limbs.gd` `_hands`: `right` (his right as he looks at the wall) pointed to his left, so each hand went to the other one's place. Now `Vector3.UP.cross(flat)`.
+- **Checked:** `../blender_real/look/f28/tl.gd` "cross" (new: which hand is on which side): walking and running straight in, 24 degrees from the left and the right: left hand 40 to 44 cm left of the right hand in every frame; pictures. One hand on a wall beside him ("hands"): as before. **Not checked:** a phone.
+- **If it looks wrong:** hands too wide or too close -> the 0.22 (metres from the middle) in `_hands`.
+
+## 2026-12-27 — DRAFT 28, part 6: bodies stay apart, camera, posture, cover, living world, Player 1's joints, eyes, skin and longer fingers (committed 2026-12-27)
+**Nobody inside anybody:** `scripts/draft28/d28_apart.gd` (bodies give way, arms and legs go round), `d28_holds.gd` (which hand holds whom, by clip), `d28_shapes.gd` (how thick everybody is; `scripts/tools/measure_bodies.gd`), `[d28_apart] [d28_holds] [d28_bodies]`. Fights, take downs, films. Mini Boss ending (`scripts/draft20/d20_qte.gd` `_heave` part): each friend holds the side next to him, lets go at 0.5 s.
+**Katana:** no gun in the hand while it is worn (`d22_pistol.gd` `carries`), every blow a finisher (`d28_katana.gd`, `[d28_katana] finishers`).
+**Water tank shot:** only the shooting hand is up (`d23_escape.gd`). **Looking:** who talks looks at who is spoken to, also in films (`d28_gaze.gd`).
+**Jacket and hair of Player 1:** only the vertex shader moves them (`d28_flow.gd`, `shaders/d28_hair.gdshader`, `[d28_flow]`).
+**Camera:** `d28_view.gd`, `[d28_camera]`: wider at a sprint, shake on hits, shoulder swap (key `]` or the button), peek at corners, goes back behind him after 1.5 s.
+**Posture:** `d28_posture.gd`, `[d28_posture]`: leans on starts and turns, turns on the spot, landing, alert for 2.5 s after a fight, then the tug at the jacket. People make room: `d28_aside.gd`.
+**Stick, aim, prompts, pictures:** `[d28_float] [d28_magnet]`, `d28_ring.gd` (rings in the world; fight and finisher buttons untouched), `d28_puff.gd` (flashes, dust), `d28_senses.gd` (dark edges, colour pulse, hum, arcs that point at danger).
+**Cover (`d22_cover.gd`, `d22_pistol.gd`, `[d28_cover]`):** tap the stick towards other cover: he runs there bent low (4 m at most); at a corner with the pistol he leans out; slap of the hand and dust when he hits the cover.
+**Living world (palace, island):** `d28_world.gd`, `[d28_world]`, one switch per part: light shafts, window light on floors, curtains, flags, fans, screens, steam, papers, far city and aircraft, worn lamps with a buzz, a mirror room; skirting boards, glass panes, glass railing (`d22_palace.gd`), curbs, kick plates (`d24_island.gd`). The ride's street has its own skyline and none of the other parts.
+**Yellow arrows on the tower and the rooftops:** pointed backwards; turned round, and each stands where its move starts (`d22_climb.gd`, `d23_roofs.gd`).
+**Player 1's joints, hands, eyes, skin:** `d28_joints.gd`, `[d28_joints]` (`enabled = false`: as before). New files `assets/models/*_joints*.res`, `friend_*_head_long*.res`, made by `scripts/tools/make_hero_joints.gd` (heads only: `-- heads`; pictures: `-- grains`, not with `--headless`).
+- Fingers 34 % longer, thumb 17 % (Player 1 and the four friends; the closed fist stays): `LONGER, THUMB` in the tool, then run it again.
+- Hands: soft curl walking, flat and spread on a wall, fist in a fight: `d25_hero.gd` `_hands`.
+- Twist bones in forearm and upper arm, elbow and knee shapes, collar bone takes 28 % of a raised arm: `upper, fore, bends, collar`.
+- Eyes: clear cornea, wet line on the lower lid, small light: `shaders/d28_eye.gdshader`, `lid, tears, deep, spark`. Skin: pores, oily forehead and nose, dry cheeks, tendons of the neck in a fight or sprint: `shaders/d28_skin.gdshader`, `pores, oily, dry, oil`.
+- The suit is drawn in one go instead of six (casual clothes too), the head in three instead of five.
+**Checked (PC):** compile; tower arrows; world pictures; Mini Boss ending: arms no longer cross in the lift, hands on the coat; when he beats him the bent forearm still presses into the coat (up to 17 cm by numbers for about 0.4 s, not seen in pictures); escape films 13 to 18: touches of 1 to 12 frames in fast moves; roof fight 7 s, reviving, katana on the island; cover: in 8 of 8, dash 1, lean at 2 corners; pictures of face, eye, hands.
+**Not checked:** a phone; the dash across a gap (no such place among the eight); neck tendons and stained suit by eye; the friends' longer fingers by eye; stick and aim help with a real finger; street and hangar fights; the whole game from start to end.
+**If it looks wrong:** people pushed about in a film -> `[d28_apart] most` lower; eyes red or cloudy -> `[d28_joints] lid, tears`; skin rough -> `pores` lower; sleeves odd -> `bends` 0; camera restless -> `[d28_camera]`; too much life in the palace -> `[d28_world]`.
+**Too heavy on a phone, in this order:** `[d28_world] light, city, cloth, steam` off; `[d28_apart] at_once` 8 -> 3; `[d28_senses]` off; `[d28_joints] enabled = false`; `[d28_puff]` off.

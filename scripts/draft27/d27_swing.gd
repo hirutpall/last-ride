@@ -25,7 +25,8 @@ static func bones(sk: Skeleton3D, mesh: Mesh) -> void:
 		sk.reset_bone_pose(i)
 
 
-static func put(r: D4Rig, mesh: Mesh, _outfit: String) -> void:
+## `tie_only`: the vertex shader moves the hem (D28Flow).
+static func put(r: D4Rig, mesh: Mesh, _outfit: String, tie_only := false) -> void:
 	var old := r.skeleton.get_node_or_null("Swing")
 	if old:
 		r.skeleton.remove_child(old)
@@ -36,7 +37,7 @@ static func put(r: D4Rig, mesh: Mesh, _outfit: String) -> void:
 	s.name = "Swing"
 	s.rig = r
 	r.skeleton.add_child(s)
-	var chains := CHAINS.filter(func(c: Array) -> bool: return (mesh.get_meta("extra") as Dictionary).has(c[0]))
+	var chains := CHAINS.filter(func(c: Array) -> bool: return (mesh.get_meta("extra") as Dictionary).has(c[0]) and not (tie_only and c[2] == "hem"))
 	s.setting_count = chains.size()
 	for i in chains.size():
 		var k: Dictionary = D27Real.v(chains[i][2])

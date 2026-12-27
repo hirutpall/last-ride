@@ -64,6 +64,10 @@ var _back := 3.0
 var _up := 1.65
 var _pivot := Vector3.ZERO
 var _speed := 0.0
+var posture: D28Posture      # Draft 28: how he carries himself
+var _grip := 0.0             # Draft 28: how hard he pushes off (m/s2): grows, so that he does not start like a machine
+var _punch := D28View.Punch.new()
+var _peek := 0.0             # Draft 28: metres the camera goes outwards from the wall his hand is on
 var _side := 0.5
 var _open := false
 var _jolt := 0.0
@@ -150,6 +154,7 @@ func begin(p: D22Palace, start: Vector3, look_yaw: float) -> void:
 		dive.begin(self)
 	limbs = D28Limbs.of(rig, body, D28Solid.TOUCH, D28Solid.STAND, _calm, func() -> Vector3: return facing * _speed)
 	D28Gaze.crowd(self, rig, _calm)
+	posture = D28Posture.of(rig, body, func() -> bool: return _calm() and not bent and not (gun and gun.carries()))
 	put(start, look_yaw)
 
 
@@ -248,6 +253,8 @@ func _physics_process(delta: float) -> void:
 	if not by_himself.is_empty():
 		_do(by_himself)
 		return
+	if limbs and limbs.mode == "":
+		_anticipate()
 	_look_for -= delta
 	if _look_for <= 0.0:
 		_look_for = 0.08
@@ -257,6 +264,21 @@ func _physics_process(delta: float) -> void:
 		cover.look_out()
 		_act_text.text = str(action.get("text", "JUMP"))
 		_act.modulate.a = 1.0 if not action.is_empty() else 0.3
+
+
+## Draft 28: his hand is on its way to the ledge, the ladder or the door before he gets there ([d28_touch] early: seconds).
+func _anticipate() -> void:
+	if not Config.has_value("d28_touch", "early") or not _calm() or bent or _speed < 0.6 or action.is_empty():
+		return
+	var p := D28Ring.place(self, action)
+	if p == Vector3.INF:
+		return
+	var to := (p - at) * Vector3(1, 0, 1)
+	var near := facing.dot(to.normalized()) * _speed
+	var t := (to.length() - R) / maxf(near, 0.01)
+	if near < 0.5 or t > float(Config.value("d28_touch", "early")):
+		return
+	limbs.reach_out(get_parent_node_3d().to_global(p), action["kind"] in ["vault", "climb"], 1.0 - clampf(t / float(Config.value("d28_touch", "early")), 0.0, 1.0) * 0.6)
 
 
 ## What he does without a press while he sprints straight at it: over a gap to a roof, a balcony or a
@@ -349,15 +371,24 @@ func _step_walk(delta: float) -> void:
 		want = want / length if run_on or push >= 1.0 else lerpf(calm, want if running else calm, push) / length if push > 0.0 else calm * maxf(length / D28Stick.f("walk_below"), 0.4) / length
 	if dodge:
 		want *= lerpf(1.0, D22Dodge._f("limp_run" if running else "limp_walk"), dodge.limps)
-	_speed = move_toward(_speed, want * way.length(), delta * (16.0 if quick else 14.0))
+	var goal := want * way.length()
+	if D28Posture.on():
+		_grip = move_toward(_grip, 16.0 if quick else 14.0, D28Posture.f("jerk") * delta) if goal > _speed + 0.05 else D28Posture.f("push_off")
+		_speed = move_toward(_speed, goal, delta * (_grip if goal > _speed else 16.0))
+	else:
+		_speed = move_toward(_speed, goal, delta * (16.0 if quick else 14.0))
+	var brakes := false
 	var clip := "pal/low" if bent else "idle"
 	if way.length() > 0.12:
 		var k := 1.0 - exp(-(9.0 if running else 11.0) * delta)
 		facing = Vector3.FORWARD.rotated(Vector3.UP, lerp_angle(atan2(-facing.x, -facing.z), atan2(-way.x, -way.z), k))
 		clip = ("pk/sprint" if fast or _speed > 6.0 else "hg/run") if running else "pal/creep" if bent else "walk"
+	elif D28Posture.on() and ground and _speed > 0.3 and not fighting:      # Draft 28: he needs a step to stop
+		_speed = move_toward(_speed, 0.0, delta * maxf(D28Posture.f("stop"), _speed / 0.16))
+		brakes = true
 	else:
 		_speed = 0.0
-	var go := way.normalized() * _speed
+	var go := (facing if brakes else way.normalized()) * _speed
 	if ground and go != Vector3.ZERO:
 		go = _mind_the_edge(go)
 	if dodge:
@@ -392,6 +423,8 @@ func _step_walk(delta: float) -> void:
 		rig.position = at
 		_land(fallen)
 		return
+	if fallen > 0.6:
+		D28Puff.at(self, body.global_position + Vector3.UP * 0.04, Vector3.UP, fallen > 1.5, false)
 	if fallen > 0.25:
 		touch_down(sqrt(2.0 * GRAVITY * fallen))
 	if gun and _speed < 0.3 and gun.blind_clip() != "":
@@ -456,6 +489,8 @@ static func step_sound(more := 1.0) -> void:
 func _land(fallen: float) -> void:
 	busy = true
 	var hard := fallen > _w("hard_from")
+	D28Puff.at(self, body.global_position + Vector3.UP * 0.04, Vector3.UP, true, false)
+	_punch.hit(1.0 if hard else 0.6)
 	rig.anim.speed_scale = 1.0
 	AudioCues.play("pk_land_heavy" if hard else "pk_roll", randf_range(0.93, 1.06))
 	noise.emit(at, _w("land_heard") * (1.6 if hard else 1.0))
@@ -858,6 +893,8 @@ func _jump(a: Dictionary) -> void:
 func jolt(much: float, pinch := 0.0) -> void:
 	_jolt_v += much * 22.0
 	_pinch = maxf(_pinch, pinch)
+	if much > 0.1:
+		_punch.hit(clampf(much * 2.5, 0.3, 1.0))
 
 
 # --- the camera ------------------------------------------------------------------------------------------------------
@@ -916,7 +953,9 @@ func _process(delta: float) -> void:
 	delta = minf(delta, 0.1)
 	_untouched += delta
 	var aim := gun.blend if gun else 0.0
-	if _untouched > _c("alone") and _speed > 0.5 and not busy and aim == 0.0:
+	if D28View.on() and (TouchControls.looking or bent or cover.on):      # (a thumb rests on the right side; he sneaks, peeks)
+		_untouched = 0.0
+	if _untouched > (D28View.f("recenter") if D28View.on() else _c("alone")) and _speed > 0.5 and not busy and aim == 0.0:
 		var off := wrapf(atan2(-facing.x, -facing.z) - yaw, -PI, PI)
 		if absf(off) < 2.4:
 			yaw += clampf(off * 1.6, -1.0, 1.0) * deg_to_rad(_c("follow")) * (2.0 if fast else 1.0) * delta
@@ -930,8 +969,15 @@ func _process(delta: float) -> void:
 	# From inside his own body outwards, so that it never starts behind a wall.
 	var from := at + Vector3.UP * minf(up, 1.3)
 	from += (_pivot - from) * _ball_way(from, _pivot - from)
-	_side = lerpf(_side, cover.side() if cover.on else _c("side"), 1.0 - exp(-5.0 * delta))
-	var side := turn.x * (lerpf(_side, gun.side(), aim) if gun else _side) * (1.0 - gun.pick_k if gun else 1.0)
+	var beside := _c("side")
+	if D28View.on():
+		var out := 0.0
+		if limbs:      # his hand is on a wall: the camera looks out past him
+			out = (float(limbs.hand[0]) - float(limbs.hand[1])) * D28View.f("peek") * (1.0 - limbs.brace) + signf(D28View.shoulder) * limbs.brace * D28View.f("peek")
+		_peek = lerpf(_peek, out, 1.0 - exp(-4.0 * delta))
+		beside = beside * D28View.shoulder + _peek
+	_side = lerpf(_side, cover.side() if cover.on else beside, 1.0 - exp(-5.0 * delta))
+	var side := turn.x * (lerpf(_side, gun.side() * (D28View.shoulder if D28View.on() and not cover.on else 1.0), aim) if gun else _side) * (1.0 - gun.pick_k if gun else 1.0)
 	from += side * _ball_way(from, side)
 	var all := Basis.from_euler(Vector3(pitch, yaw, 0))
 	var far := fast and running
@@ -959,7 +1005,12 @@ func _process(delta: float) -> void:
 	cam.basis = all * Basis(Vector3.BACK, _jolt * 0.16)
 	if gun and gun.recoil:
 		cam.basis *= Basis(Vector3.RIGHT, gun.recoil.nod())
-	_fov = lerpf(_fov, _c("fast_fov") if far or flying else _c("fov") + (_c("run_fov") if running else 0.0), 1.0 - exp(-4.0 * delta))
+	if D28View.on():
+		var knock := _punch.turn()
+		cam.basis *= Basis(Vector3.RIGHT, knock.x) * Basis(Vector3.BACK, knock.y)
+		_fov = lerpf(_fov, _c("fast_fov") if flying else _c("fov") + D28View.fov_add(clampf(_speed / 6.5, 0.0, 1.0) if running else 0.0, bent or _speed > 0.3 and not running), 1.0 - exp(-D28View.f("fov_quick") * delta))
+	else:
+		_fov = lerpf(_fov, _c("fast_fov") if far or flying else _c("fov") + (_c("run_fov") if running else 0.0), 1.0 - exp(-4.0 * delta))
 	cam.fov = _fov - _pinch
 	if aim > 0.0:
 		cam.fov = rad_to_deg(2.0 * atan(lerpf(tan(deg_to_rad(_fov / 2.0)), tan(deg_to_rad(gun.fov() / 2.0)), aim)))
@@ -982,6 +1033,7 @@ func _build_ui() -> void:
 	_act_text = _act.find_children("*", "Label", true, false)[0]
 	_run = _button(str(Config.value("d22_player", "sprint_text")), 140.0, Color(0.2, 0.5, 0.28), Vector2(-440, -200), func() -> void: pass)
 	_run.latch = bool(Config.value("d22_player", "sprint_stays"))
+	D28View.Swap.on_screen(ui)
 	hint = Label.new()
 	hint.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	hint.offset_top = 40

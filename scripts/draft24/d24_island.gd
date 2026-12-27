@@ -103,6 +103,7 @@ func build() -> void:
 	_sort_lamps()
 	_loose_pictures()
 	_moon()
+	D28World.build(self)
 	await routes.finish()
 	routes.join()
 	print("[D24Island] ready after %d ms: %d solid boxes, %d lamps, %d ladders, %d parkour spots, %d parking places, %d hiding places (d24_island.gd, d24_plan.gd; [d24_island])" % [Time.get_ticks_msec() - t0, boxes, lamps.size(), ladders.size(), spots.size(), parking.size(), hides.size()])
@@ -374,6 +375,9 @@ var _air_list: Array = []     # [size, middle], noted while it is built (_port)
 
 func _block(i: int) -> void:
 	var r := D24Plan.block(i)
+	if D28World.on("trims"):      # Draft 28: a curb along the road
+		for e: Array in _sides(r.grow(D24Plan.SETBACK - 0.08)):
+			_at("concrete", e[0], e[1], 0.16, e[2] * 2, 0.1, "in", false)
 	match D24Plan.kind(i):
 		"homes", "market", "safe":
 			_homes(i)
@@ -468,6 +472,8 @@ func _front(m: Vector3, out: Vector3, half: float, y: float, road: bool, shop: b
 		if door and n == 1:
 			_at(["door", "doorb", "doorg"][_rng.randi_range(0, 2)], p, out, 0.14, 1.0, 2.1, "out", false)
 			_at("trim", p + Vector3.UP * 2.1, out, 0.2, 1.3, 0.12, "in", false)
+			if D28World.on("trims"):
+				_at("iron", p + Vector3.UP * 0.16, out, 0.16, 0.92, 0.2, "in", false)      # (Draft 28: a kick plate)
 			_at("stone", p + out * 0.25, out, 0.5, 1.3, 0.16, "in", false)
 			if _rng.randf() < 0.6:
 				_out.box(["tin", "tinb", "tinr"][_rng.randi_range(0, 2)], s.abs() * 2.2 + out.abs() * 0.95 + Vector3.UP * 0.04, p + out * 0.45 + Vector3.UP * 2.62, Basis(s, 0.22 * (1.0 if true else 0.0)))

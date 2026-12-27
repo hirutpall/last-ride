@@ -245,15 +245,15 @@ static func edge(i: int) -> Array:
 func _make_mark() -> void:
 	var s := D18Shapes.new()
 	for k in 3:
-		s.box("m", Vector3(0.75, 0.13, 0.13), Vector3(-0.25, 0, k * 0.5), Basis(Vector3.UP, -0.8))
-		s.box("m", Vector3(0.75, 0.13, 0.13), Vector3(0.25, 0, k * 0.5), Basis(Vector3.UP, 0.8))
+		s.box("m", Vector3(0.75, 0.13, 0.13), Vector3(-0.25, 0, k * 0.5 - 0.5), Basis(Vector3.UP, 0.8))
+		s.box("m", Vector3(0.75, 0.13, 0.13), Vector3(0.25, 0, k * 0.5 - 0.5), Basis(Vector3.UP, -0.8))      # (Draft 28: their points to -z, they pointed backwards)
 	var glow := D18Shapes.material(Color(1.0, 0.78, 0.2), 0.5, 0.0, 3.0).duplicate() as StandardMaterial3D
 	glow.no_depth_test = true
 	var m := MeshInstance3D.new()
 	m.mesh = s.mesh({"m": glow})
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mark = Node3D.new()
-	m.rotation.x = -0.95  # (tilted up: from behind one sees that they are arrows)
+	m.rotation.x = 0.95  # (tilted up: from behind one sees that they are arrows)
 	_mark.add_child(m)
 	add_child(_mark)
 	# The light over the place outside, once a parachute is on his back.

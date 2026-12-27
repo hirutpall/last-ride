@@ -21,6 +21,7 @@ var _face_id := {}
 var _now := {}
 var _blink := 2.0
 var _twice := false
+var shut_hands := Vector2.ZERO  # Draft 28 (D27Grip): this hand (left, right) holds a wrist
 var open_hands := Vector2.ZERO  # Draft 28 (D28Limbs): this hand (left, right) lies on a wall, the fingers a little bent
 var _seconds := 0.0
 var _clip_was := "?"
@@ -28,6 +29,7 @@ var _shut := 0.3  # how far his fingers are closed
 var _bound := {}  # bone -> where the cloth was made for it (before _narrow)
 var _hangs := false
 var jacket: D28Jacket  # Draft 28: the suit jacket moves on its own (null: none)
+var flow: D28Flow      # Draft 28: Player 1: jacket and hair by the vertex shader (null: by bones)
 var _hang_down := 0.0  # 1: his arms hang close to him (_arms)
 
 
@@ -83,10 +85,12 @@ func _put_on(r: D4Rig, clothes: String, outfit_name: String) -> void:
 	for i in r.skeleton.get_bone_count():
 		c._bound[r.skeleton.get_bone_name(i)] = r.skeleton.get_bone_global_rest(i)
 	var end := "_low.res" if D19Detail.value("cloth_fine") < 0.5 else ".res"
-	c.suit = c._hang(load(DIR + c.kind + end))
-	c.head = c._hang(load(DIR + head_name() + end))
-	D27Swing.put(r, c.suit.mesh, outfit_name)
+	c.suit = c._hang(load(DIR + _file(c.kind) + end))
+	c.head = c._hang(load(DIR + _file(head_name()) + end))
 	jacket = D28Jacket.of(self)
+	flow = D28Flow.of(self)
+	D28Joints.of(self)
+	D27Swing.put(r, c.suit.mesh, outfit_name, flow != null and jacket != null)
 	for i in c.suit.mesh.get_blend_shape_count():
 		c._shape[str(c.suit.mesh.get_blend_shape_name(i))] = i
 	for i in c.head.mesh.get_blend_shape_count():
@@ -94,6 +98,11 @@ func _put_on(r: D4Rig, clothes: String, outfit_name: String) -> void:
 	for p in r._pieces:
 		if p != r.phone:
 			p.layers = 0
+
+
+## Draft 28: his own with better joints, if they are on (a friend keeps his).
+func _file(named: String) -> String:
+	return D28Joints.friend(named) if self is D27Friend else D28Joints.file(named)
 
 
 ## The file of this head.
@@ -159,16 +168,27 @@ func _hang(mesh: ArrayMesh) -> MeshInstance3D:
 	for i in mesh.get_surface_count():
 		if mesh.surface_get_name(i) == "":
 			continue  # (blood and dust: stain() and mark() give the look)
-		if mesh.has_meta("extra"):
-			mi.set_surface_override_material(i, _look(mesh.surface_get_name(i), true))
+		if mesh.surface_get_name(i) == "outfit":
+			mi.set_surface_override_material(i, D28Joints.outfit(kind))
+		elif mesh.has_meta("lid") and mesh.surface_get_name(i) in ["skin", "eyes"]:
+			mi.set_surface_override_material(i, D28Joints.skin() if mesh.surface_get_name(i) == "skin" else D28Joints.eyes(mesh))
+		elif mesh.has_meta("extra"):
+			mi.set_surface_override_material(i, _mine(_look(mesh.surface_get_name(i), true)))
 		elif SURFACES.has(mesh.surface_get_name(i)):
-			mi.set_surface_override_material(i, _look(mesh.surface_get_name(i), false))
+			mi.set_surface_override_material(i, _mine(_look(mesh.surface_get_name(i), false)))
 	return mi
 
 
 ## The material of one part of him: cloth, or skin, hair, eyes, metal.
 func _look(what: String, cloth: bool) -> Material:
 	return D28Jacket.sew(D27Real.cloth(what, kind), what if "suit" in kind else "") if cloth else _material(what)
+
+
+## Player 1's own: jacket and hair that the vertex shader moves (D28Flow).
+func _mine(m: Material) -> Material:
+	if self is D27Friend or m == null:
+		return m
+	return D28Flow.strands(m) if m == _material("hair") else D28Flow.jacket(m)
 
 
 ## [d25_hero] looks: kind -> [roughness, shine, strength of the relief].
@@ -228,7 +248,7 @@ static func _material(what: String) -> StandardMaterial3D:
 
 ## "blood" or "dust" of the crash on his clothes and (blood) on his face.
 func stain(what: String, i: int, color: Color) -> MeshInstance3D:
-	return _spot(kind + "_" + what, i, color, what == "blood")
+	return _spot(_file(kind) + "_" + what, i, color, what == "blood")
 
 
 ## "blood" or "bruise" on his face.
@@ -255,10 +275,11 @@ func skins() -> Array[MeshInstance3D]:
 
 ## The light mesh of a part (D20Trail, D20Cut).
 func low_mesh(part: MeshInstance3D) -> Mesh:
-	return load(DIR + (head_name() if part == head else kind) + "_low.res")
+	return load(DIR + _file(head_name() if part == head else kind) + "_low.res")
 
 
 static func speak(who: String, seconds: float) -> void:
+	D28Gaze.spoke(who, seconds if seconds > 0.0 else 3.0)
 	if D27Real.on("friends"):
 		D27Friend.says(who, seconds if seconds > 0.0 else 3.0)
 		D27Cast.talk(who, seconds if seconds > 0.0 else 3.0)
@@ -279,6 +300,8 @@ func _process_modification_with_delta(delta: float) -> void:
 		_arms(delta)
 	if jacket:
 		jacket.move(delta)
+	if flow:
+		flow.move(delta)
 	var cam := get_viewport().get_camera_3d()
 	if cam and cam.global_position.distance_to(rig.global_position) > float(_h("face_far")):
 		return
@@ -324,7 +347,7 @@ func _blow(delta: float) -> void:
 	_clock += delta
 	_wind = lerpf(_wind, clampf(speed / 9.0, 0.0, 1.0), 1.0 - exp(-5.0 * delta))
 	var w := _wind * float(D27Real.v("tail") if suit.mesh.has_meta("extra") else _h("tail")) * (0.65 + 0.35 * sin(_clock * 17.0) + 0.15 * sin(_clock * 41.0))
-	suit.set_blend_shape_value(_shape["tail"], w if w > 0.01 else 0.0)
+	suit.set_blend_shape_value(_shape["tail"], w if w > 0.01 and (flow == null or jacket == null) else 0.0)
 
 
 func _to(what: String, w: float, speed: float, delta: float) -> void:
@@ -396,8 +419,19 @@ func _hands(delta: float) -> void:
 		_shut = by[fits]
 	var w := _shut
 	var holds := _held()
-	_to("fist_l", 1.0 if holds.x > 0.0 else lerpf(w, 0.16, open_hands.x), 6.0, delta)
-	_to("fist_r", 1.0 if holds.y > 0.0 else lerpf(w, 0.16, open_hands.y), 6.0, delta)
+	if _face_id.has("flat_l"):      # Draft 28 (D28Joints): soft curl in peace, flat on a wall, a fist in a fight
+		var own := Vector2(1.0 if holds.x > 0.0 else 0.0, 1.0 if holds.y > 0.0 else 0.0)
+		for k in 2:
+			var e := ["l", "r"][k] as String
+			var tight := maxf(own[k], shut_hands[k] * 0.6) if own[k] > 0.0 or shut_hands[k] > 0.0 else 0.0
+			var flat := open_hands[k] * (1.0 - tight)
+			var calm := w <= 0.45
+			_to("flat_" + e, flat, 7.0, delta)
+			_to("relax_" + e, w * 1.15 * (1.0 - flat) if calm and tight == 0.0 else 0.0, 5.0, delta)
+			_to("fist_" + e, tight if tight > 0.0 else 0.0 if calm else w * (1.0 - flat), 7.0, delta)
+		return
+	_to("fist_l", 1.0 if holds.x > 0.0 else lerpf(lerpf(w, 0.16, open_hands.x), 0.6, shut_hands.x), 6.0, delta)
+	_to("fist_r", 1.0 if holds.y > 0.0 else lerpf(lerpf(w, 0.16, open_hands.y), 0.6, shut_hands.y), 6.0, delta)
 
 
 ## Which hand holds something: (left, right).

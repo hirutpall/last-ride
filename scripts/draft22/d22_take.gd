@@ -40,6 +40,10 @@ func begin(w: D22Watch) -> void:
 	var m := D22Marks.new()
 	m.take = self
 	walk.ui.add_child(m)
+	if D28Ring.on():
+		var r := D28Ring.new()
+		r.take = self
+		add_child(r)
 
 
 func _physics_process(delta: float) -> void:

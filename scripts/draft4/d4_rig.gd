@@ -160,6 +160,8 @@ func current() -> String:
 
 func _ready() -> void:
 	D19Look.shadow(self, Vector2(0.42, 0.42))  # Draft 19 M7
+	add_to_group(D28Gaze.RIGS)
+	D28Apart.of(self)  # Draft 28: nobody inside somebody else
 	if anim and anim.current_animation == "":
 		play("idle")
 

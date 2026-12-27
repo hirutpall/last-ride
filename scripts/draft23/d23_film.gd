@@ -55,6 +55,7 @@ var _ran := false        # he has held it once
 var _shot := -1
 var _was_at := Vector3.INF
 var _was_slow := false
+var _clasps := {}         # who holds whose hand now
 var _fresh := false      # the first moment of a step
 var section := "d23_event1"  # its words and times in the config
 
@@ -128,8 +129,20 @@ func add_man(who: String, rig: D4Rig) -> void:
 	men[who] = m
 
 
+## The name under which he speaks (D28Gaze: who looks at whom).
+func said_by(m: Man) -> String:
+	return str(m.node.get_meta("said", ""))
+
+
+func _cast() -> Array:
+	if not running:
+		return []
+	return men.values().filter(func(m: Man) -> bool: return m.node.visible).map(func(m: Man) -> D4Rig: return m.rig)
+
+
 func play_from(named := "") -> void:
 	running = true
+	D28Gaze.scene(self, _cast)
 	_hard = true
 	cam.make_current()
 	_skip.visible = true
@@ -153,6 +166,9 @@ func fade(to: float, seconds: float) -> void:
 func say(who: String, text: String, seconds: float) -> void:
 	_line.text = "%s:  %s" % [who, text] if who != "" else text
 	_line_left = seconds
+	for m: Man in men.values():
+		if m.node.visible and said_by(m) == who:
+			D28Gaze.voice = m.rig
 	D25Hero.speak(who, clampf(text.length() * 0.06, 0.8, maxf(seconds, 0.8)))
 
 
@@ -391,10 +407,40 @@ func _place(at: float) -> void:
 	for h: Array in b.get("holds", []):
 		if at >= h[0] and at < h[1]:
 			var a: Man = men[h[2]]
-			a.node.position += to_local(bone(h[4], h[5])) - to_local(bone(h[2], h[3]))
+			var step := to_local(bone(h[4], h[5])) - to_local(bone(h[2], h[3]))
+			if D28Apart.on() and D27Grip.on() and str(h[3]).ends_with("Hand") and str(h[5]).ends_with("Hand"):
+				step += _clasp(h)
+			a.node.position += step
+	_let_go(b.get("holds", []), at)
 	if b.has("each"):
 		(b["each"] as Callable).call(at)
 	_film(b["cam"], at, float(b["secs"]))
+
+
+## Hand in hand (Draft 28): not one hand inside the other, each takes the other one's wrist. How far his own wrist is from it.
+func _clasp(h: Array) -> Vector3:
+	var a := (men[h[2]] as Man).rig
+	var z := (men[h[4]] as Man).rig
+	var mine := str(h[3]).trim_suffix("Hand")
+	var his := str(h[5]).trim_suffix("Hand")
+	var key := "%s %s %s %s" % [h[2], mine, h[4], his]
+	if not _clasps.has(key):
+		_clasps[key] = [a, mine, z, his]
+		D27Grip.clasp(a, mine, z, his, 0.02 if _hard else 0.12)
+	var line := bone(h[4], his + "ForeArm").direction_to(bone(h[4], h[5]))
+	return global_basis.inverse() * D27Grip.apart(a, mine, his, line)
+
+
+func _let_go(holds: Array, at: float) -> void:
+	for key: String in _clasps.keys():
+		var yes := false
+		for h: Array in holds:
+			yes = yes or (at >= h[0] and at < h[1] and key == "%s %s %s %s" % [h[2], str(h[3]).trim_suffix("Hand"), h[4], str(h[5]).trim_suffix("Hand")])
+		if not yes:
+			var c: Array = _clasps[key]
+			D27Grip.of(c[0]).let_go(c[1], 0.12)
+			D27Grip.of(c[2]).let_go(c[3], 0.12)
+			_clasps.erase(key)
 
 
 func _walk(m: Man, path: Array, at: float) -> void:

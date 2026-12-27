@@ -628,6 +628,8 @@ func aim(yes: bool) -> void:
 		return
 	if not can_aim() and not (shield and shield.guard):
 		return
+	if watch.katana:
+		watch.katana.make_way()      # (the gun: the katana goes to his hip)
 	aiming = true
 	walk.running = false
 	walk.fast = false
@@ -681,7 +683,7 @@ func _pop_out() -> void:
 			if not walk._fits(p + c.normal * 0.03) or walk._floor(p, 0.4, 0.4) == -INF:
 				break
 			if c._wall(p).is_empty():
-				var q := p + r * s * 0.28
+				var q := p + r * s * (_corner_step())
 				if walk._fits(q + c.normal * 0.03) and walk._floor(q, 0.4, 0.4) > -INF and (end == Vector3.INF or q.distance_to(walk.at) < end.distance_to(walk.at)):
 					end = q
 					_home_side = s
@@ -695,6 +697,11 @@ func _pop_out() -> void:
 	walk.busy = false
 
 
+## How far past the edge his feet go; the rest he leans.
+func _corner_step() -> float:
+	return D22Cover._m("corner_step") if walk.posture and D22Cover.more() else 0.28
+
+
 func _back_in() -> void:
 	var to := _home
 	_home = Vector3.INF
@@ -703,7 +710,7 @@ func _back_in() -> void:
 	walk.busy = true
 	walk.rig.play(walk.cover._clip(true))
 	walk.cover._turn(0.12)
-	await walk._glide(to, 0.16, 0.0)
+	await walk._glide(to, D22Cover._m("back_seconds") if D22Cover.more() else 0.16, 0.0)
 	walk.busy = false
 
 
@@ -777,6 +784,11 @@ func fov() -> float:
 	return _f("shield_fov") if shield and shield.guard else _f("fov")
 
 
+## Draft 28: a gun is in his hand now.
+func carries() -> bool:
+	return _gun != null and is_instance_valid(_gun) and (_gun as Node3D).visible
+
+
 ## How far turning is slowed down while he aims.
 func calm() -> float:
 	return lerpf(1.0, _f("drag"), blend)
@@ -788,6 +800,8 @@ func step(delta: float, wish: Vector3) -> void:
 	walk.rig.rotation.y = lerp_angle(walk.rig.rotation.y, walk.yaw, 1.0 - exp(-30.0 * delta / maxf(Engine.time_scale, 0.05)))
 	walk.facing = Vector3.FORWARD.rotated(Vector3.UP, walk.yaw)
 	var held: bool = shield != null and shield.guard != null
+	if walk.posture and not held and D22Cover.more():
+		_lean_out()
 	if walk.cover.on and not held:
 		walk.body.velocity = Vector3.ZERO
 		walk.rig.position = walk.at
@@ -820,6 +834,33 @@ func step(delta: float, wish: Vector3) -> void:
 		_play("pal/aim_go", forward * _speed / float(D22Moves.PACE["aim_go"]))
 	else:
 		_play(D22Moves.aim_clip(walk.pitch, true), 1.0)
+
+
+var _edge := 0.0      # which way it is free, looked for a few times a second
+var _edge_t := 0
+
+## Draft 28: he aims beside the edge of a wall: head and chest lean out past it.
+func _lean_out() -> void:
+	var left := Vector3.UP.cross(walk.facing).normalized()
+	if walk.cover.on:
+		if _home != Vector3.INF:
+			walk.posture.lean_out(signf((walk.cover.right() * walk.cover._along * _home_side).dot(left)))
+		return
+	_edge_t += 1
+	if _edge_t % 5 == 0:
+		_edge = 0.0
+		var d := walk.facing
+		var shut := [false, false, false]
+		for i in 3:
+			var from := walk.at + Vector3.UP * 1.35 + left * (i - 1) * 0.42
+			shut[i] = not walk._ray(from, from + d * 1.5).is_empty()
+		if shut[1] or shut[0] != shut[2]:
+			if shut[0] and not shut[2]:
+				_edge = 1.0
+			elif shut[2] and not shut[0]:
+				_edge = -1.0
+	if _edge != 0.0 and _speed < 0.8:
+		walk.posture.lean_out(_edge)
 
 
 func _play(clip: String, speed: float) -> void:
@@ -876,7 +917,12 @@ func _process(delta: float) -> void:
 	var re := D22Reload.of(walk.rig)
 	if re.on and re.kind == "player" and (walk.scoped or not walk.visible or walk.busy and not aiming and not walk.cover.on) and not picking:
 		re.stop()
-	_gun.visible = not thrown and (re.on and re.kind == "player" or _throws or aiming or rush != null and rush.solo or _blind > 0.0 or watch.shootout != null and walk.visible)
+	var sword := watch.katana != null and watch.katana.takes_over()     # Draft 28: no gun in his hand while he wears the katana
+	if sword and re.on and re.kind == "player":
+		re.stop()
+	if watch.katana:
+		_shoot.visible = has and not sword
+	_gun.visible = not sword and not thrown and (re.on and re.kind == "player" or _throws or aiming or rush != null and rush.solo or _blind > 0.0 or watch.shootout != null and walk.visible)
 	re.fire = _blind > 0.0
 	if aiming:
 		re.aim_at = watch.to_global(target["at"] if target.has("at") else walk.cam.position - walk.cam.basis.z * 30.0)
@@ -1476,6 +1522,8 @@ func shoot_lamp(i: int) -> void:
 
 func shoot() -> void:
 	if rush and rush.counter():
+		return
+	if watch.katana and watch.katana.takes_over() and not aiming:
 		return
 	if not has or _wait > 0.0 or walk.scoped or not walk.ui.visible or bullet and bullet.on:
 		return

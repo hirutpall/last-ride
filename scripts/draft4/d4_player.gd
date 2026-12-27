@@ -178,6 +178,7 @@ func _ready() -> void:
 	D18Suit.dress(rig)  # Draft 18: the navy suit, if he bought it
 	add_child(rig)
 	rig.play("fight_idle")
+	D28Posture.of(rig, self, func() -> bool: return fight != null and fight.over and weapon == null)
 	if D20Contact.on():
 		contact = D20Contact.of(self)
 
@@ -417,7 +418,10 @@ func _process_free(delta: float) -> void:
 		return
 	if parkour and parkour.on_run(dir, running, delta):
 		return  # Draft 20: he sprints, or goes over something
-	velocity = dir.normalized() * (_n.run_speed if running else _n.walk_speed) if dir.length() > 0.05 else Vector3.ZERO
+	if fight and dir.length() > 0.05:
+		dir = D28View.drawn_to(dir, global_position, fight.drivers.filter(func(d: Node3D) -> bool: return not d.is_down() and not d.is_out()))
+	var goes: Vector3 = dir.normalized() * (_n.run_speed if running else _n.walk_speed) if dir.length() > 0.05 else Vector3.ZERO
+	velocity = velocity.move_toward(goes, D28Posture.f("fight_push") * delta) if D28Posture.on() else goes
 	if dir.length() > 0.05:
 		var yaw := atan2(-dir.x, -dir.z)
 		rotation.y = lerp_angle(rotation.y, yaw, clampf(_n.turn_speed * delta, 0.0, 1.0))
@@ -1254,6 +1258,9 @@ func _defeat() -> void:
 ## finisher already playing finishes, then he stands.
 func stand_down() -> void:
 	_buffered_attack = false
+	var how := rig.skeleton.get_node_or_null("Posture") as D28Posture
+	if how:
+		how.wind_down()
 	if state != State.FINISHER and state != State.DEFEATED:
 		_end_counter()
 

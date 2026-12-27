@@ -60,7 +60,11 @@ func _on_strike_landed(driver: Node3D, heavy: bool) -> void:
 		return
 	var part := "spine" if driver.last_reaction == "hit_body" else "head"
 	var met: D20Contact = fight.player.contact
-	hit_at(met.point if met and met.point != Vector3.INF and met._who == driver else _contact(driver, part, fight.player), heavy)
+	var at: Vector3 = met.point if met and met.point != Vector3.INF and met._who == driver else _contact(driver, part, fight.player)
+	hit_at(at, heavy)
+	D28Puff.at(self, at, fight.player.global_position.direction_to(driver.global_position), heavy)
+	if camera and heavy:
+		camera.punch.hit(1.0)
 	if heavy:
 		freeze()
 
@@ -202,6 +206,7 @@ static func _glow_texture() -> GradientTexture2D:
 
 func _on_counter_strike(_driver: Node3D) -> void:
 	if camera:
+		camera.punch.hit(0.7)
 		camera.push()
 
 

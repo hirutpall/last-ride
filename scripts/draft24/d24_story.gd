@@ -267,6 +267,10 @@ func _offer() -> Dictionary:
 	return {}
 
 
+func said_by(m: Man) -> String:
+	return _name(str(men.find_key(m)))
+
+
 static func _name(who: String) -> String:
 	return str((Config.value("d24_story", "names") as Dictionary).get(who, ""))
 

@@ -67,6 +67,7 @@ func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_dir
 	hud.dash_pressed.connect(player.dash)
 	hud.counter_pressed.connect(player.counter)
 	hud.touch.look_dragged.connect(camera.add_look)
+	D28View.Swap.on_screen(hud.touch)
 	hud.restart_pressed.connect(func() -> void: restart_requested.emit())
 	impact = D4Impact.new()
 	add_child(impact)

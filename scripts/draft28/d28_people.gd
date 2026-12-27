@@ -84,6 +84,8 @@ func _physics_process(delta: float) -> void:
 			continue
 		var who: Node3D = e[1]
 		var to := who.global_position
+		if D28Aside.on() and not who is D22Sentry:      # (he makes room: his capsule goes with him)
+			to += D28Aside.ask(who, at, body.get_real_velocity())
 		a.global_position = to
 		var gap := Vector2(to.x - at.x, to.z - at.z).length()
 		var touch := D28Solid.f("wide") + _wide()

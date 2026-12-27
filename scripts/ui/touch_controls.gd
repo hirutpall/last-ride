@@ -13,6 +13,8 @@ signal look_dragged(relative: Vector2)
 const STICK_AREA_SIZE := 380.0
 const STICK_RADIUS := 130.0
 const KNOB_SIZE := 110.0
+static var looking := false   # Draft 28: a finger rests on the right side now
+
 const MOUSE_ID := -100  # stands for "the mouse" next to real touch indexes
 
 ## Stick direction: x = right, y = down (forward is y < 0). Length 0..1.
@@ -61,12 +63,21 @@ func _ready() -> void:
 	_stick_area.add_child(_knob)
 	_reset_stick()
 	TouchFingers.watch(self)
+	if _floats():      # Draft 28: a bigger field, the stick is wherever the thumb lands in it
+		_stick_area.offset_left = 0.0
+		_stick_area.offset_bottom = 0.0
+		_stick_area.offset_right += float(Config.value("d28_float", "wider"))
+		_stick_area.offset_top -= float(Config.value("d28_float", "higher"))
+		_home = Vector2(40.0, float(Config.value("d28_float", "higher"))) + Vector2.ONE * STICK_AREA_SIZE / 2.0
+		_reset_stick()
 
 
 ## Draft 27: the stick follows the finger that really is on the screen (TouchFingers): a thumb that
 ## stayed on it while the controls were hidden steers again at once, and one that was lifted
 ## unnoticed lets go.
 func _process(_delta: float) -> void:
+	if is_visible_in_tree():
+		looking = _look_touch != -1
 	if _stick_touch != -1 and not TouchFingers.is_down(_stick_touch):
 		_stick_touch = -1
 		_reset_stick()
@@ -78,6 +89,7 @@ func _process(_delta: float) -> void:
 		for id: int in TouchFingers.down:
 			if id != _look_touch and _stick_area.get_global_rect().has_point(TouchFingers.down[id][0]):
 				_stick_touch = id
+				_land(TouchFingers.down[id][0] - _stick_area.get_global_rect().position)
 				break
 	if _stick_touch != -1 and TouchFingers.down.has(_stick_touch):
 		_move_stick(TouchFingers.down[_stick_touch][1] - _stick_area.get_global_rect().position)
@@ -101,6 +113,7 @@ func _on_stick_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed and _stick_touch == -1:
 			_stick_touch = event.index
+			_land(event.position)
 			_move_stick(event.position)
 		elif not event.pressed and event.index == _stick_touch:
 			_stick_touch = -1
@@ -110,6 +123,7 @@ func _on_stick_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed and _stick_touch == -1:
 			_stick_touch = MOUSE_ID
+			_land(event.position)
 			_move_stick(event.position)
 		elif not event.pressed and _stick_touch == MOUSE_ID:
 			_stick_touch = -1
@@ -143,8 +157,25 @@ func _is_emulated_mouse(event: InputEvent) -> bool:
 	return (event is InputEventMouse) and event.device == InputEvent.DEVICE_ID_EMULATION
 
 
+## Draft 28 ([d28_float]): the stick's middle jumps under the thumb; while nobody touches it, it waits in its corner.
+static func _floats() -> bool:
+	return Config.has_value("d28_float", "enabled") and bool(Config.value("d28_float", "enabled"))
+
+
+var _home := Vector2.ONE * STICK_AREA_SIZE / 2.0
+var _origin := Vector2.ONE * STICK_AREA_SIZE / 2.0
+
+func _land(at: Vector2) -> void:
+	if not _floats():
+		return
+	var room := _stick_area.size
+	var edge := STICK_RADIUS * 0.75
+	_origin = Vector2(clampf(at.x, edge, maxf(room.x - edge * 0.5, edge)), clampf(at.y, edge * 0.5, maxf(room.y - edge, edge)))
+	_stick_base.position = _origin - Vector2.ONE * STICK_RADIUS
+
+
 func _move_stick(local_position: Vector2) -> void:
-	var centre := Vector2.ONE * STICK_AREA_SIZE / 2.0
+	var centre := _origin
 	var offset := (local_position - centre).limit_length(STICK_RADIUS)
 	move_vector = offset / STICK_RADIUS
 	_knob.position = centre + offset - Vector2.ONE * KNOB_SIZE / 2.0
@@ -152,8 +183,10 @@ func _move_stick(local_position: Vector2) -> void:
 
 func _reset_stick() -> void:
 	move_vector = Vector2.ZERO
+	_origin = _home
 	if _knob:
-		_knob.position = Vector2.ONE * (STICK_AREA_SIZE - KNOB_SIZE) / 2.0
+		_stick_base.position = _home - Vector2.ONE * STICK_RADIUS
+		_knob.position = _home - Vector2.ONE * KNOB_SIZE / 2.0
 
 
 func _make_circle(diameter: float, color: Color) -> Panel:

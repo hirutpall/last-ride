@@ -163,7 +163,12 @@ func _clear_roof() -> void:
 		rig.play("cap/tired", 0.9 + 0.07 * n, 0.25 * n)
 
 
+func _cast() -> Array:
+	return five.map(func(e: Array) -> D4Rig: return e[1]) + men + ([boss_man] if boss_man else [])
+
+
 func _make_people() -> void:
+	D28Gaze.scene(self, _cast)
 	var names: int = int(_k("men"))
 	for i in names:
 		var r := hitman(i)

@@ -70,6 +70,7 @@ func play(d: D20Duel) -> void:
 	session = d.session
 	player = session.player
 	boss = d.boss
+	D28Gaze.scene(self, _eyes)
 	running = true
 	_last_us = Time.get_ticks_usec()
 	_build_ui()
@@ -220,6 +221,15 @@ func _on(r: D4Rig, joint: String, right: float, up: float, ahead: float) -> Call
 		return sk.global_transform * (sk.get_bone_global_pose(bone).origin + turn * Vector3(-right, up, ahead))
 
 
+func _eyes() -> Dictionary:
+	if not running or not is_instance_valid(boss) or not is_instance_valid(player):
+		return {}
+	var out := {player.rig: boss.rig, boss.rig: player.rig}
+	if arjun and is_instance_valid(arjun):
+		out[_rig_of(arjun)] = boss.rig
+	return out
+
+
 func _hands_off() -> void:
 	for r: D4Rig in [player.rig, boss.rig, _rig_of(arjun) if arjun else null]:
 		if r and D27Grip.on():
@@ -301,8 +311,8 @@ func _beat_him() -> void:
 	AudioCues.play("dash_whoosh")
 	_slide(player, Vector3(0, 0, FAR - 1.35), Vector3(0, 0, FAR - 0.8), 0.18)
 	var mine := D27Grip.of(player.rig)
-	mine.hold("Left", _on(boss.rig, "head", 0.09, 0.13, 0.0), 0.18)      # his hair, both hands
-	mine.hold("Right", _on(boss.rig, "head", -0.09, 0.13, 0.0), 0.18)
+	mine.hold("Left", _on(boss.rig, "head", 0.16, 0.05, 0.04), 0.18, 0.08, boss.rig, Vector3(0, 0.6, -0.8))      # his hair, both hands
+	mine.hold("Right", _on(boss.rig, "head", -0.16, 0.05, 0.04), 0.18, 0.08, boss.rig, Vector3(0, 0.6, -0.8))
 	_film(func(t: float) -> Array:  # close on the hands that take his head
 		return [_stage * Vector3(0.95 - t * 0.2, 1.62, FAR - 0.55 + t * 0.1), _head(boss.rig) + _stage.basis * Vector3(0, -0.02, -0.12), 42.0, -7.0])
 	await _pass(0.18)
@@ -319,7 +329,7 @@ func _beat_him() -> void:
 		mine.let_go("Right", 0.06)
 		D22Hands.pose(player.rig, 1, "fist")
 		await _pass(maxf(at - now - 0.09, 0.0))
-		mine.strike("Right", _on(boss.rig, "head", 0.02, 0.05, 0.1), 0.085, 0.04)   # the fist in his face
+		mine.strike("Right", _on(boss.rig, "head", 0.02, 0.05, 0.14), 0.085, 0.04, boss.rig)   # the fist in his face
 		await _pass(minf(0.09, at - now))
 		if not running:
 			return
@@ -426,7 +436,7 @@ func _drag() -> void:
 	boss.rig.play("qte/dragged", 1.0, 0.0)
 	var mine := D27Grip.of(player.rig)
 	mine.let_go("Left", 0.1)   # (that arm swings as he walks)
-	mine.hold("Right", _on(boss.rig, "chest", 0.02, 0.2, 0.04), 0.12)    # behind him, by the collar
+	mine.hold("Right", _on(boss.rig, "chest", 0.02, 0.2, 0.12), 0.12, 0.09, boss.rig)    # behind him, by the collar
 	var from := FAR - 0.9
 	var to := 1.15
 	var long := (from - to) / _f("drag_speed")
@@ -455,8 +465,8 @@ func _drag() -> void:
 	_put(boss, _B, _P)
 	player.rig.play("qte/hold", 1.0, 0.0)
 	boss.rig.play("qte/held", 1.0, 0.0)
-	mine.hold("Left", _on(boss.rig, "chest", 0.08, 0.16, 0.12), 0.05)
-	mine.hold("Right", _on(boss.rig, "chest", -0.08, 0.16, 0.12), 0.05)
+	mine.hold("Left", _on(boss.rig, "chest", 0.08, 0.14, 0.2), 0.05, 0.09, boss.rig)
+	mine.hold("Right", _on(boss.rig, "chest", -0.08, 0.14, 0.2), 0.05, 0.09, boss.rig)
 	AudioCues.play("hit_cloth")
 	_shake = 0.04
 	_film(func(s: float) -> Array:  # past his ear on Player 1, the drop behind
@@ -498,7 +508,10 @@ func _throw() -> void:
 	if arjun:
 		_put(arjun, _A, _B)
 		_rig_of(arjun).play("qte/catch", 1.0, 0.0)
-		D27Grip.of(_rig_of(arjun)).hold("Right", _on(boss.rig, "r_wrist", 0, 0, 0), 0.05, 0.07)
+		if D28Apart.on():
+			D27Grip.wrist(_rig_of(arjun), "Right", boss.rig, "Right", 0.05)
+		else:
+			D27Grip.of(_rig_of(arjun)).hold("Right", _on(boss.rig, "r_wrist", 0, 0, 0), 0.05, 0.07)
 	AudioCues.play("blade_catch")
 	AudioCues.play("fin_grab")
 	_shake = 0.05
@@ -514,19 +527,21 @@ func _throw() -> void:
 		return
 	# Both take him.
 	_knife.queue_free()
-	_put(player, Vector3(0.42, 0, 1.0), Vector3(0.0, 0, 0.0))
+	var wide := D28Apart.on()     # (Draft 28: beside him, not in him and not in each other)
+	_put(player, Vector3(0.62, 0, 0.92) if wide else Vector3(0.42, 0, 1.0), Vector3(0.36, 0, 0.0) if wide else Vector3.ZERO)
 	if arjun:
-		_put(arjun, Vector3(-0.55, 0, 1.05), Vector3(-0.1, 0, 0.0))
+		_put(arjun, Vector3(-0.62, 0, 0.95) if wide else Vector3(-0.55, 0, 1.05), Vector3(-0.36 if wide else -0.1, 0, 0.0))
 		_rig_of(arjun).play("qte/heave", 1.0, 0.0)
 	player.rig.play("qte/heave", 1.0, 0.0)
 	boss.rig.play("qte/thrown", 1.0, 0.0)
-	var mine := D27Grip.of(player.rig)     # collar and belt, one side each, until he is out of their hands
-	mine.hold("Left", _on(boss.rig, "chest", 0.1, 0.12, 0.1), 0.1)
-	mine.hold("Right", _on(boss.rig, "spine", 0.13, 0.02, 0.1), 0.1)
+	var mine := D27Grip.of(player.rig)     # collar and belt, one side each (the side next to him), until he is out of their hands
+	var q := -1.0 if wide else 1.0
+	mine.hold("Left", _on(boss.rig, "chest", 0.14 * q, 0.1, 0.16), 0.1, 0.09, boss.rig)
+	mine.hold("Right", _on(boss.rig, "spine", 0.2 * q, 0.02, 0.12), 0.1, 0.09, boss.rig)
 	if arjun:
 		var his := D27Grip.of(_rig_of(arjun))
-		his.hold("Right", _on(boss.rig, "chest", -0.1, 0.12, 0.1), 0.1)
-		his.hold("Left", _on(boss.rig, "spine", -0.13, 0.02, 0.1), 0.1)
+		his.hold("Right", _on(boss.rig, "chest", -0.14 * q, 0.1, 0.16), 0.1, 0.09, boss.rig)
+		his.hold("Left", _on(boss.rig, "spine", -0.2 * q, 0.02, 0.12), 0.1, 0.09, boss.rig)
 	AudioCues.play("grab_grunt")
 	_film(func(s: float) -> Array:  # from outside: the roof, the two, and he comes over
 		var him := boss.global_position + Vector3.UP * 0.4
@@ -534,12 +549,12 @@ func _throw() -> void:
 		him = two + (him - two).limit_length(2.4)   # (not after him into the empty sky: the two at the wall stay in the picture)
 		return [_stage * Vector3(3.7 - s * 0.25, 2.5 + s * 0.12, -3.9), two.lerp(him, smoothstep(0.5, 1.2, s) * 0.85), 60.0, -6.0])
 	_fly_over()
-	await _pass(0.6)
+	await _pass(0.5 if wide else 0.6)
 	for r: D4Rig in [player.rig, _rig_of(arjun) if arjun else null]:
 		if r:
 			for side: String in ["Left", "Right"]:
-				D27Grip.of(r).let_go(side, 0.08)
-	await _pass(0.12)
+				D27Grip.of(r).let_go(side, 0.05 if wide else 0.08)
+	await _pass(0.22 if wide else 0.12)
 	AudioCues.play("fin_throw_whoosh")
 	AudioCues.play("driver_death", 0.85)
 	D17GameSpeed.slow("d20_qte", _f("moment"))

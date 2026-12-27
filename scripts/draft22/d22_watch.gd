@@ -48,6 +48,10 @@ func begin(w: D22Walk) -> void:
 	walk = w
 	palace = w.palace
 	walk.noise.connect(hear)
+	D28Senses.walk(self)
+	fight_over.connect(func(won: bool) -> void:
+		if won and walk.posture:
+			walk.posture.wind_down())
 	await _plan_rounds()
 	take = D22Take.new()
 	add_child(take)

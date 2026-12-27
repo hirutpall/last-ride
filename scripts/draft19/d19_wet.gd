@@ -88,6 +88,11 @@ func _wet_of(from: Material, skins: Array, made: Dictionary) -> Material:
 			made[from] = from.duplicate()
 			(made[from] as ShaderMaterial).set_shader_parameter("wet", 1.0)
 		return made[from]
+	if from is ShaderMaterial and from.has_meta("wet"):      # Draft 28: skin (D28Joints)
+		if not made.has(from):
+			made[from] = from.duplicate()
+			(made[from] as ShaderMaterial).set_shader_parameter("wet", 1.0)
+		return made[from]
 	var old := from as StandardMaterial3D
 	if old == null or old.metallic >= 0.3 or old.emission_enabled or old.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 		return null

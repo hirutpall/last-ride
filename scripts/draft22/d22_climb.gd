@@ -47,9 +47,9 @@ func begin(w: D22Watch, s: D22Story) -> void:
 	_make_lift()
 	_make_guard()
 	var m := D18Shapes.new()
-	for k in 2:  # two arrows one behind the other
-		m.box("m", Vector3(0.4, 0.09, 0.09), Vector3(-0.13, 0, k * 0.3), Basis(Vector3.UP, -0.8))
-		m.box("m", Vector3(0.4, 0.09, 0.09), Vector3(0.13, 0, k * 0.3), Basis(Vector3.UP, 0.8))
+	for k in 2:  # two arrows one behind the other, their points to -z (Draft 28: they pointed backwards)
+		m.box("m", Vector3(0.4, 0.09, 0.09), Vector3(-0.13, 0, k * 0.3 - 0.15), Basis(Vector3.UP, 0.8))
+		m.box("m", Vector3(0.4, 0.09, 0.09), Vector3(0.13, 0, k * 0.3 - 0.15), Basis(Vector3.UP, -0.8))
 	_mark = MeshInstance3D.new()
 	_mark.mesh = m.mesh({"m": D18Shapes.material(Color(1.0, 0.78, 0.2), 0.5, 0.0, 3.5)})
 	_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -102,11 +102,28 @@ func _process(delta: float) -> void:
 		if how == "in" or absf(walk.at.x - D22Tower.AT.x) < D22Tower.OUT and absf(walk.at.z - D22Tower.AT.z) < D22Tower.OUT:
 			next += 1
 			return
-	var p := start(next)
-	var d := heading(next)
-	_mark.visible = p.distance_to(walk.at) < 22.0 and (next > 0 or story == null or story.at_tower())
-	_mark.position = p + Vector3.UP * 1.0 + d * (0.25 * sin(_t * 5.0))
-	_mark.rotation.y = atan2(-d.x, -d.z)
+	var n := _shown_move()
+	var p := start(n)
+	var d := heading(n)
+	var how_ := str(D22Tower.ROUTE[n][0])
+	# How it is tilted: up a wall nearly straight up, down it down, else a little up (so that one sees it from behind).
+	var tilt := 1.25 if how_ in ["boost", "boost2", "hand", "run", "chimney", "roof"] else -1.1 if how_ == "down" else 0.45
+	_mark.visible = p.distance_to(walk.at) < 22.0 and absf(p.y - walk.at.y) < H * 1.6 and (next > 0 or story == null or story.at_tower())
+	var way := d * cos(tilt) + Vector3.UP * sin(tilt)
+	_mark.position = p + Vector3.UP * 1.25 + d * 0.55 + way * (0.16 * sin(_t * 5.0))
+	_mark.rotation = Vector3(tilt, atan2(-d.x, -d.z), 0)
+
+
+## The move to show: the next one; has he dropped below it, the one that leads up again from where he is.
+func _shown_move() -> int:
+	var y := walk.at.y / H
+	if y > float(D22Tower.ROUTE[next][4]) - 0.6 or next == 0:
+		return next
+	for n in range(next - 1, -1, -1):
+		var m: Array = D22Tower.ROUTE[n]
+		if absf(float(m[4]) - y) < 0.5 and float(m[5]) >= float(m[4]):
+			return n
+	return next
 
 
 ## During a move: from outside, a little behind, so that no wall is between.
@@ -629,6 +646,23 @@ func _make_lift() -> void:
 	var m := MeshInstance3D.new()
 	m.mesh = s.mesh({"floor": D18Shapes.material(Color(0.13, 0.12, 0.11), 0.7), "wall": D18Shapes.material(Color(0.34, 0.27, 0.2), 0.45, 0.3, 0.06), "rail": D18Shapes.material(Color(0.6, 0.5, 0.3), 0.3, 0.6), "light": D18Shapes.material(Color(1.0, 0.86, 0.6), 0.5, 0.0, 2.6)})
 	_cabin.add_child(m)
+	if D28World.on("screens"):      # Draft 28: small lamps that run up the wall
+		var sign_ := MeshInstance3D.new()
+		var plate := BoxMesh.new()
+		plate.size = Vector3.ONE
+		var am := plate.get_mesh_arrays()
+		var cols := PackedColorArray()
+		cols.resize((am[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+		cols.fill(Color(1.0, 0.5, 0.15, 0.9))
+		am[Mesh.ARRAY_COLOR] = cols
+		var lit := ArrayMesh.new()
+		lit.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, am)
+		sign_.mesh = lit
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/d28_screen.gdshader")
+		sign_.material_override = sm
+		sign_.transform = Transform3D(Basis.from_scale(Vector3(0.09, 0.62, 0.03)), Vector3(0.62, 1.6, z0 + 0.05))
+		_cabin.add_child(sign_)
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.84, 0.6)
 	l.light_energy = 0.9

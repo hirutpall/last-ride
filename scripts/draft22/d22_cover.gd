@@ -27,6 +27,18 @@ var _text: Label
 var _mark: ColorRect
 var _glass := ShaderMaterial.new()
 var _seen_mark := 0.0
+var _tap_t := -1.0          # Draft 28: seconds since the stick was pushed (-1: it rests)
+var _tap_way := Vector3.ZERO
+static var _palm: AudioStreamWAV
+
+
+## Draft 28 ([d28_cover]): a tap towards the next cover, leaning out at a corner, the slap on the wall.
+static func more() -> bool:
+	return Config.has_value("d28_cover", "enabled") and bool(Config.value("d28_cover", "enabled"))
+
+
+static func _m(key: String) -> float:
+	return float(Config.value("d28_cover", key))
 
 
 ## How far his body reaches from its middle towards a wall with the normal `n` in the present
@@ -138,14 +150,16 @@ func look_out() -> void:
 	_text.text = str(Config.value("d22_cover", "text_go" if on and not target.is_empty() else "text_out" if on else "text_in"))
 
 
-func _find_target() -> Dictionary:
+func _find_target(tapped := Vector3.ZERO) -> Dictionary:
 	var l := walk.level()
 	# Where the stick points, else where the camera looks.
 	var ahead := Vector3.FORWARD.rotated(Vector3.UP, walk.yaw)
 	var wish := walk._wish()
-	if on and wish.length() > 0.6:
+	if tapped != Vector3.ZERO:
+		ahead = tapped
+	elif on and wish.length() > 0.6:
 		ahead = wish.normalized()
-	var far := _k("dash")
+	var far := _k("dash") if tapped == Vector3.ZERO else _m("tap_far")
 	var list: Array = []
 	var seen := {}
 	var c := Vector2i(floori(walk.at.x / 8.0), floori(walk.at.z / 8.0))
@@ -191,6 +205,47 @@ func _find_target() -> Dictionary:
 	return {}
 
 
+## Draft 28: he taps the stick towards something near: the same wall behind a door or a gap, else another thing.
+func _tapped(delta: float, wish: Vector3) -> bool:
+	if wish.length() > 0.5:
+		if _tap_t < 0.0:
+			_tap_t = 0.0
+		_tap_t += delta
+		_tap_way = wish.normalized()
+		return false
+	var short := _tap_t > 0.0 and _tap_t < _m("tap_seconds") and wish.length() < 0.3
+	if wish.length() < 0.3:
+		_tap_t = -1.0
+	if not short:
+		return false
+	var t := _over_the_gap(_tap_way)
+	if t.is_empty():
+		t = _find_target(_tap_way)
+	if t.is_empty() or walk.at.distance_to(t["at"]) > _m("tap_far") + 0.5:
+		return false
+	target = t
+	_run_to(t, true)
+	return true
+
+
+func _over_the_gap(d: Vector3) -> Dictionary:
+	var v := d.dot(right())
+	if absf(v) < 0.75:
+		return {}
+	var way := right() * signf(v)
+	var gap := false
+	for i in range(2, int(_m("tap_far") / 0.2) + 1):
+		var p := walk.at + way * i * 0.2
+		if _wall(p).is_empty():
+			gap = true
+		elif gap:
+			p += way * 0.4
+			if _wall(p).is_empty() or not walk._fits(p + normal * 0.03) or walk._floor(p, 0.4, 0.4) == -INF or not _straight(walk.at + normal * 0.06, p + normal * 0.06):
+				return {}
+			return {"at": p, "normal": normal}
+	return {}
+
+
 # --- in and out ------------------------------------------------------------------------------------------------------
 
 func press() -> void:
@@ -222,13 +277,14 @@ func leave() -> void:
 func _snap(c: Dictionary) -> void:
 	walk.busy = true
 	var d: float = walk.at.distance_to(c["at"])
+	var hard := walk.running or walk._speed > 3.5
 	_enter(c)
 	walk.rig.anim.speed_scale = 1.0
 	walk.rig.play("pk/sprint" if d > 1.1 else _clip(false), 1.6 if d > 1.1 else 1.0, 0.0)
 	_turn(0.08)
 	AudioCues.play("dash_whoosh", 1.25)
 	await _throw_to(c["at"], clampf(d / _k("snap_speed"), 0.05, 0.22))
-	_thud()
+	_thud(hard)
 	walk.busy = false
 
 
@@ -243,7 +299,21 @@ func _throw_to(to: Vector3, t: float) -> void:
 
 
 ## His weight against it: a thud, the camera jolts, a ripple bends the picture.
-func _thud() -> void:
+func _thud(hard := false) -> void:
+	if hard and more():      # Draft 28: his palm slaps it, the jacket is pushed together, dust
+		if _palm == null:
+			_palm = _slap()
+		var a := AudioStreamPlayer.new()
+		a.stream = _palm
+		a.volume_db = _m("slap_db")
+		a.pitch_scale = randf_range(0.94, 1.06)
+		a.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
+		add_child(a)
+		a.play()
+		a.finished.connect(a.queue_free)
+		if walk.limbs:
+			walk.limbs.pressed = 1.0
+		D28Puff.at(walk, walk.palace.to_global(walk.at - normal * (OFF - 0.06) + Vector3.UP * (1.3 if tall else 0.7)), normal, false, false)
 	walk.rig.play(_clip(false), 1.0, 0.0)
 	AudioCues.play("pk_land_heavy", 1.25)
 	AudioCues.play("hit_cloth", 0.85)
@@ -264,7 +334,29 @@ func _thud() -> void:
 	tw.tween_callback(q.queue_free)
 
 
+## A flat palm on stone: a very short crack and a dull knock under it. Made here.
+static func _slap() -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(rate * 0.14)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var soft := 0.0
+	for i in n:
+		var t := float(i) / rate
+		soft = lerpf(soft, rng.randf_range(-1.0, 1.0), 0.55)
+		var x := soft * exp(-t * 95.0) * 1.1 + sin(TAU * 170.0 * t) * exp(-t * 42.0) * 0.5
+		data.encode_s16(i * 2, int(clampf(x, -1.0, 1.0) * 31000.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = rate
+	s.data = data
+	return s
+
+
 func _enter(c: Dictionary) -> void:
+	_tap_t = 9.0      # (a stick that is still held is no tap)
 	on = true
 	if walk.gun and walk.gun.watch.first and walk.gun.watch.shootout:
 		walk.gun.watch.first.done("cover")
@@ -314,12 +406,15 @@ func _plan(t: Dictionary) -> Dictionary:
 
 
 ## At once and fast to the next cover: over his own low one, else straight, else round it.
-func _run_to(t: Dictionary) -> void:
+func _run_to(t: Dictionary, bent := false) -> void:
 	var plan := _plan(t)
 	if plan.is_empty():
 		return
 	on = false
 	walk.busy = true
+	var quick := _m("tap_speed") if bent else _k("dash_speed")
+	if walk.posture and bent:
+		walk.posture.crouch = true      # (Draft 28: low, his back bent)
 	AudioCues.play("dash_whoosh", 0.9)
 	if plan.has("over"):
 		var p: Vector3 = plan["over"]
@@ -329,17 +424,19 @@ func _run_to(t: Dictionary) -> void:
 		walk.rig.play("pk/kong" if go.length() > 1.7 else "pk/vault", 1.0 / clampf(go.length() / _k("dash_speed"), 0.25, 0.5), 0.0)
 		await walk._glide(p, clampf(go.length() / _k("dash_speed"), 0.25, 0.5), maxf(high - 0.5, 0.3))
 	walk.rig.play("hg/run")
-	walk.rig.anim.speed_scale = _k("dash_speed") / D21Moves.PACE["run"]
+	walk.rig.anim.speed_scale = quick / D21Moves.PACE["run"]
 	for p: Vector3 in plan["way"]:
 		var d := Vector3(p.x - walk.at.x, 0, p.z - walk.at.z)
 		if d.length() < 0.05:
 			continue
 		walk._face(d.normalized())
-		await walk._glide(Vector3(p.x, walk.at.y, p.z), d.length() / _k("dash_speed"), 0.0)
+		await walk._glide(Vector3(p.x, walk.at.y, p.z), d.length() / quick, 0.0)
+	if walk.posture:
+		walk.posture.crouch = false
 	_enter(t)
 	walk.rig.anim.speed_scale = 1.0
 	_turn(0.08)
-	_thud()
+	_thud(true)
 	walk.busy = false
 
 
@@ -367,6 +464,8 @@ func step(delta: float, wish: Vector3) -> void:
 	var h := _wall(walk.at)
 	if h.is_empty():  # broken, or gone
 		leave()
+		return
+	if more() and _tapped(delta, wish):
 		return
 	var r := right()
 	var v := wish.dot(r)

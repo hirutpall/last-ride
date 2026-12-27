@@ -15,6 +15,20 @@ const HOW := {
 	"legs": ["blade/low", 0.5, 0.1, ["LeftLeg", "RightLeg"], "vic/legless", 1.4],
 }
 
+## Every attack is a finisher ([d28_katana] finishers): one to three blows, one flowing into the next, the last one in slow motion.
+## A blow: [clip, how high (m), how steep, what comes off, which way through him (1 his right, -1 his left)]
+const RECIPES := {
+	"rise_half": ["half", [["rise", 1.2, 1.0, [], 1], ["flat", 1.08, 0.12, ["Spine1"], -1]]],
+	"spin_half": ["half", [["cut", 1.25, 0.7, [], 1], ["spin", 1.1, 0.05, ["Spine1"], -1]]],
+	"knee_half": ["half", [["spin", 1.35, 0.1, [], -1], ["kneel", 1.0, 0.1, ["Spine1"], 1]]],
+	"arms": ["arms", [["cut", 1.25, 0.6, ["LeftArm"], 1], ["flat", 1.25, 0.15, ["RightArm"], -1]]],
+	"leap_head": ["arms", [["leap", 1.3, 0.9, ["RightArm"], 1], ["spin", 1.5, 0.05, ["Head"], -1]]],
+	"storm": ["arms", [["cut", 1.25, 0.6, ["LeftArm"], 1], ["flat", 1.25, 0.15, ["RightArm"], -1], ["spin", 1.5, 0.05, ["Head"], -1]]],
+	"legs": ["legs", [["riposte", 1.15, 0.4, [], 1], ["low", 0.5, 0.1, ["LeftLeg", "RightLeg"], 1]]],
+	"rise_legs": ["legs", [["rise", 1.2, 1.0, [], 1], ["low", 0.5, 0.1, ["LeftLeg", "RightLeg"], 1]]],
+}
+const AIR := ["cut", "flat", "rise", "spin", "kneel", "leap"]
+
 static var _arc_mat: ShaderMaterial
 
 var watch: D22Watch
@@ -24,7 +38,10 @@ var equipped := false
 var _hip: Node3D
 var target: D22Sentry
 var on := false
-var force := ""             # tests
+var force := ""             # tests: half, arms, legs or a name of RECIPES
+var last := ""              # the finisher that was shown last (never the same twice running)
+var _film: Camera3D
+var _shots: Array = []      # [from, to, look at] in the world
 var counts := {"half": 0, "arms": 0, "legs": 0}
 var _look := 0.0
 var _pieces: Array[Dictionary] = []
@@ -150,6 +167,14 @@ func change() -> void:
 	print("[D28Katana] %s (d28_katana.gd change)" % ("on" if equipped else "off"))
 
 
+## He aims, or the game needs his gun (a shootout, the gun taunt): the katana is put away, never both.
+func make_way() -> void:
+	if equipped and not on:
+		wear(false)
+		D24Save.put("katana_on", false)
+		print("[D28Katana] off: he takes the gun (d28_katana.gd make_way)")
+
+
 func _make_equip() -> void:
 	equip = Control.new()
 	equip.name = "WearKatana"
@@ -244,6 +269,8 @@ func _process(delta: float) -> void:
 		return
 	_step_pieces(delta)
 	_wait = maxf(_wait - delta, 0.0)
+	if equipped and not on and (watch.shootout != null or watch.pistol.rush != null and watch.pistol.rush.solo):
+		make_way()
 	_look -= delta
 	if _look <= 0.0:
 		_look = 0.1
@@ -273,8 +300,13 @@ func slash() -> void:
 	var solo := watch.story.solo if watch.story else false
 	if watch.story:
 		watch.story.solo = true
-	var how: String = force if force != "" else roll()
-	var h: Array = HOW[how]
+	var name_ := pick() if g else ""
+	var how: String = RECIPES[name_][0] if g else "half"
+	var blows: Array = RECIPES[name_][1] if g else [[AIR.pick_random(), 1.1, 0.4, [], [-1, 1].pick_random()]]
+	if not finishers():
+		var h: Array = HOW[how]
+		blows = [[str(h[0]).get_slice("/", 1), h[1], h[2], h[3], -1 if how == "half" else 1]]
+	last = name_
 	D20Blade.give(walk.rig)
 	if g:
 		if g.rig == null:
@@ -302,36 +334,43 @@ func slash() -> void:
 	if (there - from).dot(way) < 0.0:
 		there = from
 	var pace := f("pace")
-	var hit := float(D20Blade.HITS[str(h[0]).get_slice("/", 1)][0])
+	var clip := "blade/" + str(blows[0][0])
+	var hit := float(D20Blade.HITS[blows[0][0]][0])
 	var dash := clampf(from.distance_to(there) / f("dash"), 0.05, 0.3)
 	var begins := maxf(dash + 0.03 - hit / pace, 0.0)      # (the leap ends just before the blow)
 	var lands := begins + hit / pace
 	var turn := walk.rig.rotation.y
+	if g:
+		D28Apart.ignore(walk.rig, g.rig)
+		if finishers():
+			_set_film(there, g.position, way)
 	AudioCues.play("dash_whoosh", 1.25)
 	AudioCues.play("sc_nitro_end", 2.2)
 	walk.rig.anim.speed_scale = 1.0
 	if begins <= 0.0:
-		walk.rig.play(h[0], pace, 0.0)
+		walk.rig.play(clip, pace, 0.0)
 	else:
 		walk.rig.play("pk/sprint", 1.6)
 	var t := 0.0
 	var ghosts := 0
 	var left_behind: Array[Node3D] = []
 	var started := begins <= 0.0
-	var done := false
+	var swung := false
+	var n := 0                     # the blow that comes now
 	var total := lands + f("after")
-	while t < total and is_inside_tree():
+	while (n < blows.size() or t < total) and is_inside_tree():
 		await get_tree().process_frame
 		if not is_inside_tree():
 			return
 		t += get_process_delta_time()
+		_step_film(n, blows.size(), t, lands)
 		if not started and t >= begins:
 			started = true
-			walk.rig.play(h[0], pace, 0.0)
-		if started and t > lands - 0.09 and not done and ghosts < 100:
-			ghosts = 100
-			AudioCues.play("blade_swing", 1.25)
-		if not done:
+			walk.rig.play(clip, pace, 0.0)
+		if n < blows.size() and started and t > lands - 0.09 and not swung:
+			swung = true
+			AudioCues.play("blade_swing", 1.25 + 0.12 * n)
+		if n == 0:
 			walk.at = from.lerp(there, smoothstep(0.0, 1.0, clampf(t / dash, 0.0, 1.0)))
 			walk.rig.position = walk.at
 			if D20Trail.on() and ghosts < int(f("ghosts")) and t > dash * (ghosts + 0.5) / f("ghosts"):
@@ -341,15 +380,32 @@ func slash() -> void:
 				D20Trail.fade(c, way, 0.35)
 				left_behind.append(c)
 		walk.rig.rotation.y = lerp_angle(turn, atan2(-way.x, -way.z), smoothstep(0.0, 0.08, t))
-		if t >= lands and not done:
-			done = true
-			for c: Variant in left_behind:      # (the world stands still now: they would hide what happens)
-				if is_instance_valid(c):
-					c.queue_free()
-			if g:
-				_hit(g, how, way)
+		if n < blows.size() and t >= lands:
+			var e: Array = blows[n]
+			var ends := n == blows.size() - 1
+			var goes := way.cross(Vector3.UP) * float(e[4])
+			if n == 0:
+				for c: Variant in left_behind:      # (the world stands still now: they would hide what happens)
+					if is_instance_valid(c):
+						c.queue_free()
+			if g and is_instance_valid(g) and g.rig:
+				_hit(g, how, way, goes, e, ends, n)
 			else:
-				_arc(walk.at + way * 1.0 + Vector3.UP * float(h[1]), way, way.cross(Vector3.UP) * (-1.0 if how == "half" else 1.0), float(h[2]))
+				_arc(walk.at + way * 1.0 + Vector3.UP * float(e[1]), way, goes, float(e[2]))
+			n += 1
+			swung = false
+			if ends:
+				total = t + f("after")
+			else:                                   # straight on into the next one
+				var next: Array = blows[n]
+				hit = float(D20Blade.HITS[next[0]][0])
+				clip = "blade/" + str(next[0])
+				var gap := maxf(f("between"), 0.12)
+				lands = t + gap
+				_on_into(clip, hit, gap, pace)
+	_end_film()
+	if g and is_instance_valid(g) and g.rig:
+		D28Apart.ignore(walk.rig, g.rig, false)
 	if pistol and is_instance_valid(pistol):
 		pistol.visible = showed
 	sword.let_go()
@@ -362,45 +418,83 @@ func slash() -> void:
 	_wait = f("rest")
 
 
-func _hit(g: D22Sentry, how: String, way: Vector3) -> void:
-	if not is_instance_valid(g) or g.rig == null:
-		return
+## The next blow: its clip from just so far before the blow that it lands in `gap` seconds.
+func _on_into(clip: String, hit: float, gap: float, pace: float) -> void:
+	var fast := maxf(pace, hit * 0.72 / gap)
+	walk.rig.play(clip, fast, 0.0)
+	walk.rig.anim.seek(maxf(hit - gap * fast, 0.0), true)
+
+
+static func finishers() -> bool:
+	return Config.has_value("d28_katana", "finishers") and bool(Config.value("d28_katana", "finishers"))
+
+
+## One of the finishers, by the shares, not the last one again.
+func pick() -> String:
+	if RECIPES.has(force):
+		return force
+	var how: String = force if force != "" else roll()
+	var may := RECIPES.keys().filter(func(k: String) -> bool: return RECIPES[k][0] == how and k != last)
+	return may.pick_random() if not may.is_empty() else RECIPES.keys().filter(func(k: String) -> bool: return RECIPES[k][0] == how)[0]
+
+
+## `ends`: the last blow. n: the how manieth.
+func _hit(g: D22Sentry, how: String, way: Vector3, goes: Vector3, blow: Array, ends: bool, n: int) -> void:
 	var h: Array = HOW[how]
-	counts[how] += 1
-	var right := way.cross(Vector3.UP)
-	var goes := -right if how == "half" else right      # (which way the blade went through him)
-	var at := g.position + Vector3.UP * float(h[1])
+	var at := g.position + Vector3.UP * float(blow[1])
 	var bloody := D22Wounds.allowed() and GoreSettings.blood_on()
-	AudioCues.play("blade_hit", 0.8)
-	AudioCues.play("heavy_hit", 0.75)
-	AudioCues.play("blade_take", 1.6)
-	if bloody:
+	AudioCues.play("blade_hit", 0.8 + 0.12 * n)
+	if ends:
+		AudioCues.play("heavy_hit", 0.75)
+		AudioCues.play("blade_take", 1.6)
+	var parts: Array = blow[3] if bloody else []
+	if not parts.is_empty():
 		AudioCues.play("fin_arm_tear", 1.1)
-	walk.jolt(0.35, 5.0)
-	_stop_time()
-	_arc(at, way, goes, float(h[2]))
-	watch.pistol.puff(at, goes, Config.value("d28_katana", "colour"), 26, 0.4, 5.5, true)
+	walk.jolt(0.35 if ends else 0.18, 5.0 if ends else 2.0)
+	if ends or not finishers():
+		_stop_time()
+	else:
+		_blink()
+	_arc(at, way, goes, float(blow[2]))
+	watch.pistol.puff(at, goes, Config.value("d28_katana", "colour"), 26 if ends else 12, 0.4, 5.5, true)
 	g._icon.visible = false
 	g._torch.visible = false
 	g.rig.anim.speed_scale = 1.0
-	watch.pistol._hurt.erase(g)
-	watch.pistol.leave_ammo(g)
+	if n == 0:
+		watch.pistol._hurt.erase(g)
+		watch.pistol.leave_ammo(g)
+		watch.hear(g.position, f("heard"))
 	if bloody:
-		g.rig.play(h[4], float(h[5]), 0.0)
+		if ends:
+			var vic: String = "vic/headless" if parts.has("Head") else h[4]
+			g.rig.play(vic, float(h[5]) * (0.8 if finishers() else 1.0), 0.0)
+		else:
+			_daze(g.rig, n)
 		g.rig.anim.advance(0.0)
 		g.rig.set_meta("cut", how)
-		for part: String in h[3]:
-			_sever(g, part, how, way, goes)
+		for part: String in parts:
+			_sever(g, part, {"Spine1": "half", "Head": "arms"}.get(part, "legs" if part.ends_with("Leg") else "arms"), way, goes)
 			var where := watch.to_local(g.rig.skeleton.to_global(g.rig.skeleton.get_bone_global_pose(g.rig.skeleton.find_bone(D4Rig.B + part)).origin))
 			watch.pistol._blood(where)
 			watch.pistol.puff(where, goes + Vector3.UP * 0.5, Color(0.42, 0.01, 0.01), 26, 0.6, 3.4, false, false, 0.018)
-		D22Wounds.pool(g, 0.5)
+		if parts.is_empty():
+			watch.pistol.puff(at, goes + Vector3.UP * 0.3, Color(0.42, 0.01, 0.01), 14, 0.5, 3.0, false, false, 0.014)
+		if ends:
+			D22Wounds.pool(g, 0.5)
 	else:
 		D21Moves.give(g.rig)
-		g.rig.play("hg/choked", 2.6, 1.05)
-	watch.hear(g.position, f("heard"))
+		if ends:
+			g.rig.play("hg/choked", 2.6, 1.05)
+		else:
+			_daze(g.rig, n)
+	if not ends:
+		return
+	counts[how] += 1
 	cut.emit(g, how)
-	print("[D28Katana] %s: %s (d28_katana.gd _hit; [d28_katana] shares)" % [g.name, how])
+	D28Puff.at(self, watch.to_global(at), goes, true)
+	if walk.posture and not watch.guards.any(func(o: D22Sentry) -> bool: return o != g and o.alive() and o.mode in [D22Sentry.Mode.HUNT, D22Sentry.Mode.SEEN, D22Sentry.Mode.SHOOT] and o.position.distance_to(walk.at) < 25.0):
+		walk.posture.wind_down()
+	print("[D28Katana] %s: %s, %s (d28_katana.gd _hit; [d28_katana] shares, finishers)" % [g.name, how, last])
 	await get_tree().create_timer(0.5, false).timeout
 	if is_instance_valid(g) and g.held:
 		g.put_down()
@@ -409,19 +503,85 @@ func _hit(g: D22Sentry, how: String, way: Vector3) -> void:
 			g.rig.play("hg/asleep")
 
 
+## He reels but stays on his feet until the last blow.
+func _daze(r: D4Rig, n: int) -> void:
+	r.play("vic/staked", 0.4, 0.0)
+	r.anim.seek(0.03 + 0.06 * n, true)
+
+
+## Between two blows: the world stops for a blink.
+func _blink() -> void:
+	D17GameSpeed.slow("d28_katana", f("stop"))
+	await get_tree().create_timer(f("stop_seconds") * 0.6, false, false, true).timeout
+	if is_inside_tree():
+		D17GameSpeed.clear("d28_katana")
+
+
 ## The world stands still for a blink, then it is slow for a moment.
 func _stop_time() -> void:
+	var long := finishers()
 	D17GameSpeed.slow("d28_katana", f("stop"))
 	await get_tree().create_timer(f("stop_seconds"), false, false, true).timeout
 	if not is_inside_tree():
 		return
-	D17GameSpeed.slow("d28_katana", f("slow"))
-	await get_tree().create_timer(f("slow_seconds"), false, false, true).timeout
+	D17GameSpeed.slow("d28_katana", f("last_slow") if long else f("slow"))
+	await get_tree().create_timer(f("last_seconds") if long else f("slow_seconds"), false, false, true).timeout
 	D17GameSpeed.clear("d28_katana")
+
+
+# --- the camera of a finisher -------------------------------------------------------------------------------------------------------
+
+## Two shots from the side where there is room: the blows from near by, the last one low and closer. No room: his own camera stays.
+func _set_film(a: Vector3, b: Vector3, way: Vector3) -> void:
+	_shots.clear()
+	var mid := a.lerp(b, 0.55)
+	var right := way.cross(Vector3.UP)
+	var now := watch.to_local(walk.cam.global_position) - mid
+	var first := 1.0 if now.dot(right) >= 0.0 else -1.0
+	for side: float in [first, -first]:
+		var one := [mid + right * side * 2.5 - way * 0.9 + Vector3.UP * 1.5, mid + right * side * 2.1 - way * 0.5 + Vector3.UP * 1.35]
+		var two := [mid + right * side * 2.45 + way * 0.35 + Vector3.UP * 0.7, mid + right * side * 2.05 + way * 0.2 + Vector3.UP * 0.85]
+		var free := true
+		for p: Vector3 in one + two:
+			var from := mid + Vector3.UP * 1.1
+			if not watch.ray(from, p + from.direction_to(p) * 0.25).is_empty():
+				free = false
+				break
+		if free:
+			_shots = [one, two, mid + Vector3.UP * 1.18]
+			break
+	if _shots.is_empty():
+		return
+	if _film == null:
+		_film = Camera3D.new()
+		watch.add_child(_film)
+		_film.near = walk.cam.near
+		_film.far = walk.cam.far
+
+
+func _step_film(n: int, of_: int, t: float, lands: float) -> void:
+	if _shots.is_empty():
+		return
+	var closing := n >= of_ - 1 and t > lands - 0.16 or n >= of_
+	var shot: Array = _shots[1] if closing else _shots[0]
+	var k := clampf((t - lands + 0.16) / 0.45, 0.0, 1.0) if closing else clampf(t / 0.6, 0.0, 1.0)
+	_film.position = (shot[0] as Vector3).lerp(shot[1], k)
+	_film.look_at(watch.to_global(_shots[2]))
+	_film.fov = 50.0 if closing else 56.0
+	if not _film.current:
+		_film.make_current()
+
+
+func _end_film() -> void:
+	if not _shots.is_empty() and is_inside_tree():
+		walk.cam.make_current()
+	_shots.clear()
 
 
 func _exit_tree() -> void:
 	D17GameSpeed.clear("d28_katana")
+	if is_instance_valid(_film):
+		_film.queue_free()
 
 
 # --- what comes off ---------------------------------------------------------------------------------------------------------------

@@ -27,6 +27,7 @@ var calm := Callable()      # -> bool: he only walks or stands
 var wish := Callable()      # -> Vector3: where he wants to go, m/s
 var hand := [0.0, 0.0]      # how far each hand is on its place (0..1)
 var brace := 0.0            # both on a wall before him
+var pressed := 0.0          # Draft 28: he slammed into cover (D22Cover._thud): the jacket is pushed together for a moment
 var feet := 0.0
 var drop := 0.0             # metres the hips went down
 var foot := [0.0, 0.0]      # metres each foot was moved up (+) or down (-)
@@ -51,6 +52,9 @@ var _pivot := Vector3.INF
 var _pivot_side := 0
 var _pivot_t := 0.0
 var _brush := 0.0
+var _early := 0.0           # reach_out: how far, this frame
+var _early_p := Vector3.ZERO
+var _early_top := false
 var _flat := false
 var _b := {}
 
@@ -120,6 +124,13 @@ func pivot(p: Vector3, seconds: float) -> void:
 	(_mark[_pivot_side] as Marker3D).global_position = p + Vector3.UP * PALM
 	_normal[_pivot_side] = Vector3.UP
 	_finger[_pivot_side] = s.basis.z.normalized()
+
+
+## Before he is there: the nearer hand goes towards `p` (asked anew every frame).
+func reach_out(p: Vector3, on_top: bool, much: float) -> void:
+	_early = much
+	_early_p = p
+	_early_top = on_top
 
 
 func _is_calm() -> bool:
@@ -192,7 +203,7 @@ func _hands(delta: float, ok: bool, sk: Skeleton3D, turn: Basis, go: Vector3, sp
 			front = absf(n.y) < 0.35 and go.dot(-n) > _t("brace_from") and ahead.dot(-flat) > cos(deg_to_rad(_t("brace_angle") + (6.0 if _braced else 0.0)))
 			if front:
 				var p := c.get_collision_point()
-				var right := flat.cross(Vector3.UP)     # (to his right, as he looks at the wall)
+				var right := Vector3.UP.cross(flat)     # (to his right, as he looks at the wall)
 				var high := (sk.global_transform * sk.get_bone_global_pose(_b["LeftArm"])).origin.y - 0.08
 				var both := true
 				for i in 2:
@@ -234,6 +245,17 @@ func _hands(delta: float, ok: bool, sk: Skeleton3D, turn: Basis, go: Vector3, sp
 				_lead(best, f.p, f.n, f.finger, delta, 18.0)
 				goal[best] = 1.0
 				mode = SIDES[best].to_lower()
+	if _early > 0.0 and mode == "" and _pivot_t <= 0.0:
+		var i := 0 if (_early_p - at).dot(turn.x) > 0.0 else 1
+		if held[i] > 0.0:
+			i = 1 - i
+		if held[i] == 0.0:
+			var arm := (sk.global_transform * sk.get_bone_global_pose(_b[SIDES[i] + "Arm"])).origin
+			var goes := _early_p - arm
+			_lead(i, arm + goes.limit_length(_arm(i) * 0.9), Vector3.UP if _early_top else -ahead, ahead if _early_top else Vector3.UP, delta, 14.0)
+			goal[i] = _early * 0.85
+			mode = "early"
+	_early = 0.0
 	if _pivot_t > 0.0:      # over a thing: that hand on it, whatever clip plays
 		_pivot_t -= delta
 		goal = [0.0, 0.0]
@@ -246,7 +268,7 @@ func _hands(delta: float, ok: bool, sk: Skeleton3D, turn: Basis, go: Vector3, sp
 		hand[i] = lerpf(hand[i], goal[i], 1.0 - exp(-quick * delta))
 		if goal[i] == 0.0 and hand[i] < 0.004:
 			hand[i] = 0.0
-		var slides: bool = goal[i] > 0.0 and not front and _pivot_t <= 0.0
+		var slides: bool = goal[i] > 0.0 and mode != "early" and not front and _pivot_t <= 0.0
 		if slides != _sliding[i]:
 			_sliding[i] = slides
 			(hand_slide_started if slides else hand_slide_stopped).emit(i)
@@ -260,6 +282,7 @@ func _hands(delta: float, ok: bool, sk: Skeleton3D, turn: Basis, go: Vector3, sp
 	brace = lerpf(brace, 1.0 if front else 0.0, 1.0 - exp(-(_t("blend") if ok else 26.0) * delta))
 	if brace < 0.004:
 		brace = 0.0
+	pressed = move_toward(pressed, 0.0, delta * 2.2)
 
 
 ## {p, n, finger, far}: where hand `i` belongs, or {}.
@@ -421,7 +444,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	if hero:
 		hero.open_hands = Vector2(hand[0], hand[1])
 		if hero.jacket:
-			hero.jacket.brace = brace
+			hero.jacket.brace = maxf(brace, pressed)
 			hero.jacket.touch = Vector2(hand[1], hand[0])
 
 

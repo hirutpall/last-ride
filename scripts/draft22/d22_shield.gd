@@ -40,7 +40,7 @@ func _key() -> bool:
 
 ## Asked when his arm is round the neck.
 func wanted() -> bool:
-	return pistol.has and not pistol.thrown and watch.arena == null and (hold_test or _key() or watch.take._button.held)
+	return pistol.has and not (watch.katana and watch.katana.takes_over()) and not pistol.thrown and watch.arena == null and (hold_test or _key() or watch.take._button.held)
 
 
 func hold(g: D22Sentry) -> void:

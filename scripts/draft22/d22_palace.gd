@@ -24,6 +24,7 @@ var windows: Array = []     # {at (outside, on the floor's height), out}: 1.5 m 
 var covers := [{}, {}, {}]  # per level: square of 8 m -> [[Rect2, tall], ...]
 var breaks: Array = []      # {kind, at, high, level, shape, hits, whole, n}: crates and pots
 var boxes := 0
+var desks: Array = []       # Draft 28: {at, turn}: tables a monitor stands on (D28World)
 var lake: D22Lake
 
 var _mats := {}
@@ -83,6 +84,7 @@ func build() -> void:
 	_lamp_pictures()
 	_loose_pictures()
 	_moon()
+	D28World.build(self)
 	routes.finish()
 	for k: Array in routes.join():
 		push_warning("[D22Palace] a way leads nowhere: %s" % str(k))
@@ -109,6 +111,17 @@ func _materials() -> void:
 		"concrete": p.call(Color(0.3, 0.3, 0.31), 0.9), "slab": p.call(Color(0.24, 0.235, 0.23), 0.95), "trim2": p.call(Color(0.2, 0.2, 0.21), 0.9), "pane": p.call(Color(0.03, 0.045, 0.06), 0.2, 0.3), "lit": D18Shapes.material(Color(1.0, 0.72, 0.4), 0.5, 0.0, 0.9), "red": D18Shapes.material(Color(1.0, 0.1, 0.06), 0.5, 0.0, 5.0),
 		"lamp": D18Shapes.material(Color(1.0, 0.8, 0.48), 0.5, 0.0, 3.0), "cold": D18Shapes.material(Color(0.7, 1.0, 0.9), 0.5, 0.0, 2.6),
 	}
+	if D28World.on("cloth"):
+		var leaf := ShaderMaterial.new()
+		leaf.shader = load("res://shaders/d28_leaf.gdshader")
+		_mats["leaf"] = leaf
+	var pane := StandardMaterial3D.new()      # Draft 28: tinted glass: one sees who moves behind it
+	pane.albedo_color = Config.value("d28_world", "glass_colour") if D28World.on("glass") else Color(0.1, 0.12, 0.12)
+	pane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pane.roughness = 0.08
+	pane.metallic_specular = 0.6
+	pane.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mats["glass"] = pane
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.02, 0.06, 0.08)
 	water.roughness = 0.08
@@ -214,6 +227,17 @@ func _wall(along: String, at: float, a: float, b: float, y: float, h: float, hol
 			var cut := side.abs() * t
 			_box(outer, lo + (cut if plus else Vector3.ZERO), hi - (Vector3.ZERO if plus else cut), "out", false)
 			_box(mat, lo + (Vector3.ZERO if plus else cut), hi - (cut if plus else Vector3.ZERO), "in", false)
+		if h > 2.5 and p[2] < 0.01 and show == "in" and D28World.on("trims"):      # Draft 28: a skirting board on the inner sides
+			var thin := Vector3(0, 0, 0.022) if along == "x" else Vector3(0.022, 0, 0)
+			var a_ := lo - thin
+			var b_ := Vector3(hi.x, lo.y + 0.13, hi.z) + thin
+			if outer != "":      # (not outside)
+				var o_ := (Vector3(0, 0, out_way) if along == "x" else Vector3(out_way, 0, 0))
+				if o_.x + o_.z > 0.0:
+					b_ -= o_ * (t + 0.03)
+				else:
+					a_ -= o_ * (t + 0.03)
+			_box("wood", a_, b_, "in", false)
 	if h > 2.0 or show == "out" and h > 0.5:
 		var lvl := D22Routes.level_of(y + 0.3)
 		for p: Array in parts:
@@ -684,7 +708,16 @@ func _rooms(i: int, l: int, cuts: Dictionary, low: String, high: String) -> void
 				var q := _uv(r, all[k + 1] - 1.6 if stairs_here else mid, a + (b - a) * (0.75 if stairs_here else 0.5))
 				_lamp(Vector3(q.x, y + 3.5, q.y), minf(2.3, (all[k + 1] - all[k]) / 2 - 0.1), l, i in [0, 7])
 			assert(c != Vector2.INF)
+		var panes: Array = []
+		if D28World.on("glass") and i != 0:      # Draft 28: a window of tinted glass to the corridor beside some doors of lit rooms
+			for k in all.size() - 1:
+				var free_: bool = not (side == 0 and d[7] and k == 0) and (k + side + l + i) % 3 != 0 and (k + l) % 2 == 0
+				if free_ and all[k + 1] - all[k] > 6.2:
+					panes.append([u0 + (all[k] + all[k + 1]) / 2 + 1.95, 1.5, 1.05, 2.35])
+		holes.append_array(panes)
 		_wall(along, v0 + v_wall, u0 + WALL, u0 + long - WALL, y, H - FLAT, holes, paper, INNER)
+		for g: Array in panes:
+			_box("glass", _p(along, g[0] - g[1] / 2, v0 + v_wall - 0.015, y + g[2]), _p(along, g[0] + g[1] / 2, v0 + v_wall + 0.015, y + g[3]))
 		for h: Array in holes:
 			_frame(along, v0 + v_wall, h, y, INNER, "in")
 		for k in edges.size():
@@ -709,6 +742,7 @@ func _furnish(i: int, l: int, r: Rect2, _u: float) -> void:
 		0:  # a table
 			_box("wood", Vector3(c.x - 1.1, y + 0.78, c.y - 0.6), Vector3(c.x + 1.1, y + 0.86, c.y + 0.6), "in", false)
 			_box("wood", Vector3(c.x - 0.9, y, c.y - 0.45), Vector3(c.x + 0.9, y + 0.78, c.y + 0.45))
+			desks.append({"at": Vector3(c.x + 0.45, y + 0.86, c.y + 0.1), "turn": 0.25 + PI * (l % 2)})
 		1:  # a tall cupboard beside a wall
 			_box("wood", Vector3(r.position.x + 0.1, y, c.y - 0.9 - 1.4), Vector3(r.position.x + 0.7, y + 2.1, c.y + 0.9 - 1.4))
 			_crates(Vector3(c.x + 0.8, y, c.y + 1.0), 1, 1.1, "x", "in")
@@ -964,7 +998,7 @@ func _balcony(i: int, side: String, where: float) -> void:
 	var r := Rect2(minf(a.x, b.x), minf(a.z, b.z), absf(a.x - b.x), absf(a.z - b.z))
 	_slab("roof", r, [], H, 1, "out")
 	routes.open(1, r.grow(0.4))
-	_wall(along, v + way * 1.34, where - 1.6, where + 2.7, H, 0.8, [[where, 2.0, 0.0, 0.8]], "trim", 0.12, "out")
+	_wall(along, v + way * 1.34, where - 1.6, where + 2.7, H, 0.8, [[where, 2.0, 0.0, 0.8]], "glass" if D28World.on("glass") else "trim", 0.12 if not D28World.on("glass") else 0.05, "out")
 	for u: float in [where - 1.4, where + 2.5]:
 		_box("trim", _p(along, u - 0.12, v, H - 0.9), _p(along, u + 0.12, v + way * 1.0, H - FLAT), "out", false)
 	_ladder(edge_ + (Vector3(2.0, 0, 0) if along == "x" else Vector3(0, 0, 2.0)), out, H, D22Plan.top(i), "ladder")

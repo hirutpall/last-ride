@@ -602,7 +602,7 @@ func _beats() -> Array:
 
 	# 11. The door: KICK.
 	out.append({"name": "kick", "secs": 2.9, "sets": ["hall", "room", "out"], "run": [[0.25, 0.4]], "men": {
-		"p": {"path": [[0, v(0, LOW, -133.6)], [0.25, v(0, LOW, -133.8)], [0.62, v(0, LOW, -135.7)], [0.95, v(0, LOW, -136.05)], [1.3, v(0, LOW, -136.4)], [1.95, v(0, LOW, -140.0)], [2.9, v(0, LOW, -140.4)]], "clips": [[0, "pk/recover", 0.3], [0.25, run], [0.62, "jl/kick", 0.7], [1.3, run], [1.95, "pal/aim2"]]},
+		"p": {"path": [[0, v(0, LOW, -133.6)], [0.25, v(0, LOW, -133.8)], [0.62, v(0, LOW, -135.7)], [0.95, v(0, LOW, -136.05)], [1.3, v(0, LOW, -136.4)], [1.95, v(0, LOW, -140.0)], [2.9, v(0, LOW, -140.4)]], "clips": [[0, "pk/recover", 0.3], [0.25, run], [0.62, "jl/kick", 0.7], [1.3, run], [1.95, "pal/one2"]]},
 		"a": {"path": [[0, v(0, LOW, -149.7), HALF]], "clips": [[0, "jl/choked"]]},
 		"j": {"path": [[0, v(0.16, LOW, -150.35), HALF]], "clips": [[0, "jl/grip"]]}},
 		"cam": [[0, "p", [v(1.9, 1.0, 1.3), v(0, 1.0, -1.2), 58], [v(1.8, 0.9, 1.1), v(0, 1.0, -1.0), 54]],
@@ -618,7 +618,7 @@ func _beats() -> Array:
 	# 12. The standoff. No clean shot, until he looks up: SHOOT when the mark turns gold.
 	var crack := D23Place.CRACK - v(0, 0.05, 0)
 	out.append({"name": "standoff", "secs": 13.4, "sets": ["hall", "room", "out"], "men": {
-		"p": {"path": [[0, v(0, LOW, -140.4)]], "clips": [[0, "pal/aim2"], [7.4, "jl/drop", 3.0], [10.4, "pal/aim4"]]},
+		"p": {"path": [[0, v(0, LOW, -140.4)]], "clips": [[0, "pal/one2"], [7.4, "jl/drop", 3.0], [10.4, "pal/one4"]]},
 		"a": {"path": [[0, v(0, LOW, -149.7), HALF]], "clips": [[0, "jl/choked"]]},
 		"j": {"path": [[0, v(0.16, LOW, -150.35), HALF]], "clips": [[0, "jl/grip"]]}},
 		"cam": [[0, "", [v(-0.7, LOW + 1.5, -146.6), v(0.12, LOW + 1.55, -150), 50], [v(-0.5, LOW + 1.55, -147.3), v(0.12, LOW + 1.6, -150), 42]],
@@ -640,7 +640,7 @@ func _beats() -> Array:
 	# 13. One second of nothing; then the pool. CATCH.
 	var brink := D23Place.WINDOW_Z
 	out.append({"name": "flood", "secs": 4.3, "sets": ["hall", "room", "out"], "run": [[1.75, 2.5]], "men": {
-		"p": {"path": [[0, v(0, LOW, -140.4)], [1.7, v(0, LOW, -140.4)], [2.25, v(-2.3, LOW, -144.0), 14], [2.75, v(-2.1, LOW, -147.6), -20], [3.05, v(-1.35, LOW + 0.4, -149.3), -12], [3.35, v(-0.42, LOW, -151.7)], [4.3, v(-0.42, LOW, -151.82)]], "clips": [[0, "pal/aim4"], [1.7, run, 0, 1.5], [2.72, "jl/dive", 0.6], [3.3, "jl/hooked"]]},
+		"p": {"path": [[0, v(0, LOW, -140.4)], [1.7, v(0, LOW, -140.4)], [2.25, v(-2.3, LOW, -144.0), 14], [2.75, v(-2.1, LOW, -147.6), -20], [3.05, v(-1.35, LOW + 0.4, -149.3), -12], [3.35, v(-0.42, LOW, -151.7)], [4.3, v(-0.42, LOW, -151.82)]], "clips": [[0, "pal/one4"], [1.7, run, 0, 1.5], [2.72, "jl/dive", 0.6], [3.3, "jl/hooked"]]},
 		"a": {"path": [[0, v(0, LOW, -149.7), HALF], [1.75, v(0, LOW, -149.7), HALF], [2.3, v(0.0, LOW + 0.45, -150.6), HALF], [3.05, v(-0.35, LOW + 0.3, brink + 0.1), HALF], [3.4, v(-0.38, LOW - 1.5, brink - 0.85), HALF], [4.3, v(-0.38, LOW - 1.75, brink - 0.85), HALF]], "clips": [[0, "jl/choked"], [1.75, "jl/trip", 0.5], [2.25, "jl/dragged"], [3.1, "jl/dangle"]]},
 		"j": {"path": [[0, v(0.16, LOW, -150.35), HALF], [1.62, v(0.16, LOW, -150.35), HALF, 0.8], [2.2, v(0.4, LOW - 0.2, -153.6), 200, 0.2], [3.4, v(0.8, -16.5, -158), 200]], "clips": [[0, "jl/grip"], [1.55, "jl/blown", 1.3]]}},
 		"cam": [[0, "", [v(0.9, LOW + 1.0, -143.4), v(0, 0.0, -146), 48], [v(0.8, LOW + 1.0, -143.6), v(0, 0.0, -146), 42]],

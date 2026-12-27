@@ -107,15 +107,8 @@ func move(delta: float) -> void:
 	var wave := 0.5 - 0.5 * cos(_breath)
 	wave = wave * wave * (3.0 - 2.0 * wave)
 	chest_up = _f("breath") * (1.0 + 0.8 * _tired) * wave
-	var rest := sk.get_bone_rest(_coat)
-	sk.set_bone_pose_position(_coat, rest.origin + Vector3(0, chest_up * 0.45, chest_up * 0.35))
-	sk.set_bone_pose_rotation(_coat, rest.basis.get_rotation_quaternion() * lag)
-	sk.set_bone_pose_scale(_coat, Vector3(1.0 + chest_up * 2.0, 1.0, 1.0 + chest_up * 6.0))
-	for k in 2:
-		var side := 2.0 * k - 1.0
-		var p := sk.get_bone_rest(_panels[k])
-		sk.set_bone_pose_position(_panels[k], p.origin + Vector3(side * (maxf(out, 0.0) * 0.45 - _f("bunch") * brace) + _side, 0, out * (1.0 - brace) + 0.004 * brace))      # (inwards to the breastbone and a little off the shirt, never into it)
-		sk.set_bone_pose_rotation(_panels[k], p.basis.get_rotation_quaternion() * Quaternion(Vector3.UP, -side * maxf(out, 0.0) * 5.0))
+	if him.flow == null:      # (Player 1: D28Flow and the vertex shader do this)
+		_bones(sk, lag)
 	# Pulled tight: an arm far forward or back, or quick.
 	for k in 2:
 		var from := sk.get_bone_global_pose(_arms[k][0]).origin
@@ -128,6 +121,19 @@ func move(delta: float) -> void:
 	him.suit.set_instance_shader_parameter("brace_intensity", brace)
 	him.suit.set_instance_shader_parameter("flex", Vector4(minf(tight.x + both, 1.0), minf(tight.y + both, 1.0),
 			clampf(him._wind * 0.8 + absf(_out_v) * 5.0 + 0.06, 0.0, 1.0), clampf(him._wind * 1.1 + turning * 0.04, 0.0, 1.0)))
+
+
+## Coat and front halves by their bones.
+func _bones(sk: Skeleton3D, lag: Quaternion) -> void:
+	var rest := sk.get_bone_rest(_coat)
+	sk.set_bone_pose_position(_coat, rest.origin + Vector3(0, chest_up * 0.45, chest_up * 0.35))
+	sk.set_bone_pose_rotation(_coat, rest.basis.get_rotation_quaternion() * lag)
+	sk.set_bone_pose_scale(_coat, Vector3(1.0 + chest_up * 2.0, 1.0, 1.0 + chest_up * 6.0))
+	for k in 2:
+		var side := 2.0 * k - 1.0
+		var p := sk.get_bone_rest(_panels[k])
+		sk.set_bone_pose_position(_panels[k], p.origin + Vector3(side * (maxf(out, 0.0) * 0.45 - _f("bunch") * brace) + _side, 0, out * (1.0 - brace) + 0.004 * brace))      # (inwards to the breastbone and a little off the shirt, never into it)
+		sk.set_bone_pose_rotation(_panels[k], p.basis.get_rotation_quaternion() * Quaternion(Vector3.UP, -side * maxf(out, 0.0) * 5.0))
 
 
 ## Wool and satin with ripples and wrinkles, made from the material it had.

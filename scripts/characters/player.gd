@@ -29,6 +29,7 @@ var _gravity: float
 var _touch_block := false
 var _dodge_requested := false
 var _rig: Node3D  # HumanoidRig or D4Rig (HumanoidBody)
+var _flat := Vector3.ZERO
 var _go := Vector3.ZERO  # Draft 28: where he wants to go (a wall stops him, not his wish)
 
 @onready var fighter: Fighter = $Fighter
@@ -47,6 +48,7 @@ func _ready() -> void:
 		var calm := func() -> bool: return active and not fighter.enabled and not fighter.is_down()
 		D28Limbs.of(_rig, self, D28Solid.TOUCH, D28Solid.STAND, calm, func() -> Vector3: return _go)
 		D28Gaze.crowd(self, _rig, calm)
+		D28Posture.of(_rig, self, calm)
 	set_active(false)
 
 
@@ -56,6 +58,7 @@ func set_active(on: bool) -> void:
 	visible = on
 	_shape.disabled = not on
 	velocity = Vector3.ZERO
+	_flat = Vector3.ZERO
 	set_physics_process(on)
 
 
@@ -107,6 +110,12 @@ func _physics_process(delta: float) -> void:
 	velocity.x = direction.x * speed + fighter.push_velocity.x
 	velocity.z = direction.z * speed + fighter.push_velocity.z
 	_go = Vector3(velocity.x, 0, velocity.z)
+	if D28Posture.on() and not fighting:      # Draft 28: he starts and stops within a step, not at once
+		_flat = _flat.move_toward(_go, (D28Posture.f("push_off") * 1.6 if _go.length() > _flat.length() else D28Posture.f("stop")) * delta)
+		velocity.x = _flat.x
+		velocity.z = _flat.z
+	else:
+		_flat = _go
 	if is_on_floor():
 		velocity.y = 0.0
 	else:

@@ -77,6 +77,12 @@ var _far_smoothing := 8.0
 var _run_turn := 70.0  # degrees a second at most while he runs (else he would run in circles)
 var _side_angle := NAN
 var drag_too := true  # [d20_roof] cam_drag: false = dragging (also a click that moves the mouse) turns nothing
+var punch := D28View.Punch.new()  # Draft 28: 2 or 3 frames on heavy blows
+var zoomed := 0.0  # D20Feel: degrees nearer for a moment
+var _fov0 := 0.0
+var _kick := 0.0
+var _over := 1.0  # over which shoulder, softly
+var _frame := 0.0
 var _part := 1.0  # (behind) how much of its distance is free of walls
 
 
@@ -151,7 +157,32 @@ func yaw() -> float:
 func _process(delta: float) -> void:
 	if fight == null or fight.player == null:
 		return
+	if D28View.on():
+		_polish(delta)
 	_update(delta, false)
+	if D28View.on():
+		var knock := punch.turn()
+		basis = basis * Basis(Vector3.RIGHT, knock.x) * Basis(Vector3.BACK, knock.y)
+
+
+## Draft 28 ([d28_camera]): wider when he runs, further back when several are near or one strikes from outside the picture, the other
+## shoulder, softly.
+func _polish(delta: float) -> void:
+	var real := minf(delta / maxf(Engine.time_scale, 0.05), 0.05)
+	if _fov0 == 0.0:
+		_fov0 = fov
+	_over = lerpf(_over, D28View.shoulder, 1.0 - exp(-5.0 * real))
+	var near := 0 if chasing else fight.drivers_near(D28View.f("crowd_near"))
+	var out := false
+	if near > 0:
+		for d in fight.drivers:
+			if is_instance_valid(d) and d is D4Driver and d.is_winding_up() and D28Senses.hidden(self, d.global_position + Vector3.UP):
+				out = true
+				break
+	_frame = lerpf(_frame, D28View.framing(near, out), 1.0 - exp(-2.5 * real))
+	var runs := smoothstep(3.0, 5.5, Vector2(fight.player.velocity.x, fight.player.velocity.z).length()) if fight.player.state == D4Player.State.FREE else 0.0
+	_kick = lerpf(_kick, D28View.fov_add(runs, false), 1.0 - exp(-D28View.f("fov_quick") * real))
+	fov = _fov0 + _kick - zoomed
 
 
 func _update(delta: float, snap: bool) -> void:
@@ -220,7 +251,7 @@ func _update(delta: float, snap: bool) -> void:
 
 	# Distance: pull back for a crowd, push in briefly on counters.
 	var crowd := 0 if chasing else maxi(fight.drivers_near(_crowd_radius) - 1, 0)
-	var want_distance := _distance + crowd * _pull_back
+	var want_distance := _distance + maxf(crowd * _pull_back, _frame)
 	if _push_left > 0.0:
 		_push_left -= delta
 		want_distance -= _push_in * clampf(_push_left / _push_length * 2.0, 0.0, 1.0)
@@ -320,7 +351,7 @@ func _come_behind(want: float, delta: float) -> float:
 ## Where the camera sits when turned to `yaw` (before lift and shake).
 func _camera_point(yaw: float) -> Vector3:
 	var h := float(Config.value("d6_combo", "focus_height")) if _dodge_on else _height + _manual_pitch * 3.0  # (Draft 6: low for the dodge close-up)
-	var offset := Basis(Vector3.UP, yaw) * Vector3(0.0 if _dodge_on else _side, h, _current_distance)
+	var offset := Basis(Vector3.UP, yaw) * Vector3(0.0 if _dodge_on else _side * _over, h, _current_distance)
 	var pos := _focus + offset - Vector3.UP * 1.2
 	pos.y = maxf(pos.y, 0.6)
 	return pos
