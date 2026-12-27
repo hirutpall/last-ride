@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 // Draft 29.1: the people further away in Gauhati (scripts/draft29/d29_crowd.gd): a light figure whose corners walk by the picture
-// `moves` (rows: 12 steps, then one standing). INSTANCE_CUSTOM: x = the moment he set out (seconds), y = metres a second (0 = he
-// stands), z = where in his step he is, w = how light his clothes are. He goes on by himself along his -z until the script turns
+// `moves` (rows: 12 steps, one standing, 12 of a talk). INSTANCE_CUSTOM: x = the moment he set out (seconds), y = metres a second (0 = he
+// stands, -1 = he stands and talks), z = where in his step he is, w = how light his clothes are. He goes on by himself along his -z until the script turns
 // him at the next corner, so nobody has to be moved every frame.
 uniform sampler2D picture : source_color, filter_linear_mipmap;
 uniform sampler2D orm : filter_linear_mipmap;
@@ -15,6 +15,7 @@ uniform vec3 skin = vec3(1.0);
 uniform float cloth = 1.75;
 uniform float now = 0.0;
 uniform float cycle = 1.03;
+uniform float words = 0.0;      // seconds of the talk in the rows after the standing one (0 = there are none)
 varying float shade;
 
 void vertex() {
@@ -25,7 +26,13 @@ void vertex() {
 		float f = fract(gone / (1.4 * cycle) + me.z) * 12.0;
 		int a = int(f) % 12;
 		VERTEX = mix(texelFetch(moves, ivec2(who, a), 0).xyz, texelFetch(moves, ivec2(who, (a + 1) % 12), 0).xyz, fract(f));
+	} else if (me.y < -0.5 && words > 0.0) {
+		gone = 0.0;
+		float f = fract(now / words + me.z) * 12.0;
+		int a = int(f) % 12;
+		VERTEX = mix(texelFetch(moves, ivec2(who, 13 + a), 0).xyz, texelFetch(moves, ivec2(who, 13 + (a + 1) % 12), 0).xyz, smoothstep(0.0, 1.0, fract(f)));
 	} else {
+		gone = 0.0;
 		VERTEX = texelFetch(moves, ivec2(who, 12), 0).xyz;
 	}
 	VERTEX.z -= gone;

@@ -5,7 +5,7 @@ extends Node
 ## open: twice a second it takes away what is switched off (the scenes' own values come back when it is switched on).
 ## Numbers and words: [d27_graphics]. What only counts from the next scene on: `detail` (D19Detail LOW / HIGH).
 
-const KEYS := ["scale", "shadows", "edges", "glow", "far", "fps", "counters", "detail"]
+const KEYS := ["scale", "shadows", "edges", "glow", "far", "fps", "counters", "detail", "cool"]
 
 static var me: D27Graphics
 static var _now := {}
@@ -13,6 +13,7 @@ var _lights: Array[Light3D] = []
 var _was := {}           # Object -> what the scene itself wanted
 var _t := 0.0
 var _scene: Node
+var _paused := false
 
 
 static func on() -> bool:
@@ -56,7 +57,7 @@ static func put(key: String, v: int) -> void:
 static func preset(named: String) -> void:
 	var p: Array = (c("presets") as Dictionary)[named]
 	for i in KEYS.size():
-		if KEYS[i] != "counters":
+		if not KEYS[i] in ["counters", "cool"]:
 			put(KEYS[i], int(p[i]))
 	print("[D27Graphics] %s: %s (d27_graphics.gd preset; [d27_graphics] presets)" % [named, str(_now)])
 
@@ -67,7 +68,7 @@ static func preset_now() -> String:
 		var p: Array = (c("presets") as Dictionary)[named]
 		var same := true
 		for i in KEYS.size():
-			same = same and (KEYS[i] == "counters" or value(KEYS[i]) == int(p[i]))
+			same = same and (KEYS[i] in ["counters", "cool"] or value(KEYS[i]) == int(p[i]))
 		if same:
 			return named
 	return ""
@@ -83,12 +84,14 @@ func _ready() -> void:
 	_now.clear()
 	value("scale")
 	_now["detail"] = D18StreetLights.LEVELS.find(D18StreetLights.level())
+	add_child(D29Cool.new())
 	apply.call_deferred()
 
 
 func _process(delta: float) -> void:
 	_t -= delta / maxf(Engine.time_scale, 0.01)
-	if _t <= 0.0 or get_tree().current_scene != _scene:
+	if _t <= 0.0 or get_tree().current_scene != _scene or get_tree().paused != _paused:
+		_paused = get_tree().paused
 		_t = 0.5
 		apply()
 
@@ -97,16 +100,16 @@ func apply() -> void:
 	_scene = get_tree().current_scene
 	var v := get_tree().root
 	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	v.scaling_3d_scale = real("scale")
+	v.scaling_3d_scale = D29Cool.scale(real("scale"))
 	v.mesh_lod_threshold = real("far")
-	Engine.max_fps = int(real("fps"))
+	Engine.max_fps = D29Cool.fps(int(real("fps")), get_tree().paused)
 	_cap(v, "msaa_3d", Viewport.MSAA_DISABLED, value("edges") == 0)
 	if value("edges") == 1 and v.msaa_3d == Viewport.MSAA_DISABLED:  # (palace and island set none of their own)
 		v.msaa_3d = Viewport.MSAA_2X
 	var env := v.find_world_3d().environment if v.find_world_3d() else null
 	if env:
 		_cap(env, "glow_enabled", false, value("glow") == 0)
-	var sh := value("shadows")
+	var sh := value("shadows") if D29Cool.shadows() else 0
 	for i in range(_lights.size() - 1, -1, -1):
 		if not is_instance_valid(_lights[i]):
 			_lights.remove_at(i)

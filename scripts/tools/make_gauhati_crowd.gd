@@ -1,7 +1,7 @@
 extends SceneTree
 ## Draft 29.1: the people one sees further away in Gauhati (scripts/draft29/d29_crowd.gd), and the black autos:
 ##   assets/models/people/crowd_<model>.res        one still figure of about a thousand triangles; UV2.x = number of the corner
-##   assets/models/people/crowd_<model>_moves.res  where each corner is: one column a corner, rows = STEPS pictures of a walk, then one standing
+##   assets/models/people/crowd_<model>_moves.res  where each corner is: one column a corner, rows = STEPS pictures of a walk, one standing, STEPS of a talk
 ##   assets/textures/gauhati/auto_black.res        the picture of the auto, its green turned to black
 ##   Godot --path . --script res://scripts/tools/make_gauhati_crowd.gd        (needs a window)
 
@@ -12,7 +12,8 @@ const STEPS := 12
 func _initialize() -> void:
 	await process_frame
 	await process_frame
-	_auto()
+	if not "people" in OS.get_cmdline_user_args():
+		_auto()
 	var config: Node = root.get_node("Config")
 	var people: GDScript = load("res://scripts/draft27/d27_people.gd")
 	var rig_script: GDScript = load("res://scripts/draft4/d4_rig.gd")
@@ -31,12 +32,14 @@ func _initialize() -> void:
 		var rows: Array = []
 		var arrays: Array = []
 		var long: float = rig.length_of("walk")
+		load("res://scripts/draft22/d22_doings.gd").give(rig)
+		var talk: float = rig.length_of("do/talk")
 		rig.play("walk", 0.0, 0.0)
-		for k in STEPS + 1:
-			if k == STEPS:
-				rig.play("idle", 0.0, 0.3)
-				for i in 30:
-					await process_frame
+		for k in STEPS * 2 + 1:
+			if k >= STEPS:      # (upright, his eyes on the other; one standing: he listens)
+				if k == STEPS:
+					rig.play("do/talk", 0.0, 0.0)
+				rig.anim.seek(talk * 0.92 if k == STEPS else talk * (k - STEPS - 1) / STEPS, true)
 			else:
 				rig.anim.seek(long * k / STEPS, true)
 			for i in 4:
@@ -99,8 +102,9 @@ func _initialize() -> void:
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
 		m.set_meta("cycle", long)
-		var pic := Image.create_empty(order.size(), STEPS + 1, false, Image.FORMAT_RGBAF)
-		for y in STEPS + 1:
+		m.set_meta("talk", talk)
+		var pic := Image.create_empty(order.size(), STEPS * 2 + 1, false, Image.FORMAT_RGBAF)
+		for y in STEPS * 2 + 1:
 			for x in order.size():
 				var p: Vector3 = rows[y][order[x]]
 				pic.set_pixel(x, y, Color(p.x, p.y, p.z, 1.0))

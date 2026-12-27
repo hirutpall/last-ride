@@ -169,9 +169,9 @@ func _shops(pts: PackedVector3Array, long: float, w: float, side: float, big: bo
 				_: city.solid(Vector3(1.8, 1.0, 0.95), f.origin + Vector3.UP * 0.5, f.basis)
 			if kind != "board":
 				if free and kind != "paan":
-					city.places.stand(f, Vector3(0.2, 0, -0.85), Vector3(0, 0, 1), "stand")
-				if num % 2 == 0:
-					city.places.stand(f, Vector3(0.5, 0, 0.95), Vector3(0, 0, -1), "stand"))
+					city.places.stand(f, Vector3(0.2, 0, -0.85), Vector3(0, 0, 1), "shop")
+				if num % 2 == 0 and free:
+					city.places.stand(f, Vector3(0.5, 0, 0.9), Vector3(0, 0, -1), "shop"))
 		s += step
 
 

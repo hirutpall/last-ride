@@ -8,6 +8,7 @@ uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform float corners = 0.35;
 uniform float fine = 1.0;
 uniform float patches = 1.0;
+uniform float clean = 0.0;     // Draft 29.8: 1 = no streaks of dirt from the photo
 uniform float shade = 1.0;     // the plain far houses a little darker
 varying vec3 w;
 varying vec3 paint;
@@ -19,6 +20,8 @@ void vertex() {
 
 void fragment() {
 	vec3 t = texture(color_, UV).rgb;
+	vec3 even = textureLod(color_, UV, 5.0).rgb;
+	t = mix(t, vec3(max(even.r, max(even.g, even.b))) * 1.12, clean);
 	vec3 o = texture(orm, UV).rgb;
 	vec2 p = vec2(w.x + w.z, w.y);
 	vec4 big = texture(noise, p / vec2(29.0, 41.0));

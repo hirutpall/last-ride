@@ -188,10 +188,17 @@ func _step_ticks(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var seen := {}
 	for e: Array in threats:
-		if is_instance_valid(e[0]) and hidden(cam, e[1]):
+		var steady := D29Alarm.on()
+		if steady and brawl:      # (in a fight D29Alarm shows them: two signs lay over each other)
+			break
+		if is_instance_valid(e[0]) and (D29Alarm.hidden(cam, e[1], _shown.has(e[0])) if steady and cam else hidden(cam, e[1])):
 			seen[e[0]] = true
-			var s: Array = _shown.get(e[0], [0.0, e[1], 0.0])
-			_shown[e[0]] = [move_toward(s[0], 1.0, delta * 7.0), e[1], e[2]]
+			var s: Array = _shown.get(e[0], [0.0, e[1], 0.0, NAN])
+			var a := NAN
+			if steady and cam and watch.walk:      # Draft 29.8: seen from Player 1, gliding
+				a = D29Alarm.angle_to(cam, watch.to_global(watch.walk.at), e[1])
+				a = a if is_nan(s[3]) else D29Alarm.glide(s[3], a, delta)
+			_shown[e[0]] = [move_toward(s[0], 1.0, delta * 7.0), e[1], e[2], a]
 	for k: Variant in _shown.keys():
 		if not seen.has(k):
 			_shown[k][0] = move_toward(_shown[k][0], 0.0, delta * 4.0)
@@ -202,7 +209,8 @@ func _step_ticks(delta: float) -> void:
 
 
 func _draw_ticks() -> void:
-	_ticks.remove_meta("drawn")
+	if _ticks.has_meta("drawn"):
+		_ticks.remove_meta("drawn")
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or _shown.is_empty():
 		return
@@ -212,7 +220,7 @@ func _draw_ticks() -> void:
 	for k: Variant in _shown:
 		var e: Array = _shown[k]
 		var d := cam.global_basis.inverse() * ((e[1] as Vector3) - cam.global_position)
-		var a := atan2(d.z, d.x)                 # (ahead = up on the screen, behind = down)
+		var a := atan2(d.z, d.x) if is_nan(e[3]) else float(e[3])                 # (ahead = up on the screen, behind = down)
 		var way := Vector2(cos(a), sin(a))
 		var at := mid + Vector2(way.x * (mid.x - 70.0), way.y * (mid.y - 60.0))
 		var c: Color = (Config.value("d28_senses", "tick_soft") as Color).lerp(Config.value("d28_senses", "tick_sure"), smoothstep(0.4, 1.0, e[2]))

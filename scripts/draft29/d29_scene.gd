@@ -35,6 +35,7 @@ static func go(tree: SceneTree) -> void:
 
 func _ready() -> void:
 	D18Story.suit = true
+	D27Real.charcoal = bool(Config.value("d29_city", "charcoal"))
 	var cover := _loading()
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -192,5 +193,6 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	D27Real.charcoal = false
 	for cue: String in ["sc_eng_low", "sc_skid", "engine_rev"]:
 		AudioCues.stop(cue)

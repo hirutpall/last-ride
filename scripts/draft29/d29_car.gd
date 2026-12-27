@@ -9,6 +9,9 @@ const SPARE := {"erick": "auto", "cycle": "auto", "bus": "lorry", "van": "car"} 
 var lane: PackedVector3Array = []
 var edge := -1
 var dir := 1
+var after: Array = []        # Draft 29.8: [edge, dir] of the road into which it turns next
+var from := 0.0              # ... and how many metres of that its bend takes
+var blocked := 0.0           # seconds it has waited
 var _tilt := 0.0
 var _from := Vector3.ZERO
 
@@ -110,6 +113,12 @@ func take(yes: bool) -> void:
 	super(yes)
 	if not yes:
 		_view.rotation.x = _tilt if absf(_tilt) > 0.01 else 0.0
+
+
+## The crossing before it.
+func ahead() -> int:
+	var e: Dictionary = D29Plan.edges[edge]
+	return e["b"] if dir > 0 else e["a"]
 
 
 ## Along `lane` (heights and all).

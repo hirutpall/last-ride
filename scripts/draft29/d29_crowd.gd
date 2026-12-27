@@ -58,6 +58,7 @@ func begin(p: D29People) -> void:
 		m.set_shader_parameter("skin", Vector3(skin.r, skin.g, skin.b))
 		m.set_shader_parameter("cloth", float(D27People._c("cloth_light")))
 		m.set_shader_parameter("cycle", float(mm.mesh.get_meta("cycle")))
+		m.set_shader_parameter("words", float(mm.mesh.get_meta("talk", 0.0)))
 		var mi := MultiMeshInstance3D.new()
 		mi.name = "Crowd_%d" % l
 		mi.multimesh = mm
@@ -86,6 +87,30 @@ func at(e: Dictionary) -> Vector3:
 	return e.at + Vector3(-sin(e.yaw), 0, -cos(e.yaw)) * float(e.speed) * maxf(_now - float(e.t0), 0.0)
 
 
+## For the traffic: who of them is on the road within `far` of `p` (looked up for all of them bit by bit).
+var _roaming := {}
+var _ask := 0
+
+
+func on_the_road(p: Vector3, far: float) -> Array:
+	var o: Array = []
+	for i: int in _roaming:
+		var q := at(them[i])
+		if them[i].on and q.distance_squared_to(p) < far * far:
+			o.append(q)
+	return o
+
+
+func _who_is_on_the_road() -> void:
+	for k in maxi(1, them.size() / 20):
+		_ask = (_ask + 1) % them.size()
+		var e := them[_ask]
+		if e.on and float(e.speed) > 0.0 and (people.island as D29City).on_road(at(e)) > -0.2:
+			_roaming[_ask] = true
+		else:
+			_roaming.erase(_ask)
+
+
 ## Which streets and which places to stand are near Player 1 now?
 func _find_near() -> void:
 	_near_edges.clear()
@@ -99,7 +124,7 @@ func _find_near() -> void:
 		var pts: PackedVector3Array = e["pts"]
 		if not (e.get_or_add("box", _box(pts)) as Rect2).grow(far).has_point(Vector2(walk.at.x, walk.at.z)):
 			continue
-		sum += float(e["len"]) * (2.2 if float(e["w"]) > 6.5 else 1.0)
+		sum += float(e["len"]) * (2.2 if float(e["w"]) > 10.0 else 1.0)
 		_near_edges.append(i)
 		_near_len.append(sum)
 	_spots.clear()
@@ -115,6 +140,14 @@ static func _box(pts: PackedVector3Array) -> Rect2:
 	return r
 
 
+## Somebody walks there already (all go equally fast, so nobody walks through another later on).
+func _crowded(e: Dictionary, p: Vector3) -> bool:
+	for o in them:
+		if o.on and o != e and float(o.speed) > 0.0 and at(o).distance_squared_to(p) < 1.7:
+			return true
+	return false
+
+
 ## May somebody appear there? (behind him or far off)
 func _unseen(p: Vector3) -> bool:
 	var cam := get_viewport().get_camera_3d()
@@ -124,22 +157,25 @@ func _unseen(p: Vector3) -> bool:
 func _place(e: Dictionary, least: float) -> bool:
 	_give_spot(e)
 	e.on = false
+	if there() > them.size() * D29Cool.people():      # (the phone is hot: fewer)
+		return false
 	var far := n_("reach")
 	for tries in 4:
 		if _spots.size() > 0 and _rng.randf() < n_("stand"):
 			var i := _spots[_rng.randi() % _spots.size()]
 			var p: Vector3 = people.spots[i][0]
 			var d := p.distance_to(walk.at)
-			if _taken.has(i) or d < least or d > far or least > 5.0 and not _unseen(p):
+			if _busy(i) or d < least or d > far or least > 5.0 and not _unseen(p):
 				continue
 			_taken[i] = true
-			e.spot = i
-			e.at = p
-			e.yaw = D24People._yaw(people.spots[i][1])
-			e.speed = 0.0
-			e.t0 = _now
-			e.on = true
-			_show(e)
+			_sit(e, i)
+			if people.pair.has(i) and not _busy(people.pair[i]):      # (Draft 29.8: who he talks with)
+				for o in them:
+					if not o.on and o != e:
+						_give_spot(o)
+						_taken[people.pair[i]] = true
+						_sit(o, people.pair[i])
+						break
 			return true
 		if _near_edges.is_empty():
 			return false
@@ -147,19 +183,37 @@ func _place(e: Dictionary, least: float) -> bool:
 		e.edge = _near_edges[n]
 		e.dir = 1 if _rng.randf() < 0.5 else -1
 		e.side = 1.0 if _rng.randf() < 0.5 else -1.0
+		if D29Plan.no_path(e.edge, e.dir, e.side):
+			continue
 		var line := people._line(e)
 		if line.size() < 2:
 			continue
 		var k := _rng.randi_range(0, line.size() - 2)
 		var p := line[k].lerp(line[k + 1], _rng.randf())
 		var d := p.distance_to(walk.at)
-		if d < least or d > far or least > 5.0 and not _unseen(p):
+		if d < least or d > far or least > 5.0 and not _unseen(p) or _crowded(e, p):
 			continue
 		e.path = line.slice(k + 1)
 		e.on = true
-		_set_out(e, p, _rng.randf_range(1.0, 1.5))
+		_set_out(e, p, n_("speed"))
 		return true
 	return false
+
+
+## He stands at the place number `i`; "talk" there: speed -1 for the shader.
+func _sit(e: Dictionary, i: int) -> void:
+	e.spot = i
+	e.at = people.spots[i][0]
+	e.yaw = D24People._yaw(people.spots[i][1])
+	e.speed = 0.0
+	e.t0 = _now
+	e.on = true
+	_show(e)
+
+
+## Does somebody stand there, or has a real body the place?
+func _busy(i: int) -> bool:
+	return _taken.has(i) or them.any(func(o: Dictionary) -> bool: return o.on and int(o.spot) == i) or people.people.any(func(p: Dictionary) -> bool: return p.does == "stand" and int(p.spot) == i)
 
 
 var _taken := {}      # number of a place to stand -> true
@@ -235,7 +289,7 @@ func _draw_them(delta: float) -> void:
 			continue
 		var l: int = e.look
 		_mm[l].set_instance_transform(n[l], Transform3D(Basis(Vector3.UP, e.yaw).scaled(Vector3.ONE * float(_size[l])), e.at))
-		_mm[l].set_instance_custom_data(n[l], Color(e.t0, float(e.speed) / float(_size[l]), e.step, e.shade))
+		_mm[l].set_instance_custom_data(n[l], Color(e.t0, -1.0 if int(e.spot) >= 0 and people.spots[e.spot][2] == "talk" else float(e.speed) / float(_size[l]), e.step, e.shade))
 		n[l] += 1
 		drawn += 1
 	for l in _mm.size():
@@ -277,12 +331,13 @@ func _process(delta: float) -> void:
 			continue
 		var p := at(e)
 		var d := p.distance_to(walk.at)
-		if d > far * 1.1:
+		if d > far * 1.1 or D29Cool.people() < 1.0 and d > near * 1.5 and _turn > them.size() * D29Cool.people() and _unseen(p):
 			e.on = false
 			_give_spot(e)
 			_show(e)
 		elif d < near:
 			_hand_over(e, p)
+	_who_is_on_the_road()
 	_draw_them(delta)
 
 

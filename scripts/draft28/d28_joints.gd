@@ -64,7 +64,7 @@ static func of(h: D25Hero) -> void:
 ## All cloth of an outfit with one material.
 static func outfit(kind: String) -> Material:
 	var suit := "suit" in kind
-	var key := "outfit %s %s" % [suit, D19Detail.low()]
+	var key := "outfit %s %s%s" % [suit, D19Detail.low(), " town" if D27Real.charcoal else ""]
 	if _made.has(key):
 		return _made[key]
 	var base := D27Real.cloth("wool" if suit else "twill", kind)

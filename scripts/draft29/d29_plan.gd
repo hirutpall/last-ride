@@ -221,3 +221,147 @@ static func site(n: String) -> Dictionary:
 		if s["n"] == n:
 			return s
 	return {}
+
+
+# --- Draft 29.8: round the corners, so that nobody walks or drives across the footpath or the road of the others ------------------------
+
+## The way along the piece of road `e` as one goes there (`dir` +1 / -1), and the direction in which it leaves its beginning.
+static func along(e: int, dir: int) -> PackedVector3Array:
+	var p: PackedVector3Array = (edges[e]["pts"] as PackedVector3Array).duplicate()
+	if dir < 0:
+		p.reverse()
+	return p
+
+
+static func leaves(e: int, dir: int) -> Vector3:
+	var p := along(e, dir)
+	var i := 1
+	while i < p.size() - 1 and Vector2(p[i].x - p[0].x, p[i].z - p[0].z).length() < 4.0:
+		i += 1
+	return ((p[i] - p[0]) * Vector3(1, 0, 1)).normalized()
+
+
+## Two lines that leave the same crossing along `u` and `v`, `a` and `b` beside them: [metres along u, metres along v, where they meet].
+static func meet(node: Vector3, u: Vector3, a: Vector3, v: Vector3, b: Vector3, most_u: float, most_v: float) -> Array:
+	var k := u.x * v.z - u.z * v.x
+	if absf(k) < 0.2:
+		return [0.0, 0.0, node + (a + b) / 2]
+	var d := b - a
+	var p := (d.x * v.z - d.z * v.x) / k
+	var q := (d.x * u.z - d.z * u.x) / k
+	if p > most_u or q > most_v or p < -24.0 or q < -24.0:
+		p = clampf(p, 0.0, most_u)
+		q = clampf(q, 0.0, most_v)
+		return [p, q, node + (a + u * p + b + v * q) / 2]
+	return [p, q, node + a + u * p]
+
+
+## The piece of `line` from `s0` to `s1` metres after its beginning.
+static func piece(line: PackedVector3Array, s0: float, s1: float) -> PackedVector3Array:
+	var o := PackedVector3Array()
+	var gone := 0.0
+	for i in range(1, line.size()):
+		var l := Vector2(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z).length()
+		if l < 0.01:
+			continue
+		if o.is_empty() and s0 <= gone + l:
+			o.append(line[i - 1].lerp(line[i], clampf((s0 - gone) / l, 0.0, 1.0)))
+		if not o.is_empty():
+			if s1 <= gone + l:
+				o.append(line[i - 1].lerp(line[i], clampf((s1 - gone) / l, 0.0, 1.0)))
+				return o
+			o.append(line[i])
+		gone += l
+	return o
+
+
+static var _kerbs := {}
+static var _shut := {}
+static var on_road := Callable()      # D29City.on_road: metres inside a road
+
+
+## No footpath there: the other half of a double road lies on that side.
+static func no_path(e: int, dir: int, side: float) -> bool:
+	var key := e * 2 + (1 if dir * side > 0.0 else 0)
+	if not _shut.has(key):
+		var line := beside(along(e, dir), side * (walk_off(e, side)))
+		var long: float = edges[e]["len"]
+		var s := minf(12.0, long * 0.4)
+		var bad := 0
+		var all := 0
+		while s <= long - minf(12.0, long * 0.4) + 0.01:
+			var p := piece(line, s, s + 0.2)
+			if not p.is_empty() and on_road.is_valid():
+				all += 1
+				bad += 1 if float(on_road.call(p[0])) > -0.25 else 0
+			s += 4.0
+		_shut[key] = all > 0 and bad * 4 > all
+	return _shut[key]
+
+
+static func walk_off(e: int, side: float) -> float:
+	var w: float = edges[e]["w"]
+	var k: Array = Config.value("d29_people", "beside2")
+	return w / 2 + (float(k[0]) + float(k[1]) * side if w > 6.5 else 0.42 + 0.18 * side)
+
+
+## Who walks on the footpath of `e` (`side` +1 = on his left) goes on round the corner on the same footpath: [edge, dir, the corner,
+## metres before the crossing, metres after it]. He crosses no road.
+static func kerb(e: int, dir: int, side: float) -> Array:
+	var key := e * 4 + (2 if dir > 0 else 0) + (1 if side > 0.0 else 0)
+	if _kerbs.has(key):
+		return _kerbs[key]
+	var x: Dictionary = edges[e]
+	var node: int = x["b"] if dir > 0 else x["a"]
+	var u := leaves(e, -dir)
+	var best: Array = []
+	var least := INF
+	for o: Array in out(node):
+		if edges[o[0]]["deck"] or o[0] == e and o[1] == -dir:
+			continue
+		var v := leaves(o[0], o[1])
+		var turn := fposmod((atan2(v.x, -v.z) - atan2(u.x, -u.z)) * side, TAU)
+		if turn < least:
+			least = turn
+			best = o
+	var got: Array
+	if best.is_empty() or no_path(best[0], best[1], side):
+		var line := beside(along(e, -dir), -side * walk_off(e, side))      # (back: he turns round before he comes to the road)
+		var s := 0.0
+		while on_road.is_valid() and s < float(x["len"]) * 0.45:
+			var p := piece(line, s, s + 0.2)
+			if not p.is_empty() and float(on_road.call(p[0])) < -0.4:
+				break
+			s += 1.0
+		var end := piece(line, s, s + 0.2)
+		got = [e, -dir, end[0] if not end.is_empty() else line[0], s, s]
+	else:
+		var v := leaves(best[0], best[1])
+		var m := meet(nodes[node], u, u.cross(Vector3.UP) * side * walk_off(e, side), v, -v.cross(Vector3.UP) * side * walk_off(best[0], side), float(x["len"]) * 0.48, float(edges[best[0]]["len"]) * 0.48)
+		got = [best[0], best[1], m[2], m[0], m[1]]
+	_kerbs[key] = got
+	return got
+
+
+## All the way along one footpath, from corner to corner.
+static func footpath(e: int, dir: int, side: float) -> PackedVector3Array:
+	var pts := along(e, dir)
+	for i in pts.size():
+		pts[i].y = 0.0
+	var from := kerb(e, -dir, -side)
+	var to := kerb(e, dir, side)
+	var line := beside(pts, side * walk_off(e, side))
+	var long := 0.0
+	for i in range(1, line.size()):
+		long += line[i].distance_to(line[i - 1])
+	var o := PackedVector3Array([_flat(from[2])])
+	var s0 := maxf(float(from[3]), 0.0) + 0.5
+	var s1 := long - maxf(float(to[3]), 0.0) - 0.5
+	if s1 > s0 + 1.0:
+		o.append_array(piece(line, s0, s1))
+	o.append(_flat(to[2]))
+	return o
+
+
+static func _flat(p: Vector3) -> Vector3:
+	return Vector3(p.x, 0.0, p.z)

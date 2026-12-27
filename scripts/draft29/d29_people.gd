@@ -65,8 +65,46 @@ static func scarf(r: D4Rig) -> void:
 	m.transform = hang(r, "chest", r._rest("Neck") + Vector3(0, -0.02, 0))
 
 
+var pair := {}             # number of a place -> that of who talks with him
+
+
+## Draft 29.8: nobody stands alone and looks at the ground: who only stood gets somebody to talk with a step before him; where there
+## is no room for two he smokes. "shop": he talks with the shopkeeper.
 func _find_spots() -> void:
-	spots = (island as D29City).places.stands.duplicate()
+	var city := island as D29City
+	spots.clear()
+	pair.clear()
+	var alone := 0
+	for s: Array in city.places.stands:
+		var at_: Vector3 = s[0]
+		var what := str(s[2])
+		if at_.y < 1.0 and city.on_road(at_) > (-1.6 if what == "shop" else -1.75) or spots.any(func(o: Array) -> bool: return (o[0] as Vector3).distance_squared_to(at_) < 0.4):
+			continue      # (in the way of those who walk there; or somebody stands there already)
+		if what == "shop":
+			spots.append([at_, s[1], "talk"])
+			continue
+		if what != "stand" and not (what == "phone" and spots.size() % 2 == 0):
+			spots.append(s)
+			continue
+		var look: Vector3 = ((s[1] as Vector3) * Vector3(1, 0, 1)).normalized()
+		var found := false
+		for turn: float in [0.0, 0.9, -0.9, 1.7, -1.7, PI]:
+			var d := look.rotated(Vector3.UP, turn)
+			var q := at_ + d * k_("talk_far")
+			if q.y < 1.0 and city.on_road(q) > -1.75 or not walk._fits(q + Vector3.UP * 0.08) or absf(walk._floor(q + Vector3.UP * 0.3, 0.3, 1.0) - at_.y) > 0.25:
+				continue
+			if spots.any(func(o: Array) -> bool: return (o[0] as Vector3).distance_squared_to(q) < 0.6) or city.places.stands.any(func(o: Array) -> bool: return o != s and (o[0] as Vector3).distance_squared_to(q) < 0.6):
+				continue
+			pair[spots.size()] = spots.size() + 1
+			pair[spots.size() + 1] = spots.size()
+			spots.append([at_, d, "talk"])
+			spots.append([q, -d, "talk"])
+			found = true
+			break
+		if not found:
+			alone += 1
+			spots.append([at_, look, "smoke"])
+	print("[D29People] %d pairs who talk, %d alone (d29_people.gd _find_spots; [d29_people] talk_far)" % [pair.size() / 2, alone])
 
 
 func begin(w: D24Watch) -> void:
@@ -135,6 +173,8 @@ func _home(p: Dictionary, least := 24.0) -> void:
 		p.edge = n
 		p.dir = 1 if _rng.randf() < 0.5 else -1
 		p.side = 1.0 if _rng.randf() < 0.5 else -1.0
+		if D29Plan.no_path(n, p.dir, p.side):
+			continue
 		var line := _line(p)
 		var k := _rng.randi_range(0, line.size() - 2)
 		p.at = line[k].lerp(line[k + 1], _rng.randf())
@@ -151,36 +191,17 @@ func _home(p: Dictionary, least := 24.0) -> void:
 
 ## His line along the piece of road he is on: on the footpath, on his side.
 func _line(p: Dictionary) -> PackedVector3Array:
-	var e: Dictionary = D29Plan.edges[p.edge]
-	var pts: PackedVector3Array = (e["pts"] as PackedVector3Array).duplicate()
-	if int(p.dir) < 0:
-		pts.reverse()
-	for i in pts.size():
-		pts[i].y = 0.0
-	var w: float = e["w"]
-	var line := D29Plan.beside(pts, float(p.side) * (w / 2 + (k_("beside") if w > 6.5 else 0.35)))
-	if line.size() > 1 and line[0].distance_to(line[1]) > 5.0:
-		line[0] = line[0].move_toward(line[1], 2.2)
-	return line
+	return D29Plan.footpath(p.edge, int(p.dir), float(p.side))
 
 
-## At a crossing he takes any road but the one he came from (if there is another).
+## At a crossing he goes on round the corner, on the same footpath: he never walks into the traffic (Draft 29.8). At the end of a road
+## that leads nowhere he turns round.
 func _turn_off(p: Dictionary) -> void:
-	var e: Dictionary = D29Plan.edges[p.edge]
-	var list: Array = D29Plan.out(e["b"] if int(p.dir) > 0 else e["a"]).filter(func(o: Array) -> bool: return not D29Plan.edges[o[0]]["deck"])
-	var other := list.filter(func(o: Array) -> bool: return o[0] != p.edge)
-	if other.is_empty():
-		p.dir = -int(p.dir)
+	var k := D29Plan.kerb(p.edge, int(p.dir), float(p.side))
+	if k[0] == p.edge and int(k[1]) == -int(p.dir):
 		p.side = -float(p.side)
-	else:
-		var o: Array = other[_rng.randi() % other.size()]
-		p.edge = o[0]
-		p.dir = o[1]
-		var a := _line(p)
-		p.side = -float(p.side)
-		var b := _line(p)
-		if a[0].distance_to(p.at) < b[0].distance_to(p.at):    # the side on which he is already
-			p.side = -float(p.side)
+	p.edge = k[0]
+	p.dir = k[1]
 	p.path = _line(p)
 
 
@@ -202,7 +223,9 @@ func _mind(p: Dictionary) -> void:
 		var h := walk._ray(p.at + Vector3.UP * 0.7, p.at + Vector3.UP * 0.7 + d * 2.0)
 		p.want = 1.0 if not h.is_empty() else 0.0
 		var him := walk.at - Vector3(p.at)
-		p.wait = 0.6 if him.length() < 1.2 and him.dot(d) > 0.2 else 0.0
+		if him.length() < 1.3 and him.dot(d) > 0.2:      # (round Player 1; he does not stop before him and look at the ground)
+			p.want = 1.0
+		p.wait = 0.0
 
 
 ## A metor (D29Metors) has run into him: down, up again after a while, and away.

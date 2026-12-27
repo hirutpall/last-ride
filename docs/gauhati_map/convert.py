@@ -23,8 +23,8 @@ def W(p):
     if p[0]>350 and p[1]<-100: return (p[0]-4,p[1]-1)      # the river road up to Belle View Point: nothing lies beside it, it keeps its true size
     return (lin(p[0],WX)-OX,lin(p[1],WZ)-OZ)
 def inside(p,m=0): return next((n for n,(a,b,c,d) in BOX if a-m<=p[0]<=b+m and c-m<=p[1]<=d+m),None)
-# (Draft 29.7: about a fifth wider than before)
-CL={"primary":12.8,"secondary":10.4,"tertiary":9.0,"primary_link":6.4,"secondary_link":6.4,"residential":6.2,"living_street":5.4,"unclassified":6.2,"service":4.6}
+# (Draft 29.8: half as wide again as in 29.7; vehicles stand inside the road, people walk beside it)
+CL={"primary":18.0,"secondary":15.0,"tertiary":13.0,"primary_link":8.4,"secondary_link":8.4,"residential":9.4,"living_street":8.0,"unclassified":9.4,"service":6.4}
 ways=[e for e in E if e["type"]=="way" and e.get("tags",{}).get("highway") in CL]
 pos={}; 
 for e in ways:
@@ -117,9 +117,9 @@ for e in ways:
     if e["id"] in SKIP: continue
     if t.get("bridge") and (t.get("name") in DECKS or t.get("name") is None and t["highway"]=="primary" and length(g)>1500): continue      # (the flyovers: below)
     for n in("uzan","zoo","ganesh"):
-        for part in cut(g,n):
+        for part in cut(g,n):      # (the lane beside the music school stays narrow: there is no more room)
             if t["highway"]=="service" and length(part)<18: continue
-            add([W(q) for q in thin(part)],(8.4 if t["highway"]=="unclassified" and t.get("name")=="Rajgarh Road" else CL[t["highway"]])*(.78 if t.get("oneway")=="yes" and t["highway"] in("primary","secondary") else 1),t["highway"],t.get("name:en") or t.get("name",""),t.get("oneway")=="yes")
+            add([W(q) for q in thin(part)],(11.0 if t["highway"]=="unclassified" and t.get("name")=="Rajgarh Road" else 6.2 if t.get("name")=="Rajgarh Byelane 2" else CL[t["highway"]])*(.78 if t.get("oneway")=="yes" and t["highway"] in("primary","secondary") else 1),t["highway"],t.get("name:en") or t.get("name",""),t.get("oneway")=="yes")
 # --- the flyovers: the map has one line for each direction; here both are ONE deck along the middle between them, in one piece from ramp to ramp
 def ways_of(name,least=0): return sorted(([pos[n] for n in e["nodes"]] for e in ways if "bridge" in e["tags"] and e["tags"].get("name")==name and length([pos[n] for n in e["nodes"]])>least),key=lambda g:-length(g))
 def halfway(a,b): return [((q[0]+r[0])/2,(q[1]+r[1])/2) for q in along(a,6) for r in(dist(q,b)[1],)]
@@ -176,10 +176,10 @@ def neat(g):               # no hook at its ends
             if len(g)>6 and bend(g[k-1],g[k],g[k+1])>.6: del g[k]; break
     return g
 for n in wr: wr[n]=neat(wr[n])
-UW=27.0; DW=14.0
+UW=34.0; DW=16.0
 for n,g in wr.items():
     under=n!="stadium"
-    add(thin(g,.1),(24.0 if n=="gs" else UW) if under else 14.5,"under" if under else "primary",NM[n]); print(n,"%.0f m"%length(g))
+    add(thin(g,.1),(30.0 if n=="gs" else UW) if under else 18.0,"under" if under else "primary",NM[n]); print(n,"%.0f m"%length(g))
 def run(real_,way,end):      # the real line as long as it is in its piece, then on along the shortened way
     a=[W(q) for q in along(real_,5) if inside(q,-14)]; b=even(way,5); k=min(range(len(b)),key=lambda i:math.dist(b[i],a[-1])); return a+b[max(k,0)+5:end]
 # Chandmari: up there four flyovers meet in a roundabout; the way south goes down over the railway to Commerce Point
@@ -264,7 +264,7 @@ push()
 # --- Kharghuli Hill with Belle View Point: M.G. Road climbs round it above the river; heights after those of the real road (71 m .. 105 m above the sea), its foot = 0
 def nigh(r,q): return dist(q,[(p[0],p[2]) for p in r["p"]])[0]
 def pick(*qs): return next(r for r in roads if not r["deck"] and all(nigh(r,q)<9 for q in qs))
-def lay(r,g,ys,name=None): r["p"]=[[round(p[0],2),round(y,2),round(p[1],2)] for p,y in zip(g,ys)]; r["k"]="hill"; r["deck"]=True; r["w"]=max(r["w"],5.0); r["name"]=name or r["name"] or "Kharghuli Hill Road"
+def lay(r,g,ys,name=None): r["p"]=[[round(p[0],2),round(y,2),round(p[1],2)] for p,y in zip(g,ys)]; r["k"]="hill"; r["deck"]=True; r["w"]=min(max(r["w"],5.0),7.4); r["name"]=name or r["name"] or "Kharghuli Hill Road"
 def sums(g):
     o=[0]
     for p,q in zip(g,g[1:]): o.append(o[-1]+math.dist(p,q))
@@ -279,7 +279,7 @@ def y_on(r,q):
     return b[1]
 mg=pick((1036,-922),(591,-661)); back=pick((1249,-790),(1093,-809)); low_=pick((991,-889),(1090,-938)); r343=pick((916,-812),(934,-754)); r342=pick((888,-816),(869,-747)); r341=pick((947,-820),(1001,-782)); r355=pick((1102,-813),(1144,-833))
 roads=[r for r in roads if r in(mg,back) or not(min(p[0] for p in r["p"])>1195 and max(p[2] for p in r["p"])<-685)]      # (stubs that end at the rim of the map)
-g=turned(mg,(11,-75)); c=next(i for i,p in enumerate(g) if p[0]>=785); foot_=g[c]; mg["p"]=[[p[0],0,p[1]] for p in g[:c+1]]; mg["w"]=7.4
+g=turned(mg,(11,-75)); c=next(i for i,p in enumerate(g) if p[0]>=785); foot_=g[c]; mg["p"]=[[p[0],0,p[1]] for p in g[:c+1]]; mg["w"]=8.4
 g=even(smooth(even(g[c:],4),2),4); g[0]=foot_; x_=sums(g); at=lambda x:x_[min(range(int(len(g)*.8)),key=lambda i:abs(g[i][0]-x))]
 HX_=[0]+[at(x) for x in(881,976,1030,1073,1119,1165,1196)]+[x_[-1]]; HY_=[0,8,17,23,27,30,33.5,33,31]; ys=np.interp(x_,HX_,HY_)
 for _ in range(12): ys[1:-1]=(ys[:-2]+2*ys[1:-1]+ys[2:])/4
@@ -536,14 +536,14 @@ q=[(bk[0]+t[0]*a+m[0]*b,bk[1]+t[1]*a+m[1]*b) for a,b in((-26,-2),(26,-2),(26,30)
 sites.append({"n":"ghat","c":[round(bk[0],2),round(bk[1],2)],"out":[round(-m[0],4),round(-m[1],4)],"w":52,"d":30})
 zg=[(p[0],p[2]) for r in roads if r["k"]=="under" and r["name"]=="Zoo Road" and r["p"][-1][2]>W((0,2500))[1] for p in r["p"]]; zg=even(zg,6); a=int(len(zg)*.36); b=int(len(zg)*.78); zoo=[]
 for p,q,s_ in zip(zg[a-1:],zg[a:b],zg[a+1:]):
-    d=(s_[0]-p[0],s_[1]-p[1]); l=math.hypot(*d); n=(-d[1]/l,d[0]/l); n=n if n[0]>0 else (-n[0],-n[1]); zoo.append((q[0]+n[0]*16.2,q[1]+n[1]*16.2,n))
+    d=(s_[0]-p[0],s_[1]-p[1]); l=math.hypot(*d); n=(-d[1]/l,d[0]/l); n=n if n[0]>0 else (-n[0],-n[1]); zoo.append((q[0]+n[0]*19.7,q[1]+n[1]*19.7,n))
 stamp_line(TK,[(x+n[0]*14,z+n[1]*14) for x,z,n in zoo],14.5,2)
 m_=zoo[len(zoo)//2]; site("kanan",(m_[0]-m_[2][0]*80,m_[1]-m_[2][1]*80),110,84,off=3.2,least=20)
 sites.append({"n":"zoo","line":[[round(x,2),round(z,2)] for x,z,_ in zoo],"out":[round(-zoo[len(zoo)//2][2][0],3),round(-zoo[len(zoo)//2][2][1],3)]})
 for a in areas:       # room before the mall
     if a["k"] in("mall","court","planetarium"): stamp_line(TK,a["p"]+a["p"][:1],{"mall":17,"court":30,"planetarium":9}[a["k"]],2)
 for r in order:
-    g=[(p[0],p[2]) for p in r["p"]]; big=r["w"]>6.5 or r["k"] in("primary","secondary","tertiary")
+    g=[(p[0],p[2]) for p in r["p"]]; big=r["w"]>10 or r["k"] in("primary","secondary","tertiary")
     for side in(1,-1):
         L=length(g); s=1.0
         while s<L-4:
@@ -568,7 +568,7 @@ for r in order:
 # --- where one may go: the pieces and the ways between them
 g8=8; AL=np.zeros(((Z1-Z0)//g8,(X1-X0)//g8),np.uint8)
 sv=(K,); 
-for r in roads: stamp_line(AL,[(p[0],p[2]) for p in r["p"]],16 if piece((r["p"][0][0],r["p"][0][2]))!="way" else 30,1,k=1/g8)
+for r in roads: stamp_line(AL,[(p[0],p[2]) for p in r["p"]],max(16,r["w"]/2+8) if piece((r["p"][0][0],r["p"][0][2]))!="way" else 34,1,k=1/g8)
 for a in areas:
     if a["k"] in("tank","pond"): fill(AL,a["p"],1,k=1/g8)
     else: fill(AL,a["p"],1,k=1/g8); stamp_line(AL,a["p"]+a["p"][:1],8,1,k=1/g8)

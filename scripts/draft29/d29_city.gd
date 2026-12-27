@@ -127,6 +127,9 @@ func build() -> void:
 	town = true
 	_rng.seed = 29
 	D29Plan.read()
+	D29Plan.on_road = on_road
+	D29Plan._shut.clear()
+	D29Plan._kerbs.clear()
 	_img = (load("res://data/gauhati/gauhati_ground.png") as Texture2D).get_image()
 	if _img.is_compressed():
 		_img.decompress()
@@ -1217,7 +1220,7 @@ var bananas: Array = []
 func _green() -> void:
 	# Along the wide streets, on the footpath.
 	for r: Dictionary in D29Plan.d["roads"]:
-		if r["deck"] or float(r["w"]) < 7.0:
+		if r["deck"] or float(r["w"]) < 10.0:
 			continue
 		var pts := D29Plan.line(r)
 		var t := _rng.randf_range(6, 20)

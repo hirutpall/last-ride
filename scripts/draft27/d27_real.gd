@@ -12,6 +12,7 @@ const PARTS := "res://assets/models/real/"
 const PICS := "res://assets/textures/real/"
 
 static var _looks := {}
+static var charcoal := false      # Draft 29.8: in Gauhati Player 1 wears the suit in charcoal (D29Scene)
 
 
 static func on(what: String) -> bool:
@@ -95,14 +96,14 @@ static func look(skin: String) -> StandardMaterial3D:
 ## picture of the whole outfit, threads from a small tile on the second set of places.
 static func cloth(kind: String, outfit: String) -> StandardMaterial3D:
 	var name_ := "outfit_suit" if "suit" in outfit else "outfit_casual"
-	var key := "%s %s%s" % [name_, kind, "_low" if D19Detail.low() else ""]
+	var key := "%s %s%s%s" % [name_, kind, "_low" if D19Detail.low() else "", " town" if charcoal else ""]
 	if _looks.has(key):
 		return _looks[key]
 	var c: Dictionary = (v("cloths") as Dictionary)[kind]
 	var m := StandardMaterial3D.new()
 	_looks[key] = m
 	m.albedo_texture = picture(name_ + "_color")
-	m.albedo_color = v("suit_tint") if kind in ["wool", "satin"] else Color.WHITE
+	m.albedo_color = v("suit_tint_gauhati" if charcoal else "suit_tint") if kind in ["wool", "satin"] else Color.WHITE
 	m.normal_enabled = true
 	m.normal_texture = picture(name_ + "_normal")
 	m.normal_scale = float(v("folds"))

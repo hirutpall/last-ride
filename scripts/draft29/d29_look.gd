@@ -136,6 +136,7 @@ static func _fill(n: String, m: ShaderMaterial) -> bool:
 			m.set_shader_parameter("orm", D27Real.picture("trim_orm"))
 			m.set_shader_parameter("corners", float(D27Real.v("corners")))
 			m.set_shader_parameter("patches", float(v("patches")))
+			m.set_shader_parameter("clean", float(v("clean")))
 			if n == "far":
 				m.set_shader_parameter("fine", 0.0)
 				m.set_shader_parameter("shade", float(v("far_shade")))
@@ -195,6 +196,11 @@ static func light(sun: DirectionalLight3D, e: Environment) -> void:
 		e.ambient_light_color = v("ambient_color")
 		e.tonemap_exposure = float(v("exposure"))
 		e.fog_density = float(v("haze"))
+		e.fog_light_color = v("sky_low")
+		if e.sky and e.sky.sky_material is ShaderMaterial:      # (Draft 29.8: a clearer blue)
+			(e.sky.sky_material as ShaderMaterial).set_shader_parameter("top", v("sky_top"))
+			(e.sky.sky_material as ShaderMaterial).set_shader_parameter("haze", v("sky_low"))
+			(e.sky.sky_material as ShaderMaterial).set_shader_parameter("hill", v("hills"))
 
 
 ## LOW / HIGH was changed (D27Place.refresh).

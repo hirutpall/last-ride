@@ -71,7 +71,10 @@ func _ready() -> void:
 	_edge = Control.new()
 	_edge.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_edge.draw.connect(_draw_edge_arrows)
+	if D29Alarm.on():      # (Draft 29.8: one steady sign instead)
+		_root.add_child(D29Alarm.fight(self))
+	else:
+		_edge.draw.connect(_draw_edge_arrows)
 	_root.add_child(_edge)
 
 	_make_health_bar()
@@ -127,7 +130,8 @@ func _process(_delta: float) -> void:
 		set_health(player.health, player.max_health)
 	if fight:
 		drivers_left_label.text = left_text % fight.drivers_left()
-	_edge.queue_redraw()
+	if not D29Alarm.on():
+		_edge.queue_redraw()
 
 
 func _add_button(text: String, size: float, color: Color, offset: Vector2, on_press: Callable) -> void:
