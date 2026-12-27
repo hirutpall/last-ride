@@ -41,7 +41,7 @@ const PICTURES := {
 	# the street (blender_real/road_tiles.py)
 	"w_asphalt_color": ["rgba", 1024, 512, ""], "w_asphalt_normal": ["normal", 1024, 512, ""], "w_dirt_color": ["rgba", 1024, 512, ""], "w_dirt_normal": ["normal", 1024, 512, ""],
 	"w_paver_color": ["rgba", 1024, 512, ""], "w_paver_normal": ["normal", 1024, 512, ""], "w_kerb_color": ["rgba", 512, 256, ""], "w_noise": ["rgba", 512, 256, ""], "w_damage": ["rgba", 1024, 1024, ""],
-	"hero_hair": ["cut", 1024, 512, ""], "hero_eyes": ["color", 256, 128, ""],
+	"hero_strands": ["cut", 1024, 512, ""], "hero_hair": ["cut", 1024, 512, ""], "hero_eyes": ["color", 256, 128, ""],
 	"raju_body_color": ["color", 1024, 512, "raju_low_body_color"], "raju_body_normal": ["normal", 1024, 512, "raju_low_body_normal"], "raju_body_orm": ["data", 512, 256, "raju_low_body_orm"],
 	"raju_head_color": ["color", 1024, 512, "raju_low_head_color"], "raju_head_normal": ["normal", 1024, 512, "raju_low_head_normal"], "raju_head_orm": ["data", 512, 256, "raju_low_head_orm"],
 	"rstore_outside_color": ["color", 2048, 1024, "rstore_low_outside_color"], "rstore_outside_normal": ["normal", 2048, 1024, "rstore_low_outside_normal"], "rstore_outside_orm": ["data", 1024, 512, "rstore_low_outside_orm"],

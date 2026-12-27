@@ -203,7 +203,7 @@ static func _material(what: String) -> StandardMaterial3D:
 		m.roughness = look[0]
 		m.metallic_specular = look[1]
 		if SURFACES[what][0] != "":
-			m.albedo_texture = D27Real.picture("hero_" + what) if real else load(PICS + SURFACES[what][0] + ".res")
+			m.albedo_texture = D27Real.picture("hero_strands" if what == "hair" and D27Real.v("hero_strands") else "hero_" + what) if real else load(PICS + SURFACES[what][0] + ".res")
 		if SURFACES[what][1] != "":
 			m.normal_enabled = true
 			m.normal_texture = load(PICS + SURFACES[what][1] + ".res")

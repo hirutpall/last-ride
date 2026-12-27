@@ -153,7 +153,11 @@ func _open_menu() -> void:
 		var menu := D16LocationMenu.new()
 		menu.name = "LocationMenu"
 		add_child(menu)
-		menu.chosen.connect(func(_city: String) -> void: _begin_game())
+		menu.chosen.connect(func(city: String) -> void:
+			if city == "Gauhati" and D29Scene.on():  # Draft 29
+				D29Scene.go(get_tree())
+				return
+			_begin_game())
 		return
 	_begin_game()
 

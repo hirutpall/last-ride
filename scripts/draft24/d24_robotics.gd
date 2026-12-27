@@ -16,6 +16,7 @@ var watch: D24Watch
 var walk: D22Walk
 var jet: D24Jet
 var place := MID + Vector3(2.4, 0, 0)
+var frame := Transform3D()     # where the house stands (Draft 29: in Gauhati turned and moved; the island: as it is built)
 var _spin: Array[Node3D] = []
 var _dummy: D4Rig
 var _dummy_fire: D24Fire
@@ -117,7 +118,14 @@ static func build(i: D24Island) -> void:
 	i.drawn[0]["walls"].append([Rect2(x0 + 1, z0, HALF.x * 2 - 1, HALF.y * 2), true])
 
 
-func begin(w: D24Watch, j: D24Jet) -> void:
+## Player 1 as seen from the house.
+func _he() -> Vector3:
+	return frame.affine_inverse() * walk.at
+
+
+func begin(w: D24Watch, j: D24Jet, there := Transform3D()) -> void:
+	frame = there
+	transform = there
 	watch = w
 	walk = w.walk
 	jet = j
@@ -194,6 +202,7 @@ func begin(w: D24Watch, j: D24Jet) -> void:
 	_dummy.position = Vector3(m.x - 1.6, 1.0, m.z + 5.6)
 	_dummy.play("jet/hover")
 	_dummy_fire = D24Fire.new()
+	_dummy_fire.top_level = true
 	add_child(_dummy_fire)
 	_dummy_fire.make(_dummy, true, null)
 	_dummy_fire.power = 0.35
@@ -277,7 +286,7 @@ func _process(delta: float) -> void:
 		return
 	if is_open() and not get_tree().paused:   # (the pause menu has let the game go on)
 		_panel.visible = false
-	var far := walk.at.distance_to(MID) > _f("asleep")
+	var far := _he().distance_to(MID) > _f("asleep")
 	if far != _far:
 		_far = far
 		_dummy.visible = not far
@@ -292,7 +301,7 @@ func _process(delta: float) -> void:
 	_dummy.rotation.y = -PI / 2 * -1.0 + 0.35 * sin(_t * 0.5)
 	_dummy_fire.power = 0.32 + 0.06 * sin(_t * 5.0)
 	_bot.position.y = 0.1 + 0.04 * sin(_t * 2.1)
-	var to := walk.at - _bot.position
+	var to := _he() - _bot.position
 	if Vector2(to.x, to.z).length() < 12.0:
 		_bot.rotation.y = lerp_angle(_bot.rotation.y, atan2(to.x, to.z), 1.0 - exp(-3.0 * delta))
 	for i in _arms.size():
@@ -304,7 +313,8 @@ func _process(delta: float) -> void:
 
 
 func _offer() -> Dictionary:
-	if Vector2(walk.at.x - place.x, walk.at.z - place.z).length() < _f("reach") and absf(walk.at.y) < 1.0 and not walk.run_on and not watch.shootout:
+	var he := _he()
+	if Vector2(he.x - place.x, he.z - place.z).length() < _f("reach") and absf(walk.at.y) < 1.0 and not walk.run_on and not watch.shootout:
 		return {"kind": "do", "text": _s("text"), "do": open}
 	return {}
 
@@ -442,7 +452,7 @@ func _make_panel() -> void:
 		w.add_theme_constant_override("separation", 20)
 		box.add_child(w)
 		_line(w, _s("name_" + kind), 42 if wide > 500.0 else 38, c)
-		var t := _line(w, _s("about_" + kind), 25, Color(0.85, 0.9, 0.95))
+		var t := _line(w, _s("about_pack_city" if kind == "pack" and walk.palace is D29City else "about_" + kind), 25, Color(0.85, 0.9, 0.95))
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		t.custom_minimum_size = Vector2(wide, 190)
 		var b := _press_button(w, 34, press.bind(kind))

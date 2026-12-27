@@ -139,7 +139,7 @@ func begin(w: D24Watch) -> void:
 	rush._lamp.visible = false
 	rush.hide_all()
 	_make_ui()
-	if D28Wing.on():
+	if D28Wing.on() and watch.story:
 		wing = D28Wing.new()
 		add_child(wing)
 		wing.begin(self)
@@ -225,7 +225,7 @@ func height() -> float:
 # --- off and down --------------------------------------------------------------------------------------------------------------
 
 func can_start() -> bool:
-	return kind != "" and state == State.NONE and not walk.busy and not walk.filmed and walk.ui.visible and not walk.on_ladder and not walk.scoped and not watch.sniper._down and not watch.story.talking and watch.garage.driving == null and not get_tree().paused
+	return kind != "" and state == State.NONE and not walk.busy and not walk.filmed and walk.ui.visible and not walk.on_ladder and not walk.scoped and not watch.sniper._down and not _talking() and watch.garage.driving == null and not get_tree().paused
 
 
 ## Draft 27: the round button under the survival instinct: takes the jetpack off and puts it on again (the one worn last;
@@ -270,6 +270,15 @@ func _draw_wear() -> void:
 			_wear_b.draw_colored_polygon(PackedVector2Array([m + Vector2(-7, 15), m + Vector2(7, 15), m + Vector2(0, 33)]), Color(1.0, 0.86, 0.4))
 	if not yes:
 		_wear_b.draw_line(c + Vector2(-27, 27), c + Vector2(27, -27), Color(1.0, 0.3, 0.2), 5.0, true)
+
+
+## (Draft 29: in Gauhati there is no story and nobody goes with him.)
+func _talking() -> bool:
+	return watch.story != null and watch.story.talking
+
+
+func _mates() -> Array:
+	return watch.story.mates if watch.story else []
 
 
 ## The JET button.
@@ -329,7 +338,7 @@ func start() -> void:
 	if wing:
 		wing.start()
 	else:
-		for m in watch.story.mates:
+		for m in _mates():
 			m.begin_script()
 			m.rig.play("idle")
 	if trial != "" and not _trial_on:
@@ -378,7 +387,7 @@ func land() -> void:
 
 
 func _solid_below() -> bool:
-	return D24Island.share(walk.at.x, walk.at.z) < 0.935 and _under(walk.at) > -0.3
+	return island.out_there(walk.at.x, walk.at.z) < 0.935 and _under(walk.at) > -0.3
 
 
 ## At once, wherever he is (shot down, a scene begins): he stands on what is below him, else at the last safe place.
@@ -387,7 +396,7 @@ func throw_out() -> void:
 		return
 	var p := walk.at
 	var y := _under(p)
-	if y > -INF and D24Island.share(p.x, p.z) < 0.935:
+	if y > -INF and island.out_there(p.x, p.z) < 0.935:
 		p.y = y
 	else:
 		p = watch.safe["at"]
@@ -423,9 +432,10 @@ func _stop(p: Vector3) -> void:
 	walk.rig.play("idle")
 	island.fog(0.0)
 	walk.cam.far = D22Walk._w("far_low" if D19Detail.low() else "far")
-	for m in watch.story.mates:
+	for m in _mates():
 		m.scripted = false
-	watch.story.place_mates()
+	if watch.story:
+		watch.story.place_mates()
 	if wing:
 		wing.land()
 
@@ -589,9 +599,9 @@ func _edges(delta: float) -> void:
 			watch.sniper.say(_s("too_high"))
 	if walk.at.y > roof:
 		walk.at.y = roof
-	var far := D24Island.share(walk.at.x, walk.at.z)
+	var far := island.out_there(walk.at.x, walk.at.z)
 	if far > f("sea"):
-		var home := Vector3(-walk.at.x, 0, -walk.at.z).normalized()
+		var home := ((island.middle() - walk.at) * Vector3(1, 0, 1)).normalized()
 		var k := clampf((far - f("sea")) * 8.0, 0.0, 1.0)
 		var out := -v.dot(home)
 		if out > 0.0:
@@ -669,7 +679,7 @@ func _touched(at: Vector3, n: Vector3, _what: Object) -> void:
 ## In time to the ground he is told to pull up.
 func _mind_the_ground(delta: float) -> void:
 	_warn = maxf(_warn - delta, 0.0)
-	if not boosting or trick == "loop" or v.y > -4.0 or D24Island.share(walk.at.x, walk.at.z) > 1.0:
+	if not boosting or trick == "loop" or v.y > -4.0 or island.out_there(walk.at.x, walk.at.z) > 1.0:
 		return
 	var way := v * f("warn")
 	var k := _cast(_middle(), way, R * 0.8)
@@ -1072,7 +1082,7 @@ func _dust(delta: float) -> void:
 		return
 	var fast := v.length() / f("top")
 	_puff = 0.07 if fast > 0.5 else 0.16
-	var wet := D24Island.share(walk.at.x, walk.at.z) > 1.0
+	var wet := island.out_there(walk.at.x, walk.at.z) > 1.0
 	var y := -0.55 if wet else _under(walk.at)
 	var h := walk.at.y - y
 	if y == -INF or h > 5.5 or state == State.SLAM:
@@ -1510,7 +1520,7 @@ func _step_trial(delta: float) -> void:
 		_trial_ui.layer = 39
 		add_child(_trial_ui)
 		_trial_text = _label(_trial_ui, Control.PRESET_TOP_WIDE, 150, 64, Color.WHITE)
-	if state == State.DEAD or state == State.NONE and (walk.filmed or walk.busy or watch.story.talking):
+	if state == State.DEAD or state == State.NONE and (walk.filmed or walk.busy or _talking()):
 		return
 	trial_left = maxf(trial_left - delta, 0.0)
 	_trial_ui.visible = true

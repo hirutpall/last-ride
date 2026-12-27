@@ -198,6 +198,16 @@ func _at(mat: String, mid: Vector3, d: Vector3, long: float, wide: float, high: 
 
 # --- ground, beach, sea ------------------------------------------------------------------------------------------------
 
+## For him who flies (D24Jet): under 0.935 one may land there, over 1 it is water, over [d24_jet] sea he is turned back towards
+## `middle`. (Draft 29: D29City has its own.)
+func out_there(x: float, z: float) -> float:
+	return share(x, z)
+
+
+func middle() -> Vector3:
+	return Vector3.ZERO
+
+
 ## 1 = the shore.
 static func share(x: float, z: float) -> float:
 	return pow(pow(absf(x) / D24Plan.SHORE.x, 5.0) + pow(absf(z) / D24Plan.SHORE.y, 5.0), 0.2)

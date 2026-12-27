@@ -1,7 +1,7 @@
 class_name D24Save
 extends RefCounted
 ## Draft 24: what stays when the game is closed: user://island.cfg [island]: medkits, rebels (names), yards (numbers), scenes
-## seen, jets (bought), jet (worn), jets_tried (Draft 28: trials), katana, katana_on (Draft 28), auto (D24Auto). The tokens are in D22Tokens' file. Deleting the file begins the island anew.
+## seen, jets (bought), jet (worn), jets_tried (Draft 28: trials), katana, katana_worn (Draft 28), auto (D24Auto). The tokens are in D22Tokens' file. Deleting the file begins the island anew.
 
 static var file := "user://island.cfg"   # (tests: another one)
 

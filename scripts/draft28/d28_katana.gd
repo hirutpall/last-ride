@@ -1,7 +1,7 @@
 class_name D28Katana
 extends Node3D
 ## Draft 28: the LASER KATANA of JETPACK ROBOTICS (10,000 tokens; D24Save "katana"). A round button above the survival instinct (V)
-## puts it on and off (D24Save "katana_on"); then it hangs at his hip and the red attack button is KATANA (F, X; D22Take asks
+## puts it on and off (D24Save "katana_worn"); then it hangs at his hip and the red attack button is KATANA (F, X; D22Take asks
 ## `takes_over`): one leap, one slash, he is dead; nobody near: he slashes the air. `HOW`: half of them are cut in two at the waist, a quarter lose their arms, a
 ## quarter their legs ([d28_katana] shares). Only with GORE on; without it he just falls.
 ## The cut is D20Cut's, the moves are D20Blade's, the blur is D20Swish's. Made by D24Scene. Numbers, words: [d28_katana].
@@ -132,7 +132,7 @@ var _has := false
 ## (D24Robotics calls it after buying.)
 func look_again() -> void:
 	_has = owned()
-	wear(_has and bool(D24Save.value("katana_on", true)))
+	wear(_has and bool(D24Save.value("katana_worn", true)))
 
 
 func wear(yes: bool) -> void:
@@ -162,16 +162,30 @@ func change() -> void:
 		AudioCues.play("reply_timeout", 1.0)
 		return
 	wear(not equipped)
-	D24Save.put("katana_on", equipped)
+	D24Save.put("katana_worn", equipped)
 	AudioCues.play("blade_take" if equipped else "cloth_change", 1.3)
 	print("[D28Katana] %s (d28_katana.gd change)" % ("on" if equipped else "off"))
 
 
-## He aims, or the game needs his gun (a shootout, the gun taunt): the katana is put away, never both.
+## His gun is in his hand just now (AIM, the gun taunt, a hostage, reloading): the katana hangs at his hip so long and is back
+## in his hands right after. Nothing switches it off any more but the round button ([d28_katana] stays).
+func gun_out() -> bool:
+	var p := watch.pistol
+	if p == null:
+		return false
+	var re := D22Reload.of(walk.rig)
+	return p.aiming or p._blind > 0.0 or p.rush != null and (p.rush.on or p.rush.solo) or p.env != null and p.env.on or p.shield != null and p.shield.guard != null or re != null and re.on and re.kind == "player"
+
+
+static func stays() -> bool:
+	return Config.has_value("d28_katana", "stays") and bool(Config.value("d28_katana", "stays"))
+
+
+## As it was before Draft 29.1 (stays = false): he aims, or a shootout begins, and the katana is off.
 func make_way() -> void:
-	if equipped and not on:
+	if equipped and not on and not stays():
 		wear(false)
-		D24Save.put("katana_on", false)
+		D24Save.put("katana_worn", false)
 		print("[D28Katana] off: he takes the gun (d28_katana.gd make_way)")
 
 
@@ -210,7 +224,7 @@ func _draw_equip() -> void:
 
 ## D22Take: the red button is his now.
 func takes_over() -> bool:
-	return equipped and watch.arena == null and not walk.scoped
+	return equipped and watch.arena == null and not walk.scoped and not (stays() and gun_out())
 
 
 func begin(w: D22Watch) -> void:
@@ -232,7 +246,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 
 func free_hands() -> bool:
-	return equipped and not on and not walk.busy and not walk.scoped and not walk.filmed and not walk.flying and walk.ui != null and walk.ui.visible and not watch.sniper._down and watch.arena == null and walk.body.is_on_floor() and not (watch.pistol.shield and watch.pistol.shield.guard)
+	return equipped and not on and not walk.busy and not walk.scoped and not walk.filmed and not walk.flying and walk.ui != null and walk.ui.visible and not watch.sniper._down and watch.arena == null and walk.body.is_on_floor() and not (watch.pistol and watch.pistol.shield and watch.pistol.shield.guard)
 
 
 ## Who would be cut now: the nearest in front of him, nothing in between.
@@ -269,7 +283,7 @@ func _process(delta: float) -> void:
 		return
 	_step_pieces(delta)
 	_wait = maxf(_wait - delta, 0.0)
-	if equipped and not on and (watch.shootout != null or watch.pistol.rush != null and watch.pistol.rush.solo):
+	if equipped and not on and not stays() and (watch.shootout != null or watch.pistol and watch.pistol.rush != null and watch.pistol.rush.solo):
 		make_way()
 	_look -= delta
 	if _look <= 0.0:
@@ -293,7 +307,10 @@ func slash() -> void:
 	on = true
 	if watch.first and g:
 		watch.first.done("katana")
-	if watch.pistol.aiming:
+	var re := D22Reload.of(walk.rig)
+	if re != null and re.on and re.kind == "player":
+		re.stop()
+	if watch.pistol and watch.pistol.aiming:
 		watch.pistol.aim(false)
 	walk.cover.leave()
 	walk.busy = true
@@ -314,7 +331,7 @@ func slash() -> void:
 		g.held = true
 		D22Doings.hold(g.rig, "")
 		D20Blade.give_victim(g.rig)
-	var pistol := watch.pistol._gun as Node3D
+	var pistol := watch.pistol._gun as Node3D if watch.pistol else null
 	var showed := pistol != null and pistol.visible
 	if pistol:
 		pistol.visible = false

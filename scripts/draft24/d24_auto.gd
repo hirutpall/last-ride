@@ -176,6 +176,8 @@ static func card(tree: SceneTree) -> CanvasLayer:
 		lines.push_front(["go_on", "island"])
 	if not point.is_empty() and D28Checkpoint.STAGES[D28Checkpoint.index(point.id)][1] != "island":
 		lines.push_front(["point", "point"])
+	if D29Scene.on():      # Draft 29 (START FROM THE BEGINNING leads to the city menu too)
+		lines.append(["gauhati", "gauhati"])
 	for e: Array in lines:
 		var b := Button.new()
 		b.name = e[0]
@@ -188,6 +190,8 @@ static func card(tree: SceneTree) -> CanvasLayer:
 			c.queue_free()
 			if e[1] == "island":
 				D24Scene.go(tree)
+			elif e[1] == "gauhati":
+				D29Scene.go(tree)
 			elif e[1] == "point":
 				D28Checkpoint.resume(tree, point))
 		v.add_child(b)

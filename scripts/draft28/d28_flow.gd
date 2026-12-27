@@ -62,7 +62,7 @@ static func strands(from: StandardMaterial3D) -> Material:
 		return from
 	if _hair == null:
 		_hair = ShaderMaterial.new()
-		_hair.shader = load("res://shaders/d28_hair.gdshader")
+		_hair.shader = load("res://shaders/d29_hair.gdshader" if D27Real.on("hero") and D27Real.v("hero_strands") else "res://shaders/d28_hair.gdshader")      # (Draft 29.6: finer strands)
 		var c := from.albedo_color.srgb_to_linear()
 		for e: Array in [["picture", from.albedo_texture], ["relief", from.normal_texture], ["relief_deep", from.normal_scale if from.normal_enabled else 0.0], ["tint", Vector3(c.r, c.g, c.b)], ["hole", from.alpha_scissor_threshold],
 				["rough", from.roughness], ["shine", from.metallic_specular], ["rim", from.rim], ["rim_tint", from.rim_tint], ["skull", f("skull")], ["loose", f("loose")]]:
@@ -132,7 +132,7 @@ func move(delta: float) -> void:
 		m.set_shader_parameter("leg_b", PackedVector3Array([sk.get_bone_global_pose(_ids["LeftLeg"]).origin, sk.get_bone_global_pose(_ids["RightLeg"]).origin]))
 	for i in him.head.mesh.get_surface_count():
 		var m := him.head.get_surface_override_material(i) as ShaderMaterial
-		if m and m.shader.resource_path.ends_with("d28_hair.gdshader"):
+		if m and m.shader.resource_path.ends_with("_hair.gdshader"):
 			m.set_shader_parameter("behind", hair)
 			m.set_shader_parameter("middle", head.origin + up * Vector3(0, 0.1, 0.02))
 			m.set_shader_parameter("fast", fast)

@@ -222,6 +222,7 @@ func _physics_process(delta: float) -> void:
 	for d: Node3D in session.fight.drivers:
 		_keep(d)
 	if state == "fight":
+		_blade(delta)
 		_late_ones(delta)
 		_nobody_waits(delta)
 	_lights += delta
@@ -258,6 +259,21 @@ func _late_ones(delta: float) -> void:
 		(session.fight.brain as D5Brain)._attackers = maxi(int(_n("attackers")), up + 1)
 		print("[D22Arena] %s joins (d22_arena.gd _late_ones; [d22_fight] join, join_most)" % g.name)
 		return
+
+
+## Draft 29.5: he wears the katana: he has it in his hand in this fight, too, and gets it back at once if he loses it.
+var _blade_t := 0.0
+
+
+func _blade(delta: float) -> void:
+	var w := session.weapon
+	if w == null or watch.katana == null or not watch.katana.equipped or not D28Katana.stays():
+		return
+	w.katana = true
+	_blade_t = _blade_t + delta if w.kind == "none" else 0.0
+	if _blade_t > 0.4 and session.player.state == D4Player.State.FREE:
+		_blade_t = 0.0
+		w.take_blade()
 
 
 ## Whoever has not struck for a while, though he could, strikes now, whatever the waves say.

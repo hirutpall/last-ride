@@ -280,7 +280,7 @@ func _go_on(p: Dictionary, delta: float) -> void:
 ## Everybody within `far` of `at_` runs away (or, a horn, only starts).
 func scare(at_: Vector3, far: float, run: bool) -> void:
 	for p in people:
-		if p.does in ["off", "flee", "aside"]:
+		if p.does in ["off", "flee", "aside", "knocked"]:
 			continue
 		var d := Vector3(p.at) - at_
 		if d.length() > far or absf(d.y) > 5.0:
@@ -300,7 +300,7 @@ func make_way(at_: Vector3, dir: Vector3, speed: float, size: Vector3) -> void:
 	var see := size.z / 2 + 0.7 + speed * 0.42
 	var side := dir.cross(Vector3.UP)
 	for p in people:
-		if p.does in ["off", "aside"]:
+		if p.does in ["off", "aside", "knocked"]:
 			continue
 		var to := Vector3(p.at) - at_
 		if absf(to.y) > 1.5:

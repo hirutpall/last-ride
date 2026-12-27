@@ -70,6 +70,8 @@ func _ready() -> void:
 
 
 func _city(city: String, playable: bool, sub: String, size: Vector2) -> Button:
+	if city == "Gauhati" and not D29Scene.on():  # Draft 29: [d29_city] enabled = false: COMING SOON as before
+		playable = false
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = size

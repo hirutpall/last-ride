@@ -25,6 +25,7 @@ var player: D4Player
 var camera: D4Camera
 var hud: D4Hud
 var kind := "none"
+var katana := false    # Draft 29.5: his own laser katana instead of a machete (D22Arena._blade); it is never thrown away
 var stick: D20Stick
 var blocks := 0
 var hits := 0
@@ -189,7 +190,7 @@ func take_blade(e := []) -> void:
 		lying.erase(e)
 	kind = "machete"
 	away = false
-	stick = D20Machete.new()
+	stick = D28Katana.Blade.new() if katana else D20Machete.new()
 	stick.stow_in = D7TauntAnim.NAME
 	stick.hold(player.rig)
 	stick.set_meta("spot", [])

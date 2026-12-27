@@ -1,0 +1,17 @@
+[out:json][timeout:120];
+(
+ way["highway"](26.140,91.735,26.205,91.805);
+ way["natural"="water"](26.140,91.735,26.205,91.805);
+ relation["natural"="water"](26.140,91.735,26.205,91.805);
+ way["waterway"](26.140,91.735,26.205,91.805);
+ way["leisure"](26.140,91.735,26.205,91.805);
+ way["amenity"~"place_of_worship|marketplace|courthouse|ferry_terminal"](26.140,91.735,26.205,91.805);
+ node["name"~"Latasil|Uzan|Ganeshguri|Zoo|Ghat|Tiniali|Chandmari|City Cent|Judges|Dighali|High Court|Planetarium",i](26.140,91.735,26.205,91.805);
+ way["name"~"Latasil|Uzan|Ganeshguri|Zoo|Ghat|City Cent|Judges|Dighali|High Court|Planetarium|Mall",i](26.140,91.735,26.205,91.805);
+);
+out body geom qt;
+[out:json][timeout:120];
+(
+ way["building"](26.140,91.735,26.205,91.805);
+);
+out body geom qt;

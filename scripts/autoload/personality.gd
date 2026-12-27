@@ -257,6 +257,8 @@ func _build_ui() -> void:
 	if D24Scene.on():
 		items.append([str(Config.value("d24_island", "button")), _island])  # Draft 24: for testing
 		items.append([str(Config.value("d24_island", "anew")), _island_anew])
+	if D29Scene.on():
+		items.append([str(Config.value("d29_city", "to_menu")), _city_menu])  # Draft 29
 	if D27Graphics.on():
 		items.append([str(D27Graphics.c("button")), _open_settings])  # Draft 27: graphics (the street lights too), cheats
 	elif D18StreetLights.on():
@@ -300,6 +302,8 @@ func _build_ui() -> void:
 			if item[1] == _island_anew:
 				b.name = "IslandAnew"
 				_anew_button = b
+			if item[1] == _city_menu:
+				b.name = "CityMenu"
 			if item[1] == _island:
 				b.name = "IslandTest"
 				_island_button = b
@@ -350,6 +354,10 @@ func toggle_pause() -> void:
 func _again(film: bool) -> void:
 	get_tree().paused = false
 	_pause_panel.visible = false
+	if get_tree().current_scene is D29Scene:  # Draft 29: the checkpoints belong to Bengaluru; here: from where he was
+		D29Scene.leaving(get_tree())
+		D22Swap.again(get_tree())
+		return
 	D28Checkpoint.restart(get_tree(), film)
 
 
@@ -360,6 +368,19 @@ func _skip_area() -> void:
 	var scene := get_tree().current_scene
 	if scene and scene.has_method("skip_area"):
 		scene.skip_area()
+
+
+## Draft 29: back to the city menu, from wherever he is.
+func _city_menu() -> void:
+	D24Auto.leaving(get_tree())
+	D29Scene.leaving(get_tree())
+	get_tree().paused = false
+	_pause_panel.visible = false
+	D17GameSpeed.reset()
+	AudioCues.stop_all()
+	D18Story.suit = false
+	D16LocationMenu.shown = false
+	D22Swap.to(get_tree(), "res://scenes/main.tscn")
 
 
 func _in_palace() -> bool:
@@ -383,6 +404,7 @@ func _on_island() -> bool:
 ## Draft 24 (testing): to the island, or from there back to the start of the game.
 func _island() -> void:
 	var back := _on_island()
+	D29Scene.leaving(get_tree())
 	if back:
 		D24Auto.leaving(get_tree())
 	get_tree().paused = false
@@ -399,6 +421,7 @@ func _island() -> void:
 ## Draft 22 (testing): to the palace, or from there back to the start of the game.
 func _palace() -> void:
 	D24Auto.leaving(get_tree())
+	D29Scene.leaving(get_tree())
 	var to := "res://scenes/main.tscn" if _in_palace() else str(Config.value("d22_test", "scene"))
 	get_tree().paused = false
 	_pause_panel.visible = false

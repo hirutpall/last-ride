@@ -36,6 +36,7 @@ static func _fill(m: ShaderMaterial) -> void:
 
 ## LOW / HIGH was changed (D19Look._refresh).
 static func refresh() -> void:
+	D29Look.refresh()
 	for w: WeakRef in _known.duplicate():
 		if w.get_ref() == null:
 			_known.erase(w)

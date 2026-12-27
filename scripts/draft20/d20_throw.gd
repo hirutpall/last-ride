@@ -69,6 +69,8 @@ func flying() -> bool:
 
 
 func ready_now() -> bool:
+	if weapon.katana:
+		return false
 	if weapon.kind != "machete" or not weapon.armed() or _phase != "" or wait > 0.0 or fight.over or player.locked or player.held:
 		return false
 	return player.state == D4Player.State.FREE or (player.state == D4Player.State.STRIKE and player._impact_done)
