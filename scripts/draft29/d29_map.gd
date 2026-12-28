@@ -16,6 +16,10 @@ var target := Vector3.INF
 var line_: PackedVector3Array = []
 var place_ := ""
 var store := Vector2.INF       # JETPACK ROBOTICS
+var rides: D29Rides            # Draft 32 (null: none)
+var _asks := Callable()        # an auto asks where to: called with (the place or INF, does he skip the way)
+var _go: Array[Button] = []    # RIDE, SKIP RIDE
+var _was := Vector3.INF
 var _all: Rect2
 var _round: ColorRect
 var _mat := ShaderMaterial.new()
@@ -67,6 +71,7 @@ func begin(w: D22Walk, g: D24Garage) -> void:
 			open(true))
 	_draw_on.add_child(_round)
 	_word = Label.new()
+	AudioCues.hints(_word)
 	_word.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_word.offset_left = 420
 	_word.offset_right = -330
@@ -115,7 +120,7 @@ func _process(delta: float) -> void:
 	_new_line -= delta
 	if _new_line <= 0.0:
 		_new_line = 0.6
-		if target != Vector3.INF and Vector2(target.x - walk.at.x, target.z - walk.at.z).length() < 9.0 and absf(target.y - walk.at.y) < 15.0:
+		if target != Vector3.INF and not (rides and rides.guest_ == "in") and Vector2(target.x - walk.at.x, target.z - walk.at.z).length() < 9.0 and absf(target.y - walk.at.y) < 15.0:
 			target = Vector3.INF
 			say(_s("there"))
 		line_ = D29Plan.way(walk.at, target) if target != Vector3.INF else PackedVector3Array()
@@ -217,6 +222,53 @@ func _make_big() -> void:
 	close.add_theme_font_size_override("font_size", 28)
 	close.pressed.connect(open.bind(false))
 	_big.add_child(close)
+	if D29Rides.on():
+		for i in 2:
+			var b := Button.new()
+			b.text = D29Rides.s_(["ride", "skip"][i])
+			b.focus_mode = Control.FOCUS_NONE
+			b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+			b.offset_left = -150 + i * 330
+			b.offset_right = b.offset_left + 300
+			b.offset_top = -130
+			b.offset_bottom = -30
+			b.add_theme_font_size_override("font_size", 36)
+			b.modulate = [Color(0.6, 1.0, 0.7), Color(0.65, 0.85, 1.0)][i]
+			b.pressed.connect(_decide.bind(i == 1))
+			b.visible = false
+			_big.add_child(b)
+			_go.append(b)
+
+
+## Draft 32: the big map opens and asks for a place; `done` is called with it (Vector3.INF: closed without one) and with "skip the way".
+func choose(done: Callable) -> void:
+	_was = target
+	target = Vector3.INF
+	line_ = PackedVector3Array()
+	_asks = done
+	open(true)
+	if not is_open():
+		_answer(Vector3.INF, false)
+
+
+func _answer(p: Vector3, skips: bool) -> void:
+	var a := _asks
+	_asks = Callable()
+	if p == Vector3.INF:
+		target = _was
+	if a.is_valid():
+		a.call(p, skips)
+
+
+func rides_to(p: Vector3) -> bool:
+	return target == p
+
+
+func _decide(skips: bool) -> void:
+	var p := target
+	_big.visible = false
+	get_tree().paused = false
+	_answer(p, skips)
 
 
 func open(yes: bool) -> void:
@@ -226,6 +278,10 @@ func open(yes: bool) -> void:
 		zoom.reset()
 	_big.visible = yes
 	get_tree().paused = yes
+	for b in _go:
+		b.visible = false
+	if not yes and _asks.is_valid():
+		_answer(Vector3.INF, false)
 	_big_draw.queue_redraw()
 
 
@@ -246,6 +302,19 @@ func _tap(p: Vector2) -> void:
 	if not _all.has_point(q):
 		return
 	var v := Vector3(q.x, 0, q.y)
+	if _asks.is_valid():      # Draft 32: where does the auto go?
+		var g: Vector3 = D29Plan.near(v, false)["at"]
+		if g.distance_to(walk.at) < D29Rides.n_("least"):
+			return
+		target = g
+		line_ = D29Plan.way(walk.at, target)
+		for b in _go:
+			b.visible = true
+		AudioCues.play("choice_tick", 1.2)
+		_big_draw.queue_redraw()
+		return
+	if rides and (rides.guest_ == "in" or rides.cab_ == "ride"):      # (the place is fixed)
+		return
 	target = Vector3.INF if target != Vector3.INF and Vector2(target.x - v.x, target.z - v.z).length() < 40.0 / zoom.z else D29Plan.near(v)["at"]
 	line_ = D29Plan.way(walk.at, target) if target != Vector3.INF else PackedVector3Array()
 	AudioCues.play("choice_tick", 1.2)
@@ -278,7 +347,7 @@ func _draw_big() -> void:
 		pts.append(me + v.rotated(-walk.yaw - PI / 2))
 	_big_draw.draw_colored_polygon(pts, Color(0.3, 1.0, 0.5))
 	_big_draw.draw_rect(Rect2(0, 0, 344, _big_draw.size.y), Color(0.01, 0.02, 0.03, 0.88))      # (the map may lie under the words)
-	_text(_big_draw, Vector2(40, 70), _s("title"), 40, GOLD)
+	_text(_big_draw, Vector2(40, 70), _s("title") if not _asks.is_valid() else D29Rides.s_("map_title"), 40, GOLD)
 	var y := 130.0
 	for e: Array in [[Color(0.3, 1.0, 0.5), "you"], [Color(0.45, 0.8, 1.0), "vehicle"], [Color(0.81, 0.63, 0.33), "flyover"], [Color(0.16, 0.36, 0.48), "water"], [Color(0.24, 0.42, 0.18), "green"]]:
 		_big_draw.draw_circle(Vector2(56, y), 10.0, e[0])
@@ -288,7 +357,7 @@ func _draw_big() -> void:
 		_box(_big_draw, Vector2(56, y), 1.0)
 		_text(_big_draw, Vector2(84, y + 9), str(Config.value("d30_roofs", "word")) % treasure.left(), 25, Color.WHITE)
 		y += 46.0
-	_big_draw.draw_multiline_string(_font, Vector2(40, y + 40), _s("tap"), HORIZONTAL_ALIGNMENT_LEFT, 300, 25, 10, Color(1, 0.93, 0.7))
+	_big_draw.draw_multiline_string(_font, Vector2(40, y + 40), _s("tap") if not _asks.is_valid() else D29Rides.s_("map_tap") % int(D29Rides.n_("price")), HORIZONTAL_ALIGNMENT_LEFT, 300, 25, 10, Color(1, 0.93, 0.7))
 	# north
 	var a := Vector2(90, _big_draw.size.y - 150)
 	_big_draw.draw_line(a + Vector2(46, 0), a, Color.WHITE, 4.0, true)

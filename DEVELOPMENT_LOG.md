@@ -6610,3 +6610,75 @@ Asked for: a bigger, accurate replica of the restaurant in Panbazar, called SUNF
 `build/last_ride_road_phone.apk`, version 277 "Draft 30", 401 MB (`export_presets.cfg`, preset "Android Road Phone"); the one before: `build/last_ride_road_phone_276.apk`. Signature (v2, v3), version, all files readable, `draft4.cfg` and the map inside the same as here: checked. Not started on a phone.
 
 Phone knobs of Draft 30 in `data/draft4.cfg`, try in this order: game SETTINGS > LOW; `[d29_cool]` fps, scale, from (cools by itself); `[d29_crowd]` seen, many; `[d29_city]` near, house_end, car_end, parked_many, tree_pictures, far_wood, hill_trees, solid_near; `[d29_grounds]` ring, park_tree (bigger = fewer trees); `[d29_look]` walls_photo = false; `[d30_sunflower]` near; `[d30_roofs]` solid, seen. Computer: LOW up to 320,000 triangles (limit 350,000), HIGH up to 1,193,000 at Latasil (limit 1,200,000).
+
+## 2026-12-28: Draft 30.1: no sign for enemies outside the picture any more (not committed, not in APK 277)
+
+Asked for: remove the off-screen enemy indicator, it still glitched.
+- One switch: `[d29_alarm] signs = false` in `data/draft4.cfg`, read by `D29Alarm.none()` (`scripts/draft29/d29_alarm.gd`). It switches off all three: the round marks in fights (`scripts/draft4/d4_hud.gd` `_ready` part with `D29Alarm.fight`, and its older arrows `_draw_edge_arrows`), the ticks at the rim in palace and island (`scripts/draft28/d28_senses.gd` `_draw_ticks`), the "!" of the first test arena (`scripts/freeflow/freeflow_hud.gd` `_process`). signs = true brings them back.
+- Found while testing: the orange glow at the rim ("a guard has just seen you") stayed on in a shoot-out and flickered, because every guard IN the picture counted as new all the time. Now `_new_eyes()` in `d28_senses.gd`: once for each guard, again only after he had lost him for 3 seconds.
+- Kept: the rings and "!" over the heads of enemies in the picture, buttons at the rim (finishers, friends), the camera that goes further back when somebody strikes from outside.
+
+**Checked (computer):** street fight with six metors: no mark although somebody outside the picture struck in 39 frames; island shoot-out, 10 seconds with guards outside the picture: nothing drawn, full glow in 7 of 600 frames (before: 375). **Not checked:** palace and rooftop by hand (same code), phone.
+**If something looks wrong:** a sign still shows: `[d29_alarm] signs`. The glow flashes too often: `_new_eyes`, 3000 ms; how strong: `[d28_senses] alarm_power`.
+
+## 2026-12-28: Draft 30.2: hands on the handlebar (not committed, not in APK 277)
+
+Asked for: hands of the player and the people on bikes and rickshaws were crossed or bent the wrong way.
+
+**What was wrong:** (1) the still figures who drive the autos in the Bengaluru traffic had been baked with both hands crossed in front of the face; (2) the pose came from the "idle" clip, which stands askew: one elbow stuck up, the wrists stood any way; (3) the TOMTOM had no place for the hands: Player 1 held them in the air, townspeople reached beside the bar.
+
+**Where to look**
+- New: `scripts/draft29/d29_bar.gd` (class `D29Bar`). `hold` starts it, `_bend` leans him forward only as far as his arms need and raises the head, `_arm` = elbow down and out, wrist straight, palm on the grip. Works only in the clip "seat/sit_steer".
+- `scripts/draft4/d4_rig.gd` `_seated_clip("steer")`: the pose, made from the rest pose instead of "idle".
+- `scripts/draft27/d27_traffic.gd` `hold_bar` / `let_bar` call it: Player 1 and the people of the island (`d24_garage.gd`), Guwahati (`d29_drive.gd`), metors (`d29_metors.gd`). New callers: the driver of the ride (`scripts/vehicle/auto_rickshaw.gd` `_seat_draft4`), the reckless driver (`scripts/draft19/d19_reckless.gd`).
+- Player 1's fingers close round the grip: `bar_hands` in `scripts/draft25/d25_hero.gd` `_hands`.
+- Still figures made anew: `scripts/tools/make_riders.gd` -> `assets/models/real/sitter_drive_0/1/3.res`, `jam_scooter.res`.
+- Numbers: `[d30_bar]` in `data/draft4.cfg` (grips per vehicle, thick, palm, hero_palm, hero_fist, stretch, lean_*, elbow_out, look_up, time). enabled = false: living drivers as before (the still figures stay new).
+
+**Checked (computer):** pictures and joints of Player 1 on motorbike, scooter, cycle rickshaw, TOMTOM, auto, jeep; townspeople on all five in Guwahati and on motorbike, scooter, auto on the island; metors on both bikes; the ride's driver, the reckless driver, the still drivers. Both arms mirror each other, no gap at the grip. Driven with W, A, D on motorbike, rickshaw and TOMTOM: the hand never leaves the grip; after getting off arms and fingers are free again.
+**Not checked:** on a phone; a friend on the back seat (not changed); driver of the ride while he talks and gets out.
+**If something looks wrong:** hand beside the grip: `[d30_bar] grips` of that vehicle; hand floats or sinks in: `thick`; elbows too wide: `elbow_out`; leans too far: `stretch` up; looks up or down: `look_up`.
+**Phone load:** a little arithmetic per visible driver, no new triangles; `[d30_bar] enabled = false` switches it off.
+
+## Draft 31 and 32 (2026-12-28): metors all over the city, groups, chant, stunts, shout; rides for tokens
+
+**Draft 31, metors.** They race on roads anywhere in Gauhati, not only by the river: `D29Metors._city_way`, `_chain` (roads at least `[d31_stunts] road` wide), `_spawn`. Stunts: `_stunt`, `_begin_stunt`, `_pitch` (wheelie, hands off, snake, back wheel up when braking), `_burn` (spinning wheel at a stop); sitting pose "spread" in `[d30_bar]`.
+Groups at the roadside: new `scripts/draft29/d29_gangs.gd` (`D29Gangs`), `[d31_gangs]`: they smoke, talk, litter; near one (6.5 m) they come up and fight after 9 s. Button / key Y: chant "JOI ZUBEEN DA" (`chant_works = 0.8`; read as: calms them 8 times in 10, otherwise they fight); PUSH fights at any time, also calm ones. Shout after metors who race past: `racing_by`, `mock`, `_run_back`. All these fights are `D29Brawl` with the call for friends (whoever is hit first calls). New poses in `d22_doings.gd`: chant, toss, hail.
+
+**Draft 32, rides.** New `scripts/draft29/d29_rides.gd` (`D29Rides`), `[d32_rides]`.
+- Passenger: BOOK over autos and tomtoms (key T), GET IN, map asks where to (`D29Map.choose`), RIDE or SKIP RIDE (also on the way), then PAY 50 or DON'T PAY. Not paid: the driver gets out and fights (`_driver_out`, `D29Metors.foreign`), calls, and five friends come in two autos (`call_autos`). Afterwards his auto may be taken. The auto finds its way with `route` (one-way streets respected), overtakes (`_overtake`) and goes first over crossings (`_first_over`); hooks in `D29Drive`: `drives`, `next_for`, `passenger`, `add_town`.
+- Driver: in an auto, tomtom or cycle rickshaw men at the roadside wave; RIDE, stop beside him, take him to the mark: +200 (`_dropped`). Getting out before: `fights = 0.55`, he fights alone (`_leaves_guest`, brawl kind "guest"). Only men wave, because there are no fighting moves for women. If a metor pulls Player 1 out, the passenger does not fight.
+- Autos and tomtoms are now driven by men only (`drivers`).
+
+**Checked (tests on the PC):** metors in three districts, none beside the road; groups appear; chant both ways; group fight with 4 and 5 friends won, with retry after losing (LOW 3 and 3); shout, both come back and fight; three paid or early-ended rides, SKIP over 2.2 km ends 1 m from the goal; unpaid: call, 6 drivers; drop-off +200; leaving with and without a fight. Triangles beside a group: HIGH at most 737,000 (Sunflower), LOW 214,000 (Commerce). The user's save files unchanged.
+**Not checked:** phone; the 80 % and 55 % only as settings, not counted over many tries; the ride on flyovers; keys T and Y pressed by hand.
+**Known:** in dense traffic a ride is slow (110 m took about a minute): SKIP RIDE.
+**If something looks wrong:** auto stands still -> `D29Rides.drives`, `_overtake`, `stuck`; button in a wrong place -> `_process`; group in a bad place -> `D29Gangs._good`.
+**Phone knobs:** `[d31_gangs] most`, `men`, `friends`; `[d31_stunts] enabled`, `whole_city`; `[d32_rides] friends`, `see`.
+**Before release:** "Joi Zubeen Da" names a real singer: lawyer check (text only, `[d31_gangs] chant`); native speaker for the new Assamese lines.
+
+**Build:** APK 278 "Draft 32" (`build/last_ride_road_phone.apk`), with Drafts 30.1 to 32; the one before is `last_ride_road_phone_277.apk`.
+
+## Draft 33 (2026-12-28): the school DON BOKS SCHOOL from inside, no fighting on campuses, rain in fights, red wave gone, two new sounds (not committed, not in APK 278)
+
+**What is new**
+- Flyover at Dighalipukhuri: joined to the road, footpaths end before the ramps, nobody walks through it (`docs/gauhati_map/convert.py`, `scripts/draft29/d29_flyovers.gd`, `d29_drive.gd`).
+- Engine sounds stop when a vehicle stands (`d24_garage.gd`, `[d24_car] quiet_stop`; metors: `d29_metors.gd` hum).
+- Enemies call 3 friends, not 5 (`[d29_metors] friends`, also groups and unpaid drivers).
+- School inside = its own scene `scenes/school.tscn`, loaded at the main gate (`scripts/draft33/d33_door.gd`, `d33_scene.gd`), so the city is not in memory at the same time. Building `d33_building.gd`, `d33_school.gd`, rooms `d33_rooms.gd`, people `d33_crowd.gd` + `d33_poses.gd` (light figures from `scripts/tools/make_school_crowd.gd`), Maleeka Ma'am `d33_talk.gd`, basketball `d33_hoops.gd`. Layout, uniform, room names and decoration are invented. Name on sign, map and title: `[d29_school] sign`, name list in `convert.py` / `data/gauhati/gauhati_plan.json`.
+- Campuses in the city: students, and no attack of any form inside, everything back outside (`d33_campus.gd`, `D22Walk.tame`, `D29Metors._may_fight`, `d29_slash.gd`).
+- Rain with every fist fight under open sky, darker weather, clears up after it (`d33_rain.gd`, called from `D4Fight._ready`; the yard has its own rain, `scripts/world/env_rain.gd` stop()). None in rooms, none in gunfights.
+- RED WAVE at the top of the screen: it was the blood stain on Player 1's own suit; the shapes that bend it at elbows and knees were stored in a wrong mode and threw it up into the air. Files `assets/models/hero_*_real_joints_*.res`, repaired by `scripts/tools/fix_stain_shapes.gd`; `make_hero_joints.gd` makes them right now.
+- Hint sound (`audio/tutorial_hint.wav`, `AudioCues.hints(label)`, `[d33_hint]`): every new hint text; not for lines people say, a number that only changes, or room names.
+- Gore sound (`audio/gore_pop.wav`, `AudioCues.gore()`, `[d33_gore_sound]`): head crushed, arms torn, heart/spine finisher, car over a body, everything cut off with machete or katana (`D20Cut.sever`), head stomp, palace crush, jetpack crash. Only with blood on.
+
+**Checked:** gate in and out, restart inside; court, auditorium and one staircase up and down walked through; all 60 rooms have a floor; talk with all questions; basketball (asked, NOT NOW, throws, best result); 7 campuses quiet inside, fights allowed all round them; 4 finishers sound once each; hints sound in the city; auto, car, metor silent standing; rain in Commerce, the finisher arena and the yard; own saves unchanged.
+**Not checked:** on a phone; every single door and staircase; rain on the island and the hotel roof; gore sound for machete, car on the island and jetpack (katana: heard); hint sound in the tutorial, palace, race and hangar.
+**Phone load on the PC:** school LOW up to 149k triangles, HIGH up to 556k. A fight in Commerce with rain: HIGH up to 1,238k (just over the limit of 1.2M), LOW up to 301k.
+**Knobs:** `[d33_crowd] most, far, prayer_rows`; `[d33_campus] people, near`; `[d33_rain] drops, enabled`.
+**If something looks wrong:** gate does not load -> `d33_door.gd`; figure poses -> `d33_poses.gd`, then record again with `make_school_crowd.gd`; too dark in rain -> `[d33_rain] exposure, ambient, sun`; a sound too loud -> `volume_db` in `[d33_hint]` / `[d33_gore_sound]`.
+**Before release:** school's written agreement and lawyer check of the name DON BOKS; Mixkit licence of the two sounds.
+
+**Legal list (2026-12-28):** everything to be checked before release now stands in `LEGAL_CHECKS_BEFORE_RELEASE.md`; new points are added there. Found while making it: no Godot licence page in the game, source of `audio/rain_loop.ogg` not written down.
+
+**Gamosa instead of the national flag (2026-12-28, not committed):** on the mast of Sarania Hill (`scripts/draft29/d29_views.gd _mast`, new `shaders/d29_gamosa.gdshader`; `[d29_views] flag` on/off, `flag_size` now 42 x 21 m). White cotton, red borders, woven diamonds and flowers, fringe: own pattern, same number of triangles as before. The old `shaders/d29_flag.gdshader` is no longer used. Too bright or pale -> `white`, `red` in the shader. Checked: compile, pictures from near, below and 450 m. Not checked: a phone.

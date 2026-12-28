@@ -311,6 +311,11 @@ func _campus(p: PackedVector2Array) -> void:
 				for s: float in [-1.0, 1.0]:
 					g.box("wall", Vector3(0.6, 4.2, 0.6), m + bas.x * s * 2.4 + Vector3.UP * 2.1, bas)
 				g.box("band", Vector3(5.6, 0.7, 0.5), m + Vector3.UP * 4.3, bas)
+				if D33Campus.on():      # Draft 33: the gate stands open
+					for s: float in [-1.0, 1.0]:
+						g.box("iron", Vector3(0.05, 2.0, 2.0), m + bas.x * s * 2.05 - o * 1.1 + Vector3.UP * 1.05, bas)
+						pl.city.solid(Vector3(0.7, 4.2, 0.7), m + bas.x * s * 2.4 + Vector3.UP * 2.1, bas)
+					continue
 				g.box("iron", Vector3(4.2, 2.0, 0.05), m + Vector3.UP * 1.05, bas)
 			else:
 				g.box("wall", Vector3(l / n + 0.3, 1.75, 0.2), m + Vector3.UP * 0.87, bas)

@@ -313,12 +313,43 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			horn()
 
 
+## Draft 33: the engine is only heard while the vehicle moves; it fades out as it stops and is silent as long as it stands
+## ([d24_car] quiet_stop). Also for the auto he only rides in (D29Drive.passenger).
+var _motor_k := 0.0
+var _motor_on := false
+
+
+func _motor(delta: float) -> void:
+	if not bool(Config.value("d24_car", "quiet_stop")):
+		return
+	var c := driving
+	if c == null or c.kind == "cycle":
+		if _motor_on:
+			_motor_on = false
+			for cue: String in ["sc_eng_low", "engine_rev"]:
+				AudioCues.stop(cue)
+				AudioCues.set_volume_db(cue, 0.0)
+		return
+	_motor_on = true
+	_motor_k = move_toward(_motor_k, 1.0 if absf(c.speed) > 0.4 else 0.0, delta * 3.0)
+	for e: Array in [["sc_eng_low", -9.0, 0.8], ["engine_rev", 0.0, 0.7]]:
+		if _motor_k <= 0.0:
+			AudioCues.stop(e[0])
+			continue
+		if not AudioCues.is_playing(e[0]):
+			AudioCues.play(e[0], e[2])
+		AudioCues.set_volume_db(e[0], float(e[1]) + linear_to_db(maxf(_motor_k, 0.001)))
+	if _motor_k <= 0.0 and AudioCues.is_playing("sc_skid"):
+		AudioCues.stop("sc_skid")
+
+
 # --- every frame ---------------------------------------------------------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
 	if walk == null or walk.ui == null:
 		return
 	_step_town(delta)
+	_motor(delta)
 	if driving == null:
 		return
 	var c := driving
@@ -379,6 +410,7 @@ func _run_over(c: D24Car) -> void:
 		var l := c.to_local(g.position)
 		if absf(l.x) < s.x / 2 + 0.35 and absf(l.z) < s.z / 2 + 0.45:
 			AudioCues.play("car_crash_2", 1.3)
+			AudioCues.gore()
 			if g.rig == null:
 				g.make()
 			g.show_him(true)

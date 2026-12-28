@@ -2,12 +2,12 @@ class_name D29Views
 extends Node3D
 ## Draft 29.4: the two views over the city.
 ##   Sarania Hill   `_hill` the slopes (heights in the plan: "hill"; D29Plan.hill_at), `_way` the road that winds up, `_top` the lawn with
-##                  the Gandhi Mandap (two storeys, brick and white, a pointed porch, a white fluted dome), `_mast` the flag: 97 m, 36.6 x 24.4 m
+##                  the Gandhi Mandap (two storeys, brick and white, a pointed porch, a white fluted dome), `_mast` a great gamosa on a mast of 97 m
 ##   Belle View Point   M.G. Road climbs round Kharghuli Hill, the river far below ("belle" of the plan: heights, and `rows` along the road):
 ##                  `_belle` honeycomb stone wall towards the hill, thick black and white parapet towards the river, the big tree in the bend,
 ##                  scooters and people on the shoulder; `_jungle` the slopes. After the street as it is there (only looked at).
 ## After photos on Wikimedia Commons (only looked at) and the measures in the news. Left out: the statue and every portrait.
-## The flag only flies there: it takes no damage, nothing covers it, no words stand on it. Numbers and switches: [d29_views].
+## Draft 33: the gamosa took the place of the national flag. It only flies there: no damage, no words on it. Numbers and switches: [d29_views].
 
 var pl: D29Places
 var g: D29Shapes
@@ -319,10 +319,10 @@ func _mast() -> void:
 	q.subdivide_depth = 7 if D19Detail.low() else 13
 	q.center_offset = Vector3(float(size[0]) / 2 + 0.5, -float(size[1]) / 2, 0)
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/d29_flag.gdshader")
+	mat.shader = load("res://shaders/d29_gamosa.gdshader")
 	mat.set_shader_parameter("size", Vector2(size[0], size[1]))
 	var c := MeshInstance3D.new()
-	c.name = "Flag"
+	c.name = "Gamosa"
 	c.mesh = q
 	c.material_override = mat
 	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

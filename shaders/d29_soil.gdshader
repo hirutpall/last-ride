@@ -15,6 +15,7 @@ uniform vec3 earth_tint = vec3(0.8);
 uniform vec3 lawn_tint = vec3(1.0);
 uniform vec3 paint = vec3(0.6);
 uniform float dust = 0.0;      // Draft 30: the pale tan dust of the roads there
+uniform float rain_wet = 0.0;      // Draft 33 (D33Rain): 0 dry .. 1 after a while of rain
 uniform float fine = 1.0;      // 0 on LOW: no relief
 varying vec3 w;
 varying vec3 up;
@@ -92,9 +93,14 @@ void fragment() {
 		rough = mix(rough, 0.88 + 0.08 * silt - 0.12 * fresh, on);
 		if (fine_) { n = mix(n, slope(textureGrad(bends, vec3(p / 1.9, 0.0), dx / 1.9, dy / 1.9)) * 0.75, on); }
 	}
+	float pool = rain_wet * covered * smoothstep(0.45, 0.72, big.g * 0.6 + mid.b * 0.4);      // water in the hollows
+	c *= 1.0 - rain_wet * mix(0.22, 0.4, covered) - 0.12 * pool;
+	rough = mix(rough, mix(0.75, 0.42, covered), rain_wet);
+	rough = mix(rough, 0.09, pool);
+	n *= 1.0 - 0.85 * pool;
 	ALBEDO = c;
 	ROUGHNESS = rough;
-	SPECULAR = 0.35;
+	SPECULAR = 0.35 + 0.25 * rain_wet;
 	if (fine_) {
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(n.x, 0.0, n.y, 0.0)).xyz * near_);
 	}

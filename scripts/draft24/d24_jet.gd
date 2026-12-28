@@ -1371,6 +1371,7 @@ func _splat(at: Vector3, n: Vector3) -> void:
 	rush.chips(p + n * 0.1, "stone", 1.8)
 	_crack(p)
 	if D23Gore.on():
+		AudioCues.gore()
 		var g := D23Gore.new()
 		add_child(g)
 		for a in 5:

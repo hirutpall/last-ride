@@ -218,6 +218,7 @@ func _build_ui() -> void:
 				l.offset_top = 4
 	_gap = _label(34, 0.0, 26)
 	_hint = _label(52, 0.0, 250)
+	AudioCues.hints(_hint)
 	_show_jump(false)
 
 

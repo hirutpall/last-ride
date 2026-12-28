@@ -243,6 +243,7 @@ func begin() -> void:
 		say(words, Color(1, 0.85, 0.3), _f("fail_hint_seconds"))
 	else:
 		say(str(_c("hint")), Color.WHITE, 4.5)
+	AudioCues.play("tutorial_hint")
 
 
 ## After some lost races in a row: other words at the start ([d19_race] fail_hints).

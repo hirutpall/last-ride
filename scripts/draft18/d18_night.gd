@@ -19,6 +19,7 @@ var _sky: ProceduralSkyMaterial
 var _sun: DirectionalLight3D
 var _rain: StandardMaterial3D
 var _day := {}
+static var running := false      # (Draft 33: env_rain.gd leaves the sky to the night)
 
 
 static func on() -> bool:
@@ -30,6 +31,7 @@ static func _c(key: String) -> Variant:
 
 
 func begin(scene: Node) -> void:
+	running = true
 	var world := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	_env = world.environment if world else null
 	_sky = _env.sky.sky_material as ProceduralSkyMaterial if _env and _env.sky else null
@@ -88,5 +90,6 @@ func _show(t: float) -> void:
 
 
 func _exit_tree() -> void:
+	running = false
 	if not _day.is_empty():
 		_show(0.0)  # (the environment outlives a restart)

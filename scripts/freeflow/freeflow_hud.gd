@@ -207,7 +207,7 @@ func _add_button(text: String, size: float, color: Color, offset: Vector2, on_pr
 
 
 func _process(_delta: float) -> void:
-	if fight == null or camera == null:
+	if fight == null or camera == null or D29Alarm.none():
 		return
 	var view := _root.get_viewport_rect().size
 	for d in fight.drivers:

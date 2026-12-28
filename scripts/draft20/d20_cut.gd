@@ -13,6 +13,7 @@ static var _stump: SphereMesh
 
 
 static func sever(rig: D4Rig, part: String, into: Node) -> Node3D:
+	AudioCues.gore()
 	var sk := rig.skeleton
 	var top := sk.find_bone(B + part)
 	var with := {}

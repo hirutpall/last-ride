@@ -249,7 +249,7 @@ func _over_the_gap(d: Vector3) -> Dictionary:
 # --- in and out ------------------------------------------------------------------------------------------------------
 
 func press() -> void:
-	if walk.busy or _button == null:
+	if walk.busy or walk.tame or _button == null:
 		return
 	if walk.gun and walk.gun.aiming:
 		if walk.gun.shield and walk.gun.shield.guard:

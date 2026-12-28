@@ -99,6 +99,7 @@ func setup(m: Node, s: Node) -> void:
 	_box.visible = false
 
 	_hint = Label.new()
+	AudioCues.hints(_hint)
 	_hint.anchor_left = _z("box_left", 0.29)
 	_hint.anchor_right = _z("box_right", 0.61)
 	_hint.anchor_top = 1.0

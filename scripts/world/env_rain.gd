@@ -28,6 +28,7 @@ var started := false
 var ramp := 0.0  # 0 = dry, 1 = full rain
 
 var _time := 0.0
+var _ends := false
 var _fade_in := 4.0
 var _rain: GPUParticles3D
 var _wet: Array = []  # [material, dry albedo, dry roughness, colour mult, wet roughness]
@@ -86,14 +87,28 @@ func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		_rain.global_position = cam.global_position
-	if started and ramp < 1.0:
+	if started and not _ends and ramp < 1.0:
 		_time += delta
 		_set_ramp(smoothstep(0.0, 1.0, _time / _fade_in))
+	elif _ends and ramp > 0.0:
+		_time -= delta * _fade_in / maxf(float(Config.value("d33_rain", "fade_out")), 0.1)
+		_set_ramp(smoothstep(0.0, 1.0, _time / _fade_in))
+		if ramp <= 0.0:
+			AudioCues.stop("rain_loop")
+			_rain.emitting = false
+
+
+## Draft 33 (D33Rain): the fight is over, it clears up.
+func stop() -> void:
+	if started and not _ends:
+		_ends = true
+		_time = minf(_time, _fade_in)
 
 
 func _exit_tree() -> void:
 	if started:
 		AudioCues.stop("rain_loop")
+		_ends = false
 		_set_ramp(0.0)  # the materials go with the scene, but never leave them wet
 
 
@@ -120,7 +135,7 @@ func _set_ramp(t: float) -> void:
 		var c := _puddle_mat.albedo_color
 		c.a = t
 		_puddle_mat.albedo_color = c
-	if _atmosphere and _atmosphere.has_method("set_rain"):
+	if _atmosphere and _atmosphere.has_method("set_rain") and not (_ends and D18Night.running):      # (at night the sky is the night's)
 		_atmosphere.set_rain(t)
 	if _sound:
 		var lin := lerpf(0.0, db_to_linear(_volume_db), t)
@@ -130,16 +145,26 @@ func _set_ramp(t: float) -> void:
 # --- Streaks -------------------------------------------------------------------
 
 func _make_streaks() -> void:
+	_rain = streaks()
+	add_child(_rain)
+
+
+static func _n(key: String) -> float:
+	return float(Config.value("env_rain", key))
+
+
+## The streaks alone, dry (D33Rain has them too).
+static func streaks() -> GPUParticles3D:
 	var phone := OS.has_feature("mobile")
-	var box := _f("box_xz")
-	var height := _f("box_height")
+	var box := _n("box_xz")
+	var height := _n("box_height")
 	var proc := ParticleProcessMaterial.new()
 	proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	proc.emission_box_extents = Vector3(box / 2.0, height / 2.0, box / 2.0)
-	proc.direction = Vector3(_f("wind"), -1.0, 0.0).normalized()
+	proc.direction = Vector3(_n("wind"), -1.0, 0.0).normalized()
 	proc.spread = 0.0
-	proc.initial_velocity_min = _f("speed")
-	proc.initial_velocity_max = _f("speed")
+	proc.initial_velocity_min = _n("speed")
+	proc.initial_velocity_max = _n("speed")
 	proc.gravity = Vector3.ZERO
 	proc.particle_flag_align_y = true  # the streak's long side along its fall
 
@@ -147,26 +172,26 @@ func _make_streaks() -> void:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var col: Color = Config.value("env_rain", "color")
-	col.a = _f("alpha_phone") if phone else _f("alpha")
+	col.a = _n("alpha_phone") if phone else _n("alpha")
 	mat.albedo_color = col
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	mat.billboard_keep_scale = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.disable_receive_shadows = true
 	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA  # thin and faint at the lens
-	mat.distance_fade_min_distance = _f("near_fade_min")
-	mat.distance_fade_max_distance = _f("near_fade")
+	mat.distance_fade_min_distance = _n("near_fade_min")
+	mat.distance_fade_max_distance = _n("near_fade")
 
 	var quad := QuadMesh.new()
-	quad.size = Vector2(_f("streak_width"), _f("streak_len"))
+	quad.size = Vector2(_n("streak_width"), _n("streak_len"))
 	quad.material = mat
 
-	_rain = GPUParticles3D.new()
+	var _rain := GPUParticles3D.new()
 	_rain.name = "RainStreaks"
 	_rain.top_level = true  # follows the camera's position, never its turn
 	_rain.amount = int(Config.value("env_rain", "particles_phone" if phone else "particles"))
 	_rain.amount_ratio = 0.0
-	_rain.lifetime = _f("lifetime")
+	_rain.lifetime = _n("lifetime")
 	_rain.fixed_fps = 30
 	_rain.interpolate = true
 	_rain.local_coords = true  # the streaks move with the camera (no gap at speed or at the swap)
@@ -175,7 +200,7 @@ func _make_streaks() -> void:
 	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rain.visibility_aabb = AABB(Vector3(-box, -height, -box), Vector3(box * 2.0, height * 2.0, box * 2.0))
 	_rain.emitting = false
-	add_child(_rain)
+	return _rain
 
 
 # --- Wet look ------------------------------------------------------------------

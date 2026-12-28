@@ -842,12 +842,24 @@ for r in roads:
     if r["k"]=="hill": stamp_line(M,[(p[0],p[2]) for p in r["p"]],4,1,1)
 tint(M>0,(150,150,138))
 png(OUT+"/gauhati_map.png",np.stack([small(MP[:,:,k]).astype(np.uint8) for k in range(3)],2))
-names=[("RAJGARH ROAD",(2105,1500)),("NEHRU PARK",(-515,195)),("BELLE VIEW POINT",(1040,-935)),("M.G. ROAD",(520,-600)),("PANBAZAR",(-560,330)),("COMMERCE",(2316,1158)),("PANBAZAR SCHOOL",(-655,600)),("UZAN BAZAR",(-20,-200)),("FISH MARKET",(328,-160)),("JORPUKHURI",(240,152)),("G.N.B. ROAD",(250,585)),("LATASIL",(14,2)),("STAR OBSERVATORY",(-24,-128)),("DIGHALIPUKHURI",(-116,288)),("HIGH COURT",(-175,38)),("CHANDMARI",(2313,775)),("ZOO ROAD",(2440,1741)),("GANESHGURI",(3215,4230)),("SHEHER CENTRE",(2992,3906)),("G.S. ROAD",(1420,2560)),("NEHRU STADIUM",(560,1115)),("ULUBARI",(480,1690)),("PALTAN BAZAR",(-60,1270)),("RAILWAY STATION",(-250,905)),("BHANGAGARH",(1690,2880)),("CHRISTIAN BASTI",(2560,3790)),("SILPUKHURI",(1132,667)),("ISLAMPUR",(780,900)),("SARANIA",(1130,1330)),("SUKRESHWAR GHAT",(-1160,330)),("JUDGES FIELD",(-343,141)),("COTTON COLLEGE",(-420,440)),("ANIL NAGAR",(2100,2580))]
+names=[("RAJGARH ROAD",(2105,1500)),("NEHRU PARK",(-515,195)),("BELLE VIEW POINT",(1040,-935)),("M.G. ROAD",(520,-600)),("PANBAZAR",(-560,330)),("COMMERCE",(2316,1158)),("DON BOKS SCHOOL",(-655,600)),("UZAN BAZAR",(-20,-200)),("FISH MARKET",(328,-160)),("JORPUKHURI",(240,152)),("G.N.B. ROAD",(250,585)),("LATASIL",(14,2)),("STAR OBSERVATORY",(-24,-128)),("DIGHALIPUKHURI",(-116,288)),("HIGH COURT",(-175,38)),("CHANDMARI",(2313,775)),("ZOO ROAD",(2440,1741)),("GANESHGURI",(3215,4230)),("SHEHER CENTRE",(2992,3906)),("G.S. ROAD",(1420,2560)),("NEHRU STADIUM",(560,1115)),("ULUBARI",(480,1690)),("PALTAN BAZAR",(-60,1270)),("RAILWAY STATION",(-250,905)),("BHANGAGARH",(1690,2880)),("CHRISTIAN BASTI",(2560,3790)),("SILPUKHURI",(1132,667)),("ISLAMPUR",(780,900)),("SARANIA",(1130,1330)),("SUKRESHWAR GHAT",(-1160,330)),("JUDGES FIELD",(-343,141)),("COTTON COLLEGE",(-420,440)),("ANIL NAGAR",(2100,2580))]
 for a in areas:
     if a["k"]=="mall": a["n"]=""      # (no real name of a business in the game)
 plan={"credit":"Map data (c) OpenStreetMap contributors, ODbL 1.0, openstreetmap.org/copyright","area":[X0,Z0,X1-X0,Z1-Z0],"roads":roads,"areas":areas,"trees":trees,"ends":ends,"far_hills":FAR,"bank":[[round(a,2),round(b,2)] for a,b in bank],"houses":houses,"nodes":NN,"edges":NE,"sites":sites,"walls":walls,"hill":hill,"belle":belle,
  "rails":[[[round(a,2),round(b,2)] for a,b in g] for g in rails],"crossing":crossing,
  "names":[["GANDHI MANDAP",HC[0],HC[1]]]+[["SHRADDHANJALI KANAN"]+z_["c"] for z_ in sites if z_["n"]=="kanan"]+[["APONG CAFE"]+z_["c"] for z_ in sites if z_["n"]=="times"]+[["SUNFLOWER"]+z_["c"] for z_ in sites if z_["n"]=="sunflower"]+[[n]+[round(v,1) for v in W(p)] for n,p in names],"slices":{"all":[X0,Z0,X1,Z1]} if True else {n+str(i):[round(W((a,c))[0],1),round(W((a,c))[1],1),round(W((b,d))[0],1),round(W((b,d))[1],1)] for i,(n,(a,b,c,d)) in enumerate(BOX)}}
+def join_at_dighalipukhuri(nodes,edges):      # Draft 33: G.N.B. Road beside the first ramp of the long flyover joins the upper road BEHIND the foot of the ramp, not across it (the lines for driving only; the drawn roads stay)
+    n=min(range(len(nodes)),key=lambda i:math.dist((nodes[i][0],nodes[i][2]),(-131.29,518.45))); at=[-150.0,0.0,520.6]
+    if math.dist((nodes[n][0],nodes[n][2]),(-131.29,518.45))>1: return
+    nodes[n]=at
+    for e in edges:
+        if n not in(e[0],e[1]): continue
+        p=e[3] if e[0]==n else e[3][::-1]
+        if max(q[1] for q in p)>1: p=[at]+p                                              # (the ramp: a few metres of level road first)
+        elif max(q[0] for q in p)>-100: p=[at,[-138.1,0,524.0],[-126,0,531.2],[-118.5,0,534.8]]+[q for q in p if q[0]>-112]      # (from the east, beside the ramp)
+        else: p=[at]+[q for q in p if q[0]<-155]
+        e[3]=p if e[0]==n else p[::-1]
+join_at_dighalipukhuri(plan["nodes"],plan["edges"])
 KS=["flat","shop","glass","flats","assam","college"]; cells={}; yards={}
 for h in plan["houses"]:
     if h["k"] not in KS: KS.append(h["k"])

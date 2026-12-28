@@ -71,7 +71,9 @@ func _ready() -> void:
 	_edge = Control.new()
 	_edge.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if D29Alarm.on():      # (Draft 29.8: one steady sign instead)
+	if D29Alarm.none():      # (Draft 30.1: nothing)
+		pass
+	elif D29Alarm.on():      # (Draft 29.8: one steady sign instead)
 		_root.add_child(D29Alarm.fight(self))
 	else:
 		_edge.draw.connect(_draw_edge_arrows)

@@ -70,6 +70,8 @@ const CUE_NAMES := [
 	"pk_land_heavy", "pk_land", "pk_step", "pk_roll", "pk_catch",  # Draft 19: landings of the parkour (D19Parkour._player_landed)
 	"wood_break",  # Draft 19: the shed gives way (D19Parkour._break_down)
 	"stick_swing", "stick_hit", "stick_hit_heavy", "stick_block", "stick_break", "stick_take", "feel_dash", "blade_swing", "blade_hit", "blade_clash", "blade_take", "blade_throw", "blade_catch",  # Draft 20: the rooftop fight (D20Weapon, D20Feel)
+	"gore_pop",  # Draft 33: something is crushed, torn or cut off (gore(), the designer's sound)
+	"tutorial_hint",  # Draft 33: a hint comes up on the screen (hints(), the designer's sound)
 	"pool_splash", "pool_splash_2", "pool_stroke", "pool_up", "pool_woah", "pool_woah_2", "pool_fall", "pool_boom",  # Draft 19: the hotel's pool (D19Parkour._in_pool, D19Pool.react)
 	"low_strike_light", "low_strike_heavy", "low_player_punch", "low_player_kick", "low_npc_hit", "low_fin_punch_crunch", "low_finisher",  # Draft 17: [d17_low_hits]
 ]
@@ -82,6 +84,13 @@ const CONVERSATION_CUES := [
 
 var _players := {}
 var _missing: Array[String] = []
+## Draft 33 ([d33_hint]): the labels hints are written on -> what stood there last. A new hint: the cue "tutorial_hint".
+var _hints := {}
+var _hint_rest := 0.0
+var quiet_text := ""      # this one makes no sound (the name of a room)
+var pinged := 0           # tests
+var _gore_at := -1000000
+var popped := 0           # tests
 
 
 func _ready() -> void:
@@ -93,6 +102,55 @@ func _ready() -> void:
 		player.stream = _load(cue_name)
 		add_child(player)
 		_players[cue_name] = player
+
+
+## Something of a body is crushed, torn off or cut off (head, arm, leg, under a car): the sound for it ([d33_gore_sound]). Only
+## with blood on; several at the same moment sound once.
+func gore() -> void:
+	if not Config.has_value("d33_gore_sound", "enabled") or not bool(Config.value("d33_gore_sound", "enabled")) or not GoreSettings.blood_on():
+		return
+	if Time.get_ticks_msec() - _gore_at < int(float(Config.value("d33_gore_sound", "gap")) * 1000.0):
+		return
+	_gore_at = Time.get_ticks_msec()
+	popped += 1
+	set_volume_db("gore_pop", float(Config.value("d33_gore_sound", "volume_db")))
+	play("gore_pop", randf_range(0.94, 1.06))
+
+
+## This label shows hints: whenever a new text comes up on it, the hint sound plays. Lines somebody says ("Name:  words"), a text
+## that only counts on, and the same text again within `gap` seconds make no sound.
+func hints(label: Label) -> void:
+	_hints[label] = ""
+
+
+func _process(delta: float) -> void:
+	_hint_rest -= delta / maxf(Engine.time_scale, 0.05)
+	for l: Variant in _hints.keys():
+		if not is_instance_valid(l):
+			_hints.erase(l)
+			continue
+		var label := l as Label
+		var text := label.text if label.is_visible_in_tree() and label.modulate.a > 0.05 else ""
+		if text == _hints[l]:
+			continue
+		var was: String = _hints[l]
+		_hints[l] = text
+		if text == "" or text == quiet_text or text.contains(":  ") or _no_numbers(text) == _no_numbers(was):
+			continue
+		if _hint_rest > 0.0 or not Config.has_value("d33_hint", "enabled") or not bool(Config.value("d33_hint", "enabled")):
+			continue
+		_hint_rest = float(Config.value("d33_hint", "gap"))
+		pinged += 1
+		set_volume_db("tutorial_hint", float(Config.value("d33_hint", "volume_db")))
+		play("tutorial_hint")
+
+
+func _no_numbers(s: String) -> String:
+	var out := ""
+	for c in s:
+		if not c.is_valid_int():
+			out += c
+	return out
 
 
 ## Plays a cue from the start. `pitch` 1.0 = normal.

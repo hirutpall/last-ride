@@ -468,12 +468,15 @@ func seated_hip_height() -> float:
 func _seated_clip(kind: String) -> Animation:
 	var idle := anim.get_animation("idle")
 	var real := kind == "drive" and D27Traffic.on()  # Draft 27: his hands reach the realistic handlebar
-	var c := func(k: String) -> Vector3: return Config.value("d27_traffic" if real and k in ["drive_upper_arm", "drive_forearm"] else "d4_seated", k)
+	var c := func(k: String) -> Vector3: return Config.value("d30_bar" if k.begins_with("steer_") or k.begins_with("spread_") else "d27_traffic" if real and k in ["drive_upper_arm", "drive_forearm"] else "d4_seated", k)
 	# Every bone's rotation in idle's first frame.
 	var rot := {}
 	for t in idle.get_track_count():
 		if idle.track_get_type(t) == Animation.TYPE_ROTATION_3D:
 			rot[String(idle.track_get_path(t)).get_slice(":", 1)] = idle.track_get_key_value(t, 0)
+	if kind in ["steer", "spread"]:      # Draft 30.2 (D29Bar): straight from the rest pose, "idle" stands askew
+		for bone: String in rot:
+			rot[bone] = skeleton.get_bone_rest(skeleton.find_bone(bone)).basis.get_rotation_quaternion()
 	# Where each limb bone should point, in his own frame (x = his left,
 	# y = up, z = forward); the numbers are for his left side.
 	# Sit up straight first (the legs and arms are aimed after, so they hang

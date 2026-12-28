@@ -26,6 +26,25 @@ static func on() -> bool:
 	return Config.has_value("d29_school", "enabled") and bool(Config.value("d29_school", "enabled")) and not D29Plan.site("school").is_empty()
 
 
+## (these three: D33Outside, the school's own area, has other ones)
+func _tree(at: Vector3) -> void:
+	places.city.tree(f * at)
+
+
+func _points(p: PackedVector3Array) -> void:
+	places.city.solid_points(p)
+
+
+## The yellow band in the passage.
+func _band(s: float) -> void:
+	g.block("yellow", Vector3(0.06, 1.3, 19), Vector3(s * 2.47, 0.7, -11.5))
+
+
+func _bars(z: float) -> void:
+	for k in 5:
+		d.bar("rail", Vector3(-18.9, 0, z - 0.8 - k * 0.8), Vector3(-18.9, 2.6, z - 0.8 - k * 0.8), 0.04)
+
+
 func hard(size: Vector3, at: Vector3) -> void:
 	places.hard(f, size, at)
 
@@ -47,17 +66,22 @@ func build(pl: D29Places) -> void:
 	d.frame = f
 	_front()
 	_gate()
+	var small := d
+	if D33Door.on():      # (Draft 33: who goes in is in the school's own area; from the street none of the small things behind the front is seen)
+		d = D29Shapes.new().paints(COL)
 	_quad()
+	d.frame = f
 	_field_side()
 	_hall()
 	_field()
+	d = small
 	var far := g.node(500.0)
 	far.name = "School"
 	add_child(far)
 	var near := d.node(D29City.pair("near") * 1.7, false)
 	near.name = "SchoolSmall"
 	add_child(near)
-	for q: Array in [[Vector3(4, 0, -34), Vector3(1, 0, 0), "talk"], [Vector3(5.3, 0, -34), Vector3(-1, 0, 0), "talk"], [Vector3(-9, 0, -52), Vector3(0, 0, 1), "stand"], [Vector3(-60, 0, -30), Vector3(1, 0, 0), "stand"], [Vector3(-42, 0, -20), Vector3(-1, 0, 0), "phone"], [Vector3(5.6, 0, 11), Vector3(-1, 0, 0), "stand"], [Vector3(-3.6, 0, 18.4), Vector3(0, 0, 1), "stand"]]:
+	for q: Array in [] if D33Door.on() else [[Vector3(4, 0, -34), Vector3(1, 0, 0), "talk"], [Vector3(5.3, 0, -34), Vector3(-1, 0, 0), "talk"], [Vector3(-9, 0, -52), Vector3(0, 0, 1), "stand"], [Vector3(-60, 0, -30), Vector3(1, 0, 0), "stand"], [Vector3(-42, 0, -20), Vector3(-1, 0, 0), "phone"], [Vector3(5.6, 0, 11), Vector3(-1, 0, 0), "stand"], [Vector3(-3.6, 0, 18.4), Vector3(0, 0, 1), "stand"]]:
 		pl.stand(f, q[0], q[1], q[2])
 	pl.spots["school"] = f * Vector3(0, 0.05, 12.0)
 	print("[D29School] %d + %d triangles (d29_school.gd; [d29_school] enabled, sign)" % [g._i.size() / 3, d._i.size() / 3])
@@ -165,7 +189,7 @@ func _front() -> void:
 	# The passage.
 	g.block("pave", Vector3(5, 0.04, 37), Vector3(0, 0.02, -5.0))
 	for s: float in [-1.0, 1.0]:
-		g.block("yellow", Vector3(0.06, 1.3, 19), Vector3(s * 2.47, 0.7, -11.5))
+		_band(s)
 		for k in 3:      # the open iron grille
 			d.bar("dark", Vector3(s * 2.38, 0, 0.3 - k * 0.6), Vector3(s * 2.38, 3.2, 0.3 - k * 0.6), 0.06)
 	# The short sides of the block.
@@ -349,8 +373,7 @@ func _quad() -> void:
 		g.block("stone", Vector3(0.5, H, 0.6), Vector3(-16.0, H / 2, z))
 		hard(Vector3(0.5, H, 0.6), Vector3(-16.0, H / 2, z))
 		if i < 8:
-			for k in 5:
-				d.bar("rail", Vector3(-18.9, 0, z - 0.8 - k * 0.8), Vector3(-18.9, 2.6, z - 0.8 - k * 0.8), 0.04)
+			_bars(z)
 	mass("white", Vector3(-16, H - 0.25, -24), Vector3(-14.6, H, -64))
 	for i in 34:
 		_bush(Vector3(-14.9, H + 0.35, -25.0 - i * 1.15), Vector3(1.3, 1.5, 1.4), 40, 0.32 if i % 3 else 0.06, g if i % 3 == 0 else d)
@@ -412,7 +435,7 @@ func _field_side() -> void:
 	# The stairs outside at the northern end.
 	for k in 14:
 		g.block("white", Vector3(1.6, 0.3, 0.5), Vector3(x - 4.6, 0.12 + k * H / 14.0, -20.0 + k * 0.42))
-	places.city.solid_points(PackedVector3Array([f * Vector3(x - 5.4, 0, -20.3), f * Vector3(x - 3.8, 0, -20.3), f * Vector3(x - 5.4, H, -14.2), f * Vector3(x - 3.8, H, -14.2), f * Vector3(x - 5.4, 0, -14.2), f * Vector3(x - 3.8, 0, -14.2)]))
+	_points(PackedVector3Array([f * Vector3(x - 5.4, 0, -20.3), f * Vector3(x - 3.8, 0, -20.3), f * Vector3(x - 5.4, H, -14.2), f * Vector3(x - 3.8, H, -14.2), f * Vector3(x - 5.4, 0, -14.2), f * Vector3(x - 3.8, 0, -14.2)]))
 
 
 func _hall() -> void:
@@ -478,4 +501,4 @@ func _field() -> void:
 		g.bar("steel", Vector3(-37, y, -63), Vector3(-97, y, -63), 0.05)
 	hard(Vector3(58, 3.0, 0.1), Vector3(-68, 1.5, -63))
 	for q: Vector3 in [Vector3(-96, 0, 4), Vector3(-84, 0, 8), Vector3(-70, 0, 5), Vector3(-56, 0, 8), Vector3(-43, 0, 6), Vector3(-90, 0, -72), Vector3(-74, 0, -76), Vector3(-62, 0, -72), Vector3(33.6, 0, 4), Vector3(33.4, 0, -40)]:
-		places.city.tree(f * q)
+		_tree(q)

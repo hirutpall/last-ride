@@ -61,7 +61,8 @@ func _ready() -> void:
 	_ticks = Control.new()
 	_ticks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ticks.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ticks.draw.connect(_draw_ticks)
+	if not D29Alarm.none():      # (Draft 30.1: no signs; `_shown` is still kept)
+		_ticks.draw.connect(_draw_ticks)
 	add_child(_ticks)
 	if watch:
 		_player = AudioStreamPlayer.new()
@@ -148,10 +149,25 @@ func _ask_walk() -> void:
 			most = maxf(most, n)
 		if sure or n > f("tick_from") or g.mode == D22Sentry.Mode.HUNT and d.length() < 14.0:
 			threats.append([g, watch.to_global(g.position + Vector3.UP * 1.3), 1.0 if sure else maxf(n, 0.35)])
-	if most > _most + 0.04 and most > f("spike_from") and _most <= f("spike_from") or threats.any(func(e: Array) -> bool: return e[2] >= 1.0 and not _shown.has(e[0])):
+	if most > _most + 0.04 and most > f("spike_from") and _most <= f("spike_from") or _new_eyes():
 		alarm = 1.0
 	_most = most
 	_hum_to = 0.0 if watch.shootout else 1.0 if most > f("hum_from") else f("hum_zone") if guarded else 0.0
+
+
+var _known := {}      # guard -> when he last saw him (ms)
+
+
+## Draft 30.1: has a guard just seen him? Once for each; again only when he had lost him for 3 seconds. (Before, everybody who was IN
+## the picture counted as new all the time: the glow at the rim stayed on and flickered whenever somebody left the picture.)
+func _new_eyes() -> bool:
+	var now := Time.get_ticks_msec()
+	var fresh := false
+	for e: Array in threats:
+		if e[2] >= 1.0:
+			fresh = fresh or now - int(_known.get(e[0], -100000)) > 3000
+			_known[e[0]] = now
+	return fresh
 
 
 func _ask_fight() -> void:

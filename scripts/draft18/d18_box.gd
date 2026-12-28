@@ -57,6 +57,7 @@ func _ready() -> void:
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_line)
 	_hint = _label(20, Color(1, 1, 1, 0.55))
+	AudioCues.hints(_hint)
 	_hint.text = str(_c("hint"))
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	v.add_child(_hint)

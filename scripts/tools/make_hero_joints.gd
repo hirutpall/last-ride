@@ -74,7 +74,7 @@ func _outfit(k: String, e: String) -> void:
 			extra[s + str(t[0])] = [s + str(t[1]), [p.x, p.y, p.z]]
 			bones.append(s + str(t[0]))
 	var out := ArrayMesh.new()
-	out.blend_shape_mode = from.blend_shape_mode
+	out.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED      # (the shapes are whole places; a stain has none of its own and said otherwise)
 	var old := from.get_blend_shape_count()
 	for i in old:
 		out.add_blend_shape(from.get_blend_shape_name(i))

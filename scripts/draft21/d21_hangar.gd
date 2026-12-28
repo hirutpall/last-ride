@@ -1090,6 +1090,7 @@ func _build_ui() -> void:
 	_goal.offset_left = 44
 	_goal.offset_top = 34
 	_hint = _text("", 34, Color.WHITE)
+	AudioCues.hints(_hint)
 	_hint.anchor_top = 1.0
 	_hint.anchor_bottom = 1.0
 	_hint.offset_top = -120

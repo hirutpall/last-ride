@@ -16,6 +16,11 @@ static func on() -> bool:
 	return Config.has_value("d29_alarm", "enabled") and bool(Config.value("d29_alarm", "enabled"))
 
 
+## Draft 30.1: no sign at all for enemies outside the picture (the designer, 2026-12-28; [d29_alarm] signs = false).
+static func none() -> bool:
+	return Config.has_value("d29_alarm", "signs") and not bool(Config.value("d29_alarm", "signs"))
+
+
 static func f(key: String) -> float:
 	return float(Config.value("d29_alarm", key))
 

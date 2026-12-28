@@ -1059,6 +1059,7 @@ func _stomp(g: D22Sentry, p: Dictionary) -> void:
 func _crush(g: D22Sentry) -> void:
 	walk.jolt(0.34, 5.0)
 	AudioCues.play("fin_crush")
+	AudioCues.gore()
 	AudioCues.play("fin_bone_crack", 0.8)
 	AudioCues.play("pk_land_heavy", 0.9)
 	if not D22Wounds.allowed():

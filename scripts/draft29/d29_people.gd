@@ -12,6 +12,7 @@ static func k_(key: String) -> float:
 	return float(Config.value("d29_people", key))
 
 
+var rides: D29Rides        # Draft 32: moves who waves for a ride ("hail", "come", "guest")
 var crowd: D29Crowd        # Draft 29.1: everybody further away (null = switched off)
 var list_ := "gauhati"     # which people ([d27_people]; D29Bihu: bihu_women, bihu_men)
 
@@ -206,6 +207,8 @@ func _turn_off(p: Dictionary) -> void:
 
 
 func _mind(p: Dictionary) -> void:
+	if p.does in ["hail", "come", "guest"]:
+		return
 	if p.does == "off":
 		_home(p)
 		return
@@ -270,7 +273,7 @@ func _go_on(p: Dictionary, delta: float) -> void:
 		p.t += delta
 		_knocked(p)
 		return
-	if p.does != "walk":
+	if p.does != "walk":      # (hail, come, guest: only the words over his head)
 		super(p, delta)
 		return
 	var r: D4Rig = p.rig

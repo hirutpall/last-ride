@@ -16,9 +16,18 @@ const TOPS := {
 	"easy": {"spine": Vector3(0, 1, -0.16), "chest": Vector3(0, 1, -0.1), "neck": Vector3(0, 1, 0.16), "arm": [Vector3(0.3, -0.9, 0.3), Vector3(0.3, -0.9, 0.3)], "fore": [Vector3(-0.25, -0.35, 1), Vector3(-0.2, -0.3, 1)]},
 	"laugh": {"spine": Vector3(0, 1, -0.05), "chest": Vector3(0, 1, 0.08), "neck": Vector3(0, 1, -0.05), "arm": [Vector3(0.35, -0.85, 0.4), Vector3(0.3, -0.9, 0.3)], "fore": [Vector3(-0.2, 0.0, 1), Vector3(-0.2, -0.3, 1)]},
 	"doze": {"spine": Vector3(0, 1, -0.06), "chest": Vector3(0.05, 1, 0.12), "neck": Vector3(0.18, 0.62, 0.8), "arm": [Vector3(0.25, -0.95, 0.2), Vector3(0.25, -0.95, 0.2)], "fore": [Vector3(-0.45, -0.3, 1), Vector3(-0.4, -0.3, 1)]},
+	"hail1": {"spine": Vector3(0, 1, 0.0), "chest": Vector3(0, 1, 0.0), "neck": Vector3(0, 1, 0.02), "arm": [Vector3(0.25, -1, 0.1), Vector3(0.55, 0.45, 0.35)], "fore": [Vector3(-0.1, -0.85, 0.4), Vector3(0.35, 1, 0.1)]},
+	"hail2": {"spine": Vector3(0, 1, 0.0), "chest": Vector3(0, 1, 0.0), "neck": Vector3(0, 1, 0.02), "arm": [Vector3(0.25, -1, 0.1), Vector3(0.5, 0.5, 0.4)], "fore": [Vector3(-0.1, -0.85, 0.4), Vector3(-0.3, 1, 0.2)]},
+	"chant1": {"spine": Vector3(0, 1, -0.03), "chest": Vector3(0, 1, -0.02), "neck": Vector3(0, 1, 0.0), "arm": [Vector3(0.25, -1, 0.1), Vector3(0.38, 0.8, 0.3)], "fore": [Vector3(-0.1, -0.7, 0.6), Vector3(0.05, 1, 0.1)]},
+	"chant2": {"spine": Vector3(0, 1, 0.0), "chest": Vector3(0, 1, 0.03), "neck": Vector3(0, 1, 0.03), "arm": [Vector3(0.25, -1, 0.1), Vector3(0.5, 0.2, 0.55)], "fore": [Vector3(-0.1, -0.7, 0.6), Vector3(0.0, 1, 0.25)]},
+	"toss1": {"spine": Vector3(0, 1, 0.0), "chest": Vector3(0, 1, 0.0), "neck": Vector3(0, 1, 0.05), "arm": [Vector3(0.25, -1, 0.1), Vector3(0.45, -0.85, -0.1)], "fore": [Vector3(0.0, -0.85, 0.4), Vector3(-0.1, 0.4, 1)]},
+	"toss2": {"spine": Vector3(0, 1, 0.03), "chest": Vector3(0, 1, 0.04), "neck": Vector3(0, 1, 0.12), "arm": [Vector3(0.25, -1, 0.1), Vector3(0.4, -0.45, 0.8)], "fore": [Vector3(0.0, -0.85, 0.4), Vector3(0.3, -0.35, 1)]},
 	"doze2": {"spine": Vector3(0, 1, -0.03), "chest": Vector3(0.05, 1, 0.18), "neck": Vector3(0.2, 0.5, 0.9), "arm": [Vector3(0.25, -0.95, 0.2), Vector3(0.25, -0.95, 0.2)], "fore": [Vector3(-0.45, -0.3, 1), Vector3(-0.4, -0.3, 1)]},
 }
 const CLIPS := {
+	"hail": [[0.0, "hail1", "stand", [0, 0, 0]], [0.3, "hail2", "stand", [1, 0, 0]], [0.6, "hail1", "stand", [0, 0, 0]], [0.9, "hail2", "stand", [1, 0, 0]], [1.2, "hail1", "stand", [0, 0, 0]]],
+	"chant": [[0.0, "talk3", "stand", [0, 0, 0]], [0.28, "chant1", "stand", [-2, 0, 0]], [0.5, "chant2", "stand", [2, 0, 0]], [0.72, "chant1", "stand", [-2, 0, 0]], [0.94, "chant2", "stand", [2, 0, 0]], [1.16, "chant1", "stand", [-2, 0, 0]], [1.5, "chant2", "stand", [0, 0, 0]], [2.0, "talk3", "stand", [0, 0, 0]]],
+	"toss": [[0.0, "talk3", "stand", [0, 0, 0]], [0.35, "toss1", "stand", [0, -8, 0]], [0.55, "toss2", "stand", [2, 8, 0]], [0.75, "toss2", "stand", [2, 6, 0]], [1.2, "talk3", "stand", [0, 0, 0]]],
 	"smoke": [[0.0, "cig_down", "stand", [0, 0, 0]], [1.5, "cig_down", "stand", [0, 2, 0]], [2.0, "cig_up", "stand", [0, 0, 0]], [3.0, "cig_up", "stand", [0, 0, 0]], [3.6, "cig_down", "stand", [-2, 0, 0]], [5.6, "cig_down", "stand", [0, 0, 0]]],
 	"phone": [[0.0, "phone", "stand", [0, 0, 0]], [1.2, "phone2", "stand", [0, 4, 0]], [2.0, "phone", "stand", [2, 0, 0]], [3.4, "phone2", "stand", [0, -5, 0]], [4.4, "phone", "stand", [0, 0, 0]]],
 	"talk": [[0.0, "talk3", "stand", [0, 0, 0]], [0.5, "talk1", "stand", [0, 2, 0]], [0.9, "talk2", "stand", [0, 0, 0]], [1.4, "talk1", "stand", [2, -2, 0]], [2.0, "talk2", "stand", [0, 0, 0]], [2.6, "talk3", "stand", [0, 0, 0]], [4.6, "talk3", "stand", [0, 3, 0]], [5.2, "talk3", "stand", [0, 0, 0]]],

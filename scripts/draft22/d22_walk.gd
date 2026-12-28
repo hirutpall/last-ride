@@ -48,6 +48,7 @@ var quick := false       # Draft 28: the same speed, also by the stick alone: no
 var hint: Label
 var health := 1.0        # 0 .. 1; comes back after some seconds without a hit
 var lights_at := Vector3.INF  # D22Sniper: the lamps there are the ones that shine
+var tame := false        # Draft 33: in the school he climbs and vaults nowhere
 var filmed := false      # D22Dive has the camera
 var flying := false      # D22Chute: in the air, nobody sees him there
 var far_view := 0.0      # the camera so far behind him (0 = as always)
@@ -175,6 +176,8 @@ func _step_up(go: Vector3) -> void:
 
 ## Draft 28: he walks against a box or a railing up to his waist, with room behind it: over it by himself ([d28_over] vault).
 func _low_thing(delta: float) -> Dictionary:
+	if tame:
+		return {}
 	var wants := _wish()
 	if not Config.has_value("d28_over", "enabled") or not bool(Config.value("d28_over", "enabled")) or not _calm() or bent or not body.is_on_floor() or _speed < 0.5 or wants.length() < 0.5 or wants.normalized().dot(facing) < 0.92:
 		_at_it = 0.0
@@ -240,7 +243,7 @@ func _physics_process(delta: float) -> void:
 		_step_walk(delta)
 	if busy:
 		return
-	if fast and _speed > 6.0 and body.is_on_floor():  # at full speed over things by himself
+	if fast and not tame and _speed > 6.0 and body.is_on_floor():  # at full speed over things by himself
 		var o := parkour.over(2.4)
 		if not o.is_empty() and D22Parkour.ripe(o) and parkour.outside(o["to"]):  # (never into a house by himself)
 			busy = true
@@ -263,6 +266,7 @@ func _physics_process(delta: float) -> void:
 		action = _find_action() if body.is_on_floor() or cover.on else {}
 		cover.look_out()
 		_act_text.text = str(action.get("text", "JUMP"))
+		_act.visible = not (tame and action.is_empty())
 		_act.modulate.a = 1.0 if not action.is_empty() else 0.3
 
 
@@ -284,6 +288,8 @@ func _anticipate() -> void:
 ## What he does without a press while he sprints straight at it: over a gap to a roof, a balcony or a
 ## window, through a window, up on a thing, the moves of the tower ([d22_parkour] auto_*). {} = nothing.
 func _automatic(delta: float) -> Dictionary:
+	if tame:
+		return {}
 	var v := body.get_real_velocity()
 	var wish := _wish()
 	if not run_on or gun and not gun.fetch.is_empty() or not body.is_on_floor() or not D22Parkour.auto() or Vector2(v.x, v.z).length() < 3.6 and _straight == 0.0 and not (climb and climb.on_ledge()) or wish.length() < 0.7 or wish.normalized().dot(facing) < 0.95:
@@ -569,6 +575,8 @@ func _room(p: Vector3, d: Vector3, far: float) -> float:
 
 
 func _find_action() -> Dictionary:
+	if tame:
+		return extra.call() if extra.is_valid() else {}
 	if cover.on:  # out of cover only over it
 		return _thing(-cover.normal)
 	if climb:
@@ -1035,6 +1043,7 @@ func _build_ui() -> void:
 	_run.latch = bool(Config.value("d22_player", "sprint_stays"))
 	D28View.Swap.on_screen(ui)
 	hint = Label.new()
+	AudioCues.hints(hint)
 	hint.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	hint.offset_top = 40
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

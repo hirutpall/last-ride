@@ -194,6 +194,7 @@ func begin(smash: bool) -> bool:
 	if _driver.get_parent() != _tilt:
 		_driver.reparent(_tilt, false)
 	_sit(_driver, "drive", -0.5)
+	D27Traffic.hold_bar(_driver, _tilt, "driver")      # Draft 30.2
 	_place_auto(0.0)
 	if client.get_parent() != street:
 		client.reparent(street, false)

@@ -289,6 +289,7 @@ func _build_ui() -> void:
 	_sign.draw.connect(_draw_sign)
 	_ui.add_child(_sign)
 	_hint = Label.new()
+	AudioCues.hints(_hint)
 	_hint.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_hint.offset_top = 40
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

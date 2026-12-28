@@ -7,9 +7,11 @@ extends Node3D
 ##   _spawn, _ride   appear and race on `ways` (a place is: metres along the way `s`, metres right of its middle `off`)
 ##   _crash, _lie, _get_up   he falls (D19Ragdoll), gets up, walks to his bike or, angry, to Player 1
 ##   offer, push, brawl_with   how a fight begins;   call_five, come_in   the friends arrive (D29Brawl asks for them)
+## Draft 31: they race everywhere in the city (`_city_way`: a way along the roads near Player 1), do stunts (`_stunt`), and come back to fight
+## when Player 1 shouts after them (`racing_by`, `mock`); those who stand about in groups: D29Gangs ([d31_gangs], [d31_stunts]).
 ## Numbers and texts: [d29_metors].
 
-enum S { RIDE, STOP, WAIT, CRASH, LIE, UP, BACK, ANGRY, FIGHT, COME, PARKED }
+enum S { RIDE, STOP, WAIT, CRASH, LIE, UP, BACK, ANGRY, FIGHT, COME, PARKED, GANG }
 
 class Metor extends RefCounted:
 	var car: D29Car
@@ -39,6 +41,18 @@ class Metor extends RefCounted:
 	var near_block := false
 	var behind := INF          # as fast as the one before him
 	var careful := 0.0         # so long after a fall he looks where he goes
+	var kind := ""             # Draft 32: "driver", "guest": no metor (D29Rides); `car` of a guest is null
+	var along: Array = []      # bodies that ride with him
+	var gang: Variant = null   # D29Gangs.Gang he stands with
+	var home := Vector3.ZERO   # GANG: his place there, and what he does there
+	var does := ""
+	var mocked := false        # Player 1 has shouted after him: he stops and runs back
+	var far := 0.0             # ANGRY: so far and so long he follows him (0 = gives_up)
+	var patience := 22.0
+	var stunt := ""            # "", "wheelie", "hands", "snake", "nose"
+	var stunt_t := 0.0
+	var pitch := 0.0
+	var smoke: CPUParticles3D
 
 var watch: D29Watch
 var walk: D22Walk
@@ -48,6 +62,8 @@ var city: D29City
 var ways: Array = []           # [{pts, at (metres), len}, ...]: there and back
 var them: Array[Metor] = []
 var brawl: D29Brawl
+var gangs: D29Gangs
+var rides: D29Rides        # Draft 32: who fights over a ride (`foreign`; null = none)
 var left_behind: Array = []    # after a fight: bodies and bikes that go when nobody sees it
 var counts := {"rode": 0, "fell": 0, "hit_car": 0, "hit_people": 0, "hit_player": 0, "stopped": 0, "fights": 0, "called": 0, "came": 0}   # tests
 var force := ""                # tests: "careless" (he sees nothing), "careful" (he sees all)
@@ -94,10 +110,18 @@ func begin(w: D29Watch, g: D29Drive, p: D29People) -> void:
 		for i in range(1, l.size()):
 			at.append(at[-1] + l[i].distance_to(l[i - 1]))
 		ways.append({"pts": l, "at": at, "len": at[-1]})
+	D22Doings.give(walk.rig)      # (Player 1 chants, too)
 	for i in int(pair("most")) + 1:      # (bodies cost time: some are made now)
 		_bodies.append(_body())
 		await get_tree().process_frame
 	garage.metors = self
+	if D29Gangs.on():
+		for i in int(D29Gangs.pair("men") * D29Gangs.pair("most")):
+			_bodies.append(_body())
+			await get_tree().process_frame
+		gangs = D29Gangs.new()
+		add_child(gangs)
+		gangs.begin(self)
 	var before := walk.extra
 	walk.extra = func() -> Dictionary:
 		var a := offer()
@@ -114,6 +138,243 @@ static func _straight(l: PackedVector3Array) -> PackedVector3Array:
 		if o.is_empty() or o[-1].distance_to(q) > 0.3:
 			o.append(q)
 	return o
+
+
+# --- anywhere in the city (Draft 31) -----------------------------------------------------------------------------------------------------------
+
+## A way along the roads past the place nearest to `p`: `back` metres before it, `ahead` metres after it. -1: none. `other`: not on this one.
+## `lawless`: against a one-way street, too. The numbers 0 and 1 are the road along the river; the others are used again.
+func _city_way(p: Vector3, back: float, ahead: float, lawless := false, sign_ := 0, keep := -1) -> int:
+	var least := float(Config.value("d31_stunts", "road"))
+	var found: Array = []
+	for i in D29Plan.edges_near(p, n_("reach")):
+		var e: Dictionary = D29Plan.edges[i]
+		if float(e["w"]) >= least:
+			found.append(i)
+	var best := {}
+	var most := INF
+	for i: int in found:
+		var pts: PackedVector3Array = D29Plan.edges[i]["pts"]
+		for k in range(1, pts.size()):
+			var q := Geometry3D.get_closest_point_to_segment(p, pts[k - 1], pts[k])
+			var l := ((q - p) * Vector3(1, 3, 1)).length()
+			if l > n_("reach"):
+				break
+			l += (_rng.randf() * 25.0 if not lawless else 0.0)
+			if l < most:
+				most = l
+				best = {"edge": i, "i": k, "at": q}
+	if best.is_empty():
+		return -1
+	var one: bool = D29Plan.edges[best["edge"]]["one"]
+	var s := sign_ if sign_ != 0 else (1 if _rng.randf() < 0.5 else -1)
+	if one and not lawless:
+		s = 1
+	var a := _chain(best, s, ahead, 1, lawless)
+	var b := _chain(best, -s, back, -1, lawless)
+	var line := b[0] as PackedVector3Array
+	line.reverse()
+	line.append_array(a[0])
+	line = _straight(line)
+	if line.size() < 2:
+		return -1
+	var at_ := PackedFloat32Array([0.0])
+	for i in range(1, line.size()):
+		at_.append(at_[-1] + line[i].distance_to(line[i - 1]))
+	var way := {"pts": line, "at": at_, "len": at_[-1], "wide": minf(a[1], b[1]) / 2.0 - 1.0}
+	for w in range(2, ways.size()):
+		if w != keep and not them.any(func(m: Metor) -> bool: return m.way == w):
+			ways[w] = way
+			return w
+	ways.append(way)
+	return ways.size() - 1
+
+
+## From `n` (D29Plan.near) on along the roads for `long` metres, rather straight on, rather on wide ones: [points, the narrowest road].
+## `t` = -1: he comes from there (one-way streets the other way round).
+func _chain(n: Dictionary, s: int, long: float, t: int, lawless: bool) -> Array:
+	var pts := D29Plan._part(n, s)
+	var e: int = n["edge"]
+	var dir_ := s
+	var narrow: float = D29Plan.edges[e]["w"]
+	var gone := 0.0
+	for i in range(1, pts.size()):
+		gone += pts[i].distance_to(pts[i - 1])
+	for step in 40:
+		if gone > long:
+			break
+		var x: Dictionary = D29Plan.edges[e]
+		var here := -D29Plan.leaves(e, -dir_)
+		var best: Array = []
+		var most := -INF
+		for o: Array in D29Plan.out(x["b"] if dir_ > 0 else x["a"]):
+			var y: Dictionary = D29Plan.edges[o[0]]
+			if o[0] == e or not lawless and y["one"] and int(o[1]) * t < 0 or float(y["w"]) < float(Config.value("d31_stunts", "road")):
+				continue
+			var turn := D29Plan.leaves(o[0], o[1]).dot(here)
+			var v := turn * 1.5 + _rng.randf() + minf(float(y["w"]), 18.0) * 0.05
+			if turn > -0.4 and v > most:
+				most = v
+				best = o
+		if best.is_empty():
+			break
+		e = best[0]
+		dir_ = best[1]
+		narrow = minf(narrow, D29Plan.edges[e]["w"])
+		pts.append_array(D29Plan.along(e, dir_).slice(1))
+		gone += float(D29Plan.edges[e]["len"])
+	return [pts, narrow]
+
+
+## How far from the middle of the road he may ride there.
+func _wide(w: int) -> float:
+	return minf(n_("wide"), float(ways[w].get("wide", 99.0)))
+
+
+## Who races near Player 1 now: not yet `before` metres away, not more than `after` metres past him.
+func racing_by(before: float, after: float) -> Array:
+	var out: Array = []
+	var p := him()
+	for m in them:
+		if m.state != S.RIDE or m.mocked or m.v < 7.0 or absf(m.car.position.y - p.y) > 5.0:
+			continue
+		var to := p - m.car.position
+		if to.length() < (before if to.dot(-m.car.basis.z) > 0.0 else after):
+			out.append(m)
+	return out
+
+
+## Player 1 has shouted after them: they brake, get off and run back to him. The fight begins when the first one is there.
+func mock(who: Array) -> void:
+	for m: Metor in who:
+		if m not in them or m.state != S.RIDE or brawl:
+			continue
+		m.mocked = true
+		m.careful = 9.0
+		m.goal = m.s + m.v * m.v / (2.0 * n_("brake")) + 3.0
+		m.stop_off = clampf(m.off, -_wide(m.way), _wide(m.way))
+		_sound(m, "brake_screech", _rng.randf_range(1.0, 1.2))
+
+
+## He has stopped: off the bike, and back to Player 1.
+func _run_back(m: Metor) -> void:
+	_off(m)
+	var side := 1.0 if m.car.basis.x.dot(him() - m.car.position) > 0.0 else -1.0
+	var p := m.car.position + m.car.basis.x * side * 0.8
+	p.y = _ground(p)
+	m.stand.position = p
+	m.rig.transform = Transform3D()
+	m.rig.play("run")
+	m.angry = true
+	m.mocked = false
+	m.far = float(Config.value("d31_gangs", "mock_far"))
+	m.patience = 30.0
+	_say(m, "mocked", "d31_gangs")
+	AudioCues.play("driver_yell", _rng.randf_range(1.0, 1.2))
+	_go(m, S.ANGRY)
+
+
+# --- stunts (Draft 31) ------------------------------------------------------------------------------------------------------------------------
+
+static func st(key: String) -> float:
+	return float(Config.value("d31_stunts", key))
+
+
+func _stunt(m: Metor, delta: float, bend: float) -> void:
+	if not bool(Config.value("d31_stunts", "enabled")):
+		return
+	var far := m.car.position.distance_to(him())
+	if m.stunt == "":
+		if m.goal < INF or m.near_block or m.careful > 0.0 or brawl or bend > 0.02 or m.v < 10.0 or far > st("near") or _rng.randf() > st("often") * delta:
+			_pitch(m, 0.0, delta)
+			return
+		var list: Array = Config.value("d31_stunts", "kinds")
+		_begin_stunt(m, str(list[_rng.randi() % list.size()]))
+	m.stunt_t -= delta
+	if m.stunt_t <= 0.0 or m.near_block or bend > 0.035 or m.goal < INF or brawl:
+		_end_stunt(m)
+		return
+	match m.stunt:
+		"wheelie":
+			_pitch(m, deg_to_rad(st("wheelie")) * (1.0 + 0.1 * sin(m.stunt_t * 5.0)), delta)
+		"snake":
+			m.off_to = _wide(m.way) * 0.8 * (1.0 if fmod(m.stunt_t, st("snake")) < st("snake") / 2.0 else -1.0)
+			_pitch(m, 0.0, delta)
+		_:
+			_pitch(m, 0.0, delta)
+
+
+func _begin_stunt(m: Metor, what: String) -> void:
+	m.stunt = what
+	m.stunt_t = _rng.randf_range(st("least"), st("most"))
+	counts.stunts = int(counts.get("stunts", 0)) + 1
+	if what == "hands":
+		D27Traffic.let_bar(m.rig)
+		m.rig.sit("spread")
+	elif what == "wheelie":
+		_sound(m, "engine_rev", 1.5)
+	if _rng.randf() < 0.35:
+		_say(m, "words", "d31_stunts")
+
+
+func _end_stunt(m: Metor) -> void:
+	if m.stunt == "hands":
+		D27Traffic.hold_bar(m.rig, m.car._view, m.car.kind)
+	m.stunt = ""
+
+
+## The bike round its back wheel (front up, + ) or round its front wheel (back up, - ).
+func _pitch(m: Metor, to: float, delta: float) -> void:
+	if m.pitch == 0.0 and to == 0.0:
+		return
+	m.pitch = move_toward(lerpf(m.pitch, to, 1.0 - exp(-4.5 * delta)), to, 0.02 * delta)
+	var hub := Vector3(0, 0, st("wheel") * (1.0 if m.pitch > 0.0 else -1.0))
+	m.car._view.rotation.x = m.pitch
+	m.car._view.position = hub - Basis(Vector3.RIGHT, m.pitch) * hub
+
+
+func _flat_bike(m: Metor) -> void:
+	m.stunt = ""
+	m.pitch = 0.0
+	if m.car == null or m.kind != "":
+		return
+	m.car._view.rotation.x = 0.0
+	m.car._view.position = Vector3.ZERO
+	if m.smoke:
+		m.smoke.emitting = false
+
+
+## He stands and lets the back wheel spin: smoke, and the bike's tail swings.
+func _burn(m: Metor) -> void:
+	if not bool(Config.value("d31_stunts", "enabled")):
+		return
+	var k := fmod(m.t, st("burn_every"))
+	var yes := k > 1.2 and k < 1.2 + st("burn") and brawl == null
+	if yes and m.smoke == null:
+		m.smoke = CPUParticles3D.new()
+		m.smoke.amount = 14
+		m.smoke.lifetime = 1.3
+		m.smoke.local_coords = false
+		m.smoke.direction = Vector3(0, 0.5, 1)
+		m.smoke.spread = 28.0
+		m.smoke.gravity = Vector3(0, 0.6, 0)
+		m.smoke.initial_velocity_min = 0.7
+		m.smoke.initial_velocity_max = 1.6
+		m.smoke.scale_amount_min = 3.0
+		m.smoke.scale_amount_max = 7.0
+		var q := QuadMesh.new()
+		q.size = Vector2(0.12, 0.12)
+		q.material = D22Doings._puff()
+		m.smoke.mesh = q
+		m.smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.car.add_child(m.smoke)
+		m.smoke.position = Vector3(0, 0.1, st("wheel") + 0.1)
+	if m.smoke and m.smoke.emitting != yes:
+		m.smoke.emitting = yes
+		if yes:
+			_sound(m, "sc_skid", 1.2)
+			counts.stunts = int(counts.get("stunts", 0)) + 1
+	m.car._view.rotation.y = lerp_angle(m.car._view.rotation.y, sin(m.t * 5.0) * 0.14 if yes else 0.0, 0.12)
 
 
 # --- places on the way ----------------------------------------------------------------------------------------------------------------------
@@ -181,19 +442,47 @@ func _body() -> D4Rig:
 	return r
 
 
-func _make(way_: int, s: float) -> Metor:
+## Draft 32: somebody else who is angry and may fight (D29Rides): `rig` stands at `p`.
+func foreign(rig: D4Rig, p: Vector3, yaw: float, car: D29Car, kind: String) -> Metor:
+	var m := Metor.new()
+	m.kind = kind
+	m.car = car
+	m.stand = Node3D.new()
+	add_child(m.stand)
+	m.stand.position = p
+	m.stand.rotation.y = yaw
+	m.rig = rig
+	D19Street.sleep(rig, false)
+	rig.reparent(m.stand, false)
+	rig.transform = Transform3D()
+	rig.play("idle")
+	m.word = people.word()
+	m.word.reparent(self, false)
+	m.word.pixel_size = 0.0034
+	them.append(m)
+	return m
+
+
+## He is gone; his vehicle stays.
+func drop(m: Metor) -> void:
+	them.erase(m)
+	m.word.queue_free()
+	m.stand.queue_free()
+
+
+func _make(way_: int, s: float, kind := "", body: D4Rig = null) -> Metor:
 	var m := Metor.new()
 	var kinds: Array = Config.value("d29_metors", "kinds")
 	var colours: Array = Config.value("d24_car", "colours")
 	m.car = D29Car.new()
 	add_child(m.car)
 	m.car.number = _number + _rng.randi() % 5
-	m.car.make(str(kinds[_rng.randi() % kinds.size()]), colours[_rng.randi() % colours.size()])
+	m.car.make(str(kinds[_rng.randi() % kinds.size()]) if kind == "" else kind, colours[_rng.randi() % colours.size()])
 	if m.car._view is D27Traffic:
 		m.car._view.set_process(true)
 	m.stand = Node3D.new()
 	add_child(m.stand)
-	m.rig = _bodies.pop_back() if not _bodies.is_empty() else _body()
+	m.rig = body if body else _bodies.pop_back() if not _bodies.is_empty() else _body()
 	m.word = people.word()
 	m.word.reparent(self, false)
 	m.word.pixel_size = 0.0034
@@ -239,11 +528,14 @@ func _off(m: Metor) -> void:
 
 func _remove(m: Metor) -> void:
 	them.erase(m)
+	_flat_bike(m)
 	m.word.queue_free()
 	if is_instance_valid(m.rig) and m.rig != null:
 		if m.rig.ragdoll:
 			m.rig.ragdoll.stop()
 		D27Traffic.let_bar(m.rig)
+		D22Doings.hold(m.rig, "")
+		m.rig.remove_from_group(D28People.GROUP)
 		m.rig.reparent(self, false)
 		D19Street.sleep(m.rig, true)
 		_bodies.append(m.rig)
@@ -252,8 +544,8 @@ func _remove(m: Metor) -> void:
 		m.car.queue_free()
 
 
-func _say(m: Metor, key: String) -> void:
-	var words: Array = Config.value("d29_metors", key)
+func _say(m: Metor, key: String, section := "d29_metors") -> void:
+	var words: Array = Config.value(section, key)
 	m.word.text = str(words[_rng.randi() % words.size()])
 	m.said = 0.0
 
@@ -262,11 +554,17 @@ func _say(m: Metor, key: String) -> void:
 
 func _spawn() -> void:
 	var p := him()
-	for tries in 10:
+	var river := at(0, nearest(0, p)).distance_to(p) < n_("reach")
+	var city_ := bool(Config.value("d31_stunts", "whole_city"))
+	if not river and not city_:
+		return
+	for tries in 10 if river else 4:
 		var w := _rng.randi() % 2
+		if city_ and (not river or _rng.randf() < 0.4):
+			w = _city_way(p, n_("from_max") + 20.0, 280.0)
+			if w < 0:
+				return
 		var here := nearest(w, p)
-		if at(w, here).distance_to(p) > n_("reach"):
-			return
 		var s := here - _rng.randf_range(n_("from_min"), n_("from_max"))
 		if s < 2.0:
 			continue
@@ -283,8 +581,8 @@ func _spawn() -> void:
 				m.stop_off = -n_("stop_off")
 		if _rng.randf() < n_("two"):            # two race each other
 			var o := _make(w, maxf(s - _rng.randf_range(5.0, 9.0), 1.0))
-			o.off = 0.9
-			o.off_to = 0.9
+			o.off = minf(0.9, _wide(w))
+			o.off_to = o.off
 			o.fast = m.fast + 0.8
 			_put(o, 0.0)
 			counts.rode += 1
@@ -302,6 +600,8 @@ func _free_side(w: int, s: float) -> bool:
 
 ## No fights at the temples, the mosque and the church (the brief of Draft 29).
 func _may_fight(p: Vector3) -> bool:
+	if D33Campus.at(p):      # (Draft 33: nor on the grounds of a school or a college)
+		return false
 	for n: String in Config.value("d29_metors", "not_at"):
 		if city.places.spots.has(n) and (city.places.spots[n] as Vector3).distance_to(p) < n_("not_near"):
 			return false
@@ -316,7 +616,7 @@ func _physics_process(delta: float) -> void:
 		_wait -= delta
 		if _wait <= 0.0:
 			_wait = _rng.randf_range(n_("wait_min"), n_("wait_max"))
-			if them.size() < int(pair("most")):
+			if them.filter(func(o: Metor) -> bool: return o.gang == null).size() < int(pair("most")):
 				_spawn()
 	for m: Metor in them.duplicate():
 		m.t += delta
@@ -349,7 +649,9 @@ func _physics_process(delta: float) -> void:
 				_angry(m, delta)
 		if m.state != S.FIGHT and m.hum:
 			m.hum.pitch_scale = clampf(0.55 + m.v / 20.0, 0.5, 1.7)
-			m.hum.volume_db = linear_to_db(clampf(0.25 + m.v / 16.0, 0.12, 1.0)) + n_("sound_db") if m.state in [S.RIDE, S.STOP, S.WAIT, S.COME] else -60.0
+			var loud := clampf(0.25 + m.v / 16.0, 0.12, 1.0) * smoothstep(0.3, 2.5, m.v) if m.state in [S.RIDE, S.STOP, S.WAIT, S.COME] else 0.0      # (Draft 33: silent when it stands)
+			m.hum.volume_db = linear_to_db(maxf(loud, 0.001)) + n_("sound_db")
+			m.hum.stream_paused = loud <= 0.0
 	_tidy()
 
 
@@ -405,7 +707,7 @@ func _things(m: Metor, far: float) -> Array:
 		if c.position.distance_squared_to(p) < far * far:
 			out.append([c.position, c, "player" if c == garage.driving else "car"])
 	for o in them:
-		if o != m and o.car.position.distance_squared_to(p) < far * far:
+		if o != m and o.car and o.car.position.distance_squared_to(p) < far * far:
 			out.append([o.car.position, o.car, "metor"])
 	for q in people.people:
 		if q.does != "off" and q.does != "knocked" and (q.at as Vector3).distance_squared_to(p) < far * far:
@@ -440,7 +742,7 @@ func _careless(m: Metor, e: Array) -> bool:
 func _ride(m: Metor, delta: float) -> void:
 	var d := (dir(m.way, m.s) * Vector3(1, 0, 1)).normalized()
 	var right := d.cross(Vector3.UP)
-	var wide := n_("wide")
+	var wide := _wide(m.way)
 	m.next -= delta
 	m.careful = maxf(m.careful - delta, 0.0)
 	if m.next <= 0.0:
@@ -502,11 +804,20 @@ func _ride(m: Metor, delta: float) -> void:
 	m.off = clampf(m.off + m.side_v * delta, -wide - 0.6, wide + 0.6)
 	m.s += m.v * delta
 	_put(m, delta)
+	_stunt(m, delta, bend)
+	if m.goal < INF and m.v > 3.0 and m.goal - m.s < 9.0 and not m.mocked and bool(Config.value("d31_stunts", "enabled")):
+		_pitch(m, -deg_to_rad(st("nose")), delta * 2.0)      # (he brakes so hard that the back wheel comes up)
 	if m.goal < INF and m.s > m.goal - 0.5:
+		_end_stunt(m)
+		_flat_bike(m)
 		m.v = 0.0
 		m.side_v = 0.0
 		_put(m, 0.0)
 		m.car._view.rotation.z = 0.0
+		if m.mocked and brawl == null:
+			_run_back(m)
+			return
+		m.mocked = false
 		m.next = _rng.randf_range(n_("stop_min"), n_("stop_max"))
 		_go(m, S.WAIT if brawl else S.STOP)
 		if brawl == null:
@@ -514,7 +825,7 @@ func _ride(m: Metor, delta: float) -> void:
 			_say(m, "words_stop")
 		return
 	if brawl == null:
-		if _rng.randf() < n_("falls") * delta * m.v / 20.0 * (2.5 if bend > 0.03 else 1.0) and force != "careful" and m.careful <= 0.0:
+		if _rng.randf() < n_("falls") * delta * m.v / 20.0 * (2.5 if bend > 0.03 else 1.0) * (st("falls") if m.stunt != "" else 1.0) and force != "careful" and m.careful <= 0.0:
 			_crash(m, d * m.v, false)
 			return
 		_touching(m, d, right)
@@ -600,7 +911,9 @@ func _crash(m: Metor, v: Vector3, angry: bool) -> void:
 	m.goal = INF
 	m.spin = _rng.randf_range(-2.4, 2.4)
 	m.car.set_meta("side", 1.0 if _rng.randf() < 0.5 else -1.0)
+	m.mocked = false
 	_off(m)
+	_flat_bike(m)
 	m.stand.position = Vector3(m.stand.position.x, m.car.position.y, m.stand.position.z)
 	m.rig.position.y = 0.0
 	var fly := v.limit_length(n_("fly")) + Vector3.UP * n_("fly_up")
@@ -627,6 +940,11 @@ func _sound(m: Metor, cue: String, pitch: float) -> void:
 	m.car.add_child(h)
 	h.finished.connect(h.queue_free)
 	h.play()
+	if AudioCues.LOOPING_CUES.has(cue):      # Draft 33: these repeat until somebody stops them; here they are short
+		var tw := h.create_tween()
+		tw.tween_interval(0.7)
+		tw.tween_property(h, "volume_db", -50.0, 0.35)
+		tw.tween_callback(h.queue_free)
 
 
 ## The bike slides on, on its side.
@@ -697,6 +1015,12 @@ func _afoot(m: Metor, to: Vector3, fast: float, near: float, delta: float) -> bo
 
 ## To his bike, up with it, and on.
 func _back(m: Metor, delta: float) -> void:
+	if m.kind != "":
+		rides.gave_up(m)
+		return
+	if m.gang != null:      # (Draft 31: he stands with his friends)
+		_go(m, S.GANG)
+		return
 	if m.tilt > 0.0 and not _afoot(m, m.car.position + m.car.basis.x * 0.62, 1.7, 0.35, delta) and m.t < 14.0:
 		return
 	if m.rig.current() != "idle" and m.tilt == 1.0:
@@ -716,8 +1040,7 @@ func _back(m: Metor, delta: float) -> void:
 # --- at the roadside --------------------------------------------------------------------------------------------------------------------------------------
 
 func _stopped(m: Metor, delta: float) -> void:
-	if fmod(m.t, 2.6) < delta:         # he plays with the gas
-		_sound(m, "engine_rev", _rng.randf_range(1.2, 1.6))
+	_burn(m)
 	if brawl == null and garage.driving == null and not walk.busy and _near_him(m) < n_("bump_near") and Vector2(walk.body.velocity.x, walk.body.velocity.z).length() > 0.4 and (walk.facing as Vector3).dot((m.car.position - walk.at).normalized()) > 0.35:
 		m.bump += delta
 		if m.bump > n_("bump_time"):       # Player 1 walks into him
@@ -737,6 +1060,8 @@ func _stopped(m: Metor, delta: float) -> void:
 			_crash(m, -c.basis.z * c.speed * 0.8, true)
 			return
 	if m.t > m.next:
+		_flat_bike(m)
+		m.car._view.rotation.y = 0.0
 		m.goal = INF
 		m.luck.clear()
 		_go(m, S.RIDE)
@@ -755,11 +1080,11 @@ func offer() -> Dictionary:
 	if brawl or garage.driving or watch.sniper._down or walk.flying:
 		return {}
 	for m in them:
-		if not _may_fight(m.car.position):
+		if m.car == null or m.kind != "" or not _may_fight(m.car.position):
 			continue
 		if m.state == S.STOP and _near_him(m) < n_("push_near") or m.state == S.RIDE and m.car.position.distance_to(walk.at) < n_("push_past") and absf(m.car.position.y - walk.at.y) < 1.2:
 			return {"kind": "do", "text": str(Config.value("d29_metors", "text_push")), "do": push.bind(m)}
-	return {}
+	return gangs.offer() if gangs else {}
 
 
 func push(m: Metor) -> void:
@@ -783,6 +1108,7 @@ func push(m: Metor) -> void:
 func provoke(m: Metor) -> void:
 	if brawl or m.state != S.STOP:
 		return
+	_flat_bike(m)
 	_off(m)
 	var away := (m.car.position - walk.at) * Vector3(1, 0, 1)
 	var side := signf(m.car.basis.x.dot(walk.at - m.car.position))
@@ -804,13 +1130,15 @@ func _angry(m: Metor, delta: float) -> void:
 		return
 	var p := him()
 	var far := m.stand.position.distance_to(p)
-	if far > n_("gives_up") or m.t > 22.0 or brawl or not _may_fight(p) or absf(p.y - m.stand.position.y) > 2.5:
+	if far > maxf(n_("gives_up"), m.far) or m.t > m.patience or brawl or not _may_fight(p) or absf(p.y - m.stand.position.y) > 2.5:
 		m.angry = false
+		m.far = 0.0
+		m.patience = 22.0
 		if m.tilt == 0.0:
 			m.tilt = 0.01
 		_go(m, S.BACK)
 		return
-	if not _afoot(m, p, 3.6, 2.1 if garage.driving == null else 1.9, delta):
+	if not _afoot(m, p, 3.6 if m.far == 0.0 else float(Config.value("d31_gangs", "mock_run")), 2.1 if garage.driving == null else 1.9, delta):
 		return
 	if garage.driving:
 		if absf(garage.driving.speed) < 3.0:
@@ -874,10 +1202,25 @@ func brawl_with(m: Metor) -> void:
 	_go(m, S.FIGHT)
 	m.word.visible = false
 	m.said = -1.0
+	# Draft 31: who stands with him, or runs up with him, fights from the beginning.
+	var more: Array = []
+	var g: Variant = m.gang
+	for o in them:
+		if o != m and o.rig and o.kind == "" and m.kind == "" and (o.state == S.ANGRY or o.state == S.GANG and g != null and o.gang == g) and o.stand.position.distance_to(m.stand.position) < 45.0:
+			more.append(o)
+	for o: Metor in more + [m]:
+		D22Doings.hold(o.rig, "")
+		o.rig.remove_from_group(D28People.GROUP)
+		o.rig.play("fight_idle")
+		o.word.visible = false
+		o.said = -1.0
+		_go(o, S.FIGHT)
+	if g != null:
+		gangs.fought(g)
 	brawl = D29Brawl.new()
 	# The others: who would come past stops before it and looks on; they are the first of the five.
 	for o in them:
-		if o == m:
+		if o == m or m.kind != "" or at(o.way, nearest(o.way, walk.at)).distance_to(walk.at) > 14.0:
 			continue
 		if o.state in [S.RIDE, S.STOP]:
 			var gap := nearest(o.way, walk.at) - o.s
@@ -885,24 +1228,32 @@ func brawl_with(m: Metor) -> void:
 				o.goal = o.s + maxf(gap - 24.0, n_("stop_least"))
 				if o.state == S.STOP:
 					_go(o, S.RIDE)
-	brawl.fight_with(self, m)
+	brawl.kind = m.kind
+	if m.kind != "":
+		rides.fight_began(m)
+	brawl.fight_with(self, m, more)
 
 
-## The call is over: five come from both sides, as fast as they can ([d29_metors] friends).
-func call_five(where: Vector3) -> int:
+## The call is over: they come from both sides, as fast as they can ([d29_metors] friends).
+func call_five(where: Vector3, more := false) -> int:
 	counts.called += 1
-	var many := int(n_("friends"))
+	if brawl and brawl.kind == "driver":
+		return rides.call_autos(where)
+	var many := int(D29Gangs.pair("friends")) if more else int(n_("friends"))
 	var n := 0
+	var two := [0, 1]      # (the ways they come along: the river road, or the roads through this place)
+	if at(0, nearest(0, where)).distance_to(where) > 14.0:
+		two = _ways_to(where)
 	for o in them:                  # who has stopped to look on
 		if n < many and o.state in [S.RIDE, S.WAIT] and o.goal < INF:
 			_send_in(o, where, n)
 			n += 1
 	while n < many:
-		var w := n % 2
+		var w: int = two[n % 2]
 		var here := nearest(w, where)
 		var s := here - n_("friends_from")
 		if s < 4.0:
-			w = 1 - w
+			w = two[1 - n % 2]
 			here = nearest(w, where)
 			s = here - n_("friends_from")
 		for k in 14:               # out of sight, if there is such a place
@@ -915,6 +1266,28 @@ func call_five(where: Vector3) -> int:
 		_send_in(m, where, n)
 		n += 1
 	return n
+
+
+## Two ways to a place in the city, from both sides, as long as possible (they do not care about one-way streets).
+func _ways_to(where: Vector3) -> Array:
+	var two: Array = []
+	for s: int in [1, -1]:
+		var best := -1
+		var long := 0.0
+		for tries in 4:
+			var w := _city_way(where, n_("friends_from") + 90.0, 30.0, true, s, two[0] if two.size() > 0 else -1)
+			if w < 0:
+				break
+			best = w      # (the same place in `ways` is used again: the last try stays)
+			long = nearest(w, where)
+			if long > n_("friends_from") + 20.0:
+				break
+		two.append(best)
+	if two[0] < 0:
+		return [0, 1]
+	if two[1] < 0:
+		two[1] = two[0]
+	return two
 
 
 ## (from both sides, one behind the other, by turns at the left and right edge of the road)
@@ -949,6 +1322,13 @@ func _coming(m: Metor, delta: float) -> void:
 		_go(m, S.PARKED)
 		if brawl:
 			brawl.come_in(m)
+			for r: D4Rig in m.along:      # Draft 32: who sat behind him
+				var side := -1.0 if r.position.x < 0.0 else 1.0
+				var p := m.car.to_global(Vector3(side * ((m.car.spec["size"] as Vector3).x / 2 + 0.5), 0, 0.5))
+				var o := foreign(r, p, m.car.rotation.y, null, "driver")
+				_go(o, S.PARKED)
+				brawl.come_in(o)
+			m.along.clear()
 
 
 ## His bike stays; his body is the fight's now (D29Brawl gives it back as something that lies there).
@@ -963,11 +1343,15 @@ func fight_over(won: bool, bodies: Array) -> void:
 	brawl = null
 	_wait = n_("after_fight")
 	for m: Metor in them.duplicate():
+		_flat_bike(m)
 		if m.state in [S.FIGHT, S.PARKED]:
 			them.erase(m)
 			m.word.queue_free()
-			m.hum.queue_free()
+			if m.hum:
+				m.hum.queue_free()
 			m.stand.queue_free()
+			if m.car == null:
+				continue
 			if won:
 				m.car._view.transform = Transform3D()
 				m.car.speed = 0.0
@@ -990,7 +1374,7 @@ func fight_over(won: bool, bodies: Array) -> void:
 func on_road(p: Vector3, far: float) -> Array:
 	var out: Array = []
 	for m in them:
-		if m.state != S.RIDE and m.car.position.distance_squared_to(p) < far * far:
+		if m.car and m.state != S.RIDE and m.car.position.distance_squared_to(p) < far * far:
 			out.append(m.car.position)
 		if m.rig and m.rig.get_parent() == m.stand and m.stand.position.distance_squared_to(p) < far * far:
 			out.append(m.stand.position)

@@ -20,13 +20,21 @@ var _scare := 0.0
 var _down_t := 0.0
 var _shape: CapsuleShape3D
 var _was_map := true
+var kind := ""                     # Draft 32: "driver" (friends come in autos), "guest" (alone): D29Rides
+var _pals: Array = []              # Draft 31: who fights with him from the beginning (D29Metors.Metor)
 
 
 static func m_(key: String) -> Variant:
 	return Config.value("d29_metors", key)
 
 
-func fight_with(boss_: D29Metors, m: D29Metors.Metor) -> void:
+## A text of this fight ([d32_rides] driver_..., guest_... over those of the metors).
+func t_(key: String) -> String:
+	return str(Config.value("d32_rides", kind + "_" + key) if kind != "" else m_(key))
+
+
+func fight_with(boss_: D29Metors, m: D29Metors.Metor, more: Array = []) -> void:
+	_pals = more
 	metors = boss_
 	first = m
 	watch = metors.watch
@@ -71,7 +79,7 @@ func fight_with(boss_: D29Metors, m: D29Metors.Metor) -> void:
 	session.camera.far = walk.cam.far
 	session.camera._distance = _n("cam_distance")
 	session.camera._height = _n("cam_height")
-	session.hud.left_text = str(m_("left_text"))
+	session.hud.left_text = t_("left_text")
 	session.restart_requested.connect(retry)
 	session.player.max_health *= float(m_("fight_health"))
 	session.player.set_health(session.player.max_health * maxf(walk.health, 0.35))
@@ -81,11 +89,15 @@ func fight_with(boss_: D29Metors, m: D29Metors.Metor) -> void:
 	b._attackers = int(m_("fight_attackers"))
 	var body := metors.hand_over(m)
 	_caller = _enter_one(body, from, "", 0)
-	_bubble(_caller.markers, str(m_("call_text")))
-	_caller.call_started.connect(func(_d: Node3D) -> void:
-		session.fight.incoming = int(m_("friends"))
-		AudioCues.play("phone_call"), CONNECT_ONE_SHOT)
-	_caller.call_ended.connect(func(_d: Node3D) -> void: _friends(), CONNECT_ONE_SHOT)
+	if kind == "guest":
+		_phase = "all"      # (he has nobody to call)
+	else:
+		_calls(_caller)
+	var arms: Array = m_("weapons")
+	for o: D29Metors.Metor in _pals:
+		o.state = D29Metors.S.PARKED
+		var p := low(o.stand.position)
+		_enter_one(metors.hand_over(o), p, str(arms[enemies.size() % arms.size()]) if D19Detail.low() == false else "", enemies.size())
 	session.fight.strike_landed.connect(func(d: Node3D, _heavy: bool) -> void: _struck(d))
 	session.fight.counter_landed.connect(func(d: Node3D, _place: int) -> void: _struck(d))
 	state = "fight"
@@ -94,6 +106,21 @@ func fight_with(boss_: D29Metors, m: D29Metors.Metor) -> void:
 		metors.people.scare(walk.at, 7.0, true)
 	print("[D29Brawl] fight at %s (height %.1f, city moved: %s) (d29_brawl.gd fight_with; [d29_metors])" % [walk.at.snapped(Vector3.ONE * 0.1), walk.at.y, _moved])
 	D22Glide.fly(self, eye, session.camera, _n("glide"))
+
+
+func _many() -> int:
+	if kind == "driver":
+		return int(D29Rides.n_("friends"))
+	return int(D29Gangs.pair("friends")) if not _pals.is_empty() else int(m_("friends"))
+
+
+## This one telephones after Player 1's first blow (in a group: whom he hits first).
+func _calls(who: D20Enemy) -> void:
+	_bubble(who.markers, t_("call_text"))
+	who.call_started.connect(func(_d: Node3D) -> void:
+		session.fight.incoming = _many()
+		AudioCues.play("phone_call"), CONNECT_ONE_SHOT)
+	who.call_ended.connect(func(_d: Node3D) -> void: _friends(), CONNECT_ONE_SHOT)
 
 
 ## The speech bubble of the telephone: bigger than Driver A's, and the letters just so big that all lines lie inside its white.
@@ -118,8 +145,11 @@ func _bubble(marks: Node, text: String) -> void:
 
 ## Player 1's first blow: as Driver A (D4Reinforcements._on_first_strike).
 func _struck(d: Node3D) -> void:
-	if _phase != "" or d != _caller or session.fight.over:
+	if _phase != "" or session.fight.over or d != _caller and (_pals.is_empty() or not d is D20Enemy or (d as D20Enemy).out):
 		return
+	if d != _caller:
+		_caller = d
+		_calls(_caller)
 	_phase = "called"
 	_caller.lunge_back_and_call()
 
@@ -128,7 +158,7 @@ func _friends() -> void:
 	if _phase != "called" or state != "fight":
 		return
 	_phase = "coming"
-	_on_way = metors.call_five(high(session.player.global_position))
+	_on_way = metors.call_five(high(session.player.global_position), not _pals.is_empty())
 	session.fight.incoming = _on_way
 	AudioCues.play("honk_auto", 1.3)
 	print("[D29Brawl] %d friends are coming (d29_metors.gd call_five; [d29_metors] friends)" % _on_way)
@@ -145,7 +175,7 @@ func come_in(m: D29Metors.Metor) -> void:
 	var best := p
 	var least := INF
 	for k in 12:          # beside his bike, on the side of the fight, where there is room
-		var q := low(m.car.position) + Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 12) * 1.15
+		var q := low(m.car.position if m.car else m.stand.position) + Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 12) * 1.15
 		var far := q.distance_to(session.player.global_position)
 		if far < least and _room(q):
 			least = far
@@ -168,7 +198,7 @@ func _enter_one(body: D4Rig, at_: Vector3, weapon: String, n: int) -> D20Enemy:
 		give_weapon(body, weapon)
 	var e := MetorFoe.new()
 	e.name = "Metor%d" % (n + 1)
-	e.setup_rig("npc", str(m_("name_text")) % (n + 1), body, weapon)
+	e.setup_rig("npc", t_("name_text").replace("%d", str(n + 1)), body, weapon)
 	session.fight.add_driver(e)
 	e.global_position = Vector3(at_.x, 0, at_.z)
 	e.set_meta("at", e.global_position)
@@ -271,7 +301,7 @@ func _physics_process(delta: float) -> void:
 		_down_t += delta
 		if _down_t > 1.0:
 			_phase = "called"
-			session.fight.incoming = int(m_("friends"))
+			session.fight.incoming = _many()
 			_friends()
 	elif _phase == "" and _caller.is_out():
 		session.fight.incoming = 1
@@ -363,7 +393,7 @@ func over(why: String) -> void:
 	session.fight.end_fight()
 	if why == "defeated":
 		state = "lost"
-		session.hud.show_end_screen(str(m_("lost_title")), str(m_("lost_text")), str(m_("retry_text")))
+		session.hud.show_end_screen(str(m_("lost_title")), str(t_("lost_text") if _pals.is_empty() else Config.value("d31_gangs", "lost_text")), str(m_("retry_text")))
 		lost.emit()
 		return
 	state = "won"
@@ -387,7 +417,7 @@ func over(why: String) -> void:
 	_player_back(p, atan2(-way.x, -way.z))
 	D22Glide.fly(scene, eye, walk.cam, _n("glide"))
 	metors.fight_over(true, enemies.duplicate())
-	watch.sniper.say(str(m_("won_text")))
+	watch.sniper.say(t_("won_text"))
 	_end(true)
 
 

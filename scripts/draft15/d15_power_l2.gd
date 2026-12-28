@@ -418,6 +418,7 @@ func _step_power_punch(_delta: float) -> void:
 ## Designer change (2026-12-21): the head bursts on impact: it is hidden,
 ## head_chunks pieces (skin, hair, red) fly out and land, a big blood burst.
 func _explode_head(d: D4Driver) -> void:
+	AudioCues.gore()
 	var j: Node3D = d.rig.joints.get("head")
 	var at := _head(d) + Vector3.UP * 0.12
 	if j:
@@ -608,6 +609,7 @@ func _step_break_hands(_delta: float) -> void:
 
 
 func _tear_arms(d: D4Driver) -> void:
+	AudioCues.gore()
 	var hands := fight.player.rig.joints
 	for lr in ["l_", "r_"]:
 		var elbow: Node3D = d.rig.joints.get(lr + "elbow")
@@ -1189,6 +1191,7 @@ func _crush(d: D4Driver) -> void:
 		p._execute_length = p.state_time + _f("throw_free_after")
 	_key_done = true
 	AudioCues.play("fin_crush")
+	AudioCues.gore()
 	AudioCues.play("fin_bone_crack")
 	_shake(_f("crush_shake"))
 	_bone_slowmo(d, ["chest", "spine", "hips", "head", "neck"])
@@ -1826,6 +1829,7 @@ func _step_spine_remover(_delta: float) -> void:
 	elif not _key_done and _t >= _f("spine_pull"):
 		_key_done = true
 		AudioCues.play("fin_arm_tear")
+		AudioCues.gore()
 		AudioCues.play("fin_arm_snap")
 		AudioCues.play("fin_joint_crack")
 		_shake(_f("spine_shake"))
@@ -1877,6 +1881,7 @@ func _chest_front(d: D4Driver) -> Vector3:
 
 ## The hole: a near-black pit with a ragged wet rim, riding on his chest.
 func _chest_hole(d: D4Driver) -> void:
+	AudioCues.gore()
 	var m := _chest_piece(d)
 	if m == null:
 		return

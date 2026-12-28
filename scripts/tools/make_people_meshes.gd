@@ -44,7 +44,7 @@ func _initialize() -> void:
 	for d: String in [OUT, PICS]:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
 	var only := OS.get_cmdline_user_args()
-	for i in 22:
+	for i in 26:
 		if not FileAccess.file_exists(_dir + "person_%d.json" % i):
 			continue
 		if only.is_empty() or str(i) in only:

@@ -79,7 +79,11 @@ static func town(kind: String, colour: Color, i := 0) -> D27Traffic:
 
 
 ## The hands of who drives it lie on the bar (or the steering wheel): [d27_traffic] hands, kind -> right hand; `r` sits there.
+## Draft 30.2: D29Bar does it ([d30_bar] enabled = false: as before).
 static func hold_bar(r: D4Rig, view: Node3D, kind: String) -> void:
+	if on() and D29Bar.knows(kind):
+		D29Bar.hold(r, view, kind)
+		return
 	var places: Dictionary = v("hands")
 	if not on() or not places.has(kind) or not D27Grip.on():
 		return
@@ -91,6 +95,7 @@ static func hold_bar(r: D4Rig, view: Node3D, kind: String) -> void:
 
 
 static func let_bar(r: D4Rig) -> void:
+	D29Bar.let(r)
 	var g := r.skeleton.get_node_or_null("HandGrip") as D27Grip
 	if g:
 		g.all_off()

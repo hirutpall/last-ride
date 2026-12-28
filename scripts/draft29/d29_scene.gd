@@ -18,6 +18,8 @@ var jet: D24Jet
 var robotics: D24Robotics
 var mall: D29Mall
 var metors: D29Metors
+var rides: D29Rides
+var campus: D33Campus
 var cafe: D29Cafe
 var sunflower: D29Sunflower
 var ready_ := false
@@ -123,6 +125,18 @@ func _ready() -> void:
 	map.jet = jet
 	map.treasure = treasure
 	(watch.sniper as D24Nurse).said = map.say
+	if D29Rides.on():      # Draft 32
+		rides = D29Rides.new()
+		add_child(rides)
+		rides.begin(self)
+	if D33Campus.on():      # Draft 33
+		campus = D33Campus.new()
+		add_child(campus)
+		campus.begin(self)
+	if D33Door.on():
+		var door := D33Door.new()
+		add_child(door)
+		door.begin(self)
 	await city.near_now(walk.at)
 	print("[D29Scene] ready after %d ms (d29_scene.gd)" % (Time.get_ticks_msec() - t))
 	ready_ = true

@@ -143,6 +143,7 @@ func watch_execution(e: D5Execution) -> void:
 			_cue("npc_scared"))
 	e.stomped.connect(func(_d: Node3D) -> void:
 		_cue("execute_crush")
+		AudioCues.gore()
 		if GoreSettings.blood_on():
 			_cue("blood_splat"))
 

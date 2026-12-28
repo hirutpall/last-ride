@@ -344,6 +344,20 @@ static var _shut := {}
 static var on_road := Callable()      # D29City.on_road: metres inside a road
 
 
+## Draft 33: is the deck of a flyover so low there that nobody can walk under it (the foot of a ramp)?
+static func ramp_at(p: Vector3, clear := 0.35) -> bool:
+	var h := deck_height(p, clear)
+	return h > 0.08 and h < 3.0
+
+
+static func _ramp_between(a: Vector3, b: Vector3) -> bool:
+	var n := int(a.distance_to(b) / 0.6) + 1
+	for i in n + 1:
+		if ramp_at(a.lerp(b, float(i) / n)):
+			return true
+	return false
+
+
 ## No footpath there: the other half of a double road lies on that side.
 static func no_path(e: int, dir: int, side: float) -> bool:
 	var key := e * 2 + (1 if dir * side > 0.0 else 0)
@@ -358,7 +372,9 @@ static func no_path(e: int, dir: int, side: float) -> bool:
 			if not p.is_empty() and on_road.is_valid():
 				all += 1
 				bad += 1 if float(on_road.call(p[0])) > -0.25 else 0
-			s += 4.0
+				if ramp_at(p[0]):      # (Draft 33: a ramp stands on it)
+					bad += 1000
+			s += 4.0 if long > 60.0 else 2.0
 		_shut[key] = all > 0 and bad * 4 > all
 	return _shut[key]
 
@@ -389,20 +405,32 @@ static func kerb(e: int, dir: int, side: float) -> Array:
 			least = turn
 			best = o
 	var got: Array
-	if best.is_empty() or no_path(best[0], best[1], side):
+	if not best.is_empty() and not no_path(best[0], best[1], side):
+		var v := leaves(best[0], best[1])
+		var m := meet(nodes[node], u, u.cross(Vector3.UP) * side * walk_off(e, side), v, -v.cross(Vector3.UP) * side * walk_off(best[0], side), float(x["len"]) * 0.48, float(edges[best[0]]["len"]) * 0.48)
+		got = [best[0], best[1], m[2], m[0], m[1]]
+		var here := piece(beside(along(e, -dir), -side * walk_off(e, side)), maxf(m[0], 0.0) + 0.5, maxf(m[0], 0.0) + 12.0)
+		var there := piece(beside(along(best[0], best[1]), side * walk_off(best[0], side)), maxf(m[1], 0.0) + 0.5, maxf(m[1], 0.0) + 12.0)
+		if here.is_empty() or there.is_empty():
+			if ramp_at(m[2]):
+				got = []
+		else:
+			here.reverse()
+			var all := here + PackedVector3Array([m[2]]) + there
+			for i in range(1, all.size()):
+				if _ramp_between(_flat(all[i - 1]), _flat(all[i])):      # (Draft 33: the foot of a ramp lies between: he turns round before it)
+					got = []
+					break
+	if got.is_empty():
 		var line := beside(along(e, -dir), -side * walk_off(e, side))      # (back: he turns round before he comes to the road)
 		var s := 0.0
 		while on_road.is_valid() and s < float(x["len"]) * 0.45:
 			var p := piece(line, s, s + 0.2)
-			if not p.is_empty() and float(on_road.call(p[0])) < -0.4:
+			if not p.is_empty() and float(on_road.call(p[0])) < -0.4 and not ramp_at(p[0], 0.9):
 				break
 			s += 1.0
 		var end := piece(line, s, s + 0.2)
 		got = [e, -dir, end[0] if not end.is_empty() else line[0], s, s]
-	else:
-		var v := leaves(best[0], best[1])
-		var m := meet(nodes[node], u, u.cross(Vector3.UP) * side * walk_off(e, side), v, -v.cross(Vector3.UP) * side * walk_off(best[0], side), float(x["len"]) * 0.48, float(edges[best[0]]["len"]) * 0.48)
-		got = [best[0], best[1], m[2], m[0], m[1]]
 	_kerbs[key] = got
 	return got
 

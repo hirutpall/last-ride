@@ -14,13 +14,15 @@ func begin(w: D29Watch) -> void:
 
 
 func press() -> void:
+	if D33Campus.at(watch.walk.at):      # Draft 33
+		return
 	if watch.walk.ui and watch.walk.ui.visible and watch.katana and watch.katana.takes_over():
 		watch.katana.slash()
 
 
 func _process(_delta: float) -> void:
 	if button and watch.katana:
-		button.visible = watch.katana.takes_over() and not (watch.jet and watch.jet.on()) and watch.garage.driving == null
+		button.visible = not D33Campus.at(watch.walk.at) and watch.katana.takes_over() and not (watch.jet and watch.jet.on()) and watch.garage.driving == null
 
 
 func _unhandled_key_input(e: InputEvent) -> void:

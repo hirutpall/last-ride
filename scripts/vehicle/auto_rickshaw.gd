@@ -131,6 +131,8 @@ static func _seat_draft4(auto: Node3D, seats: Array) -> void:
 		holder.add_child(rig)
 		rig.sit("ride" if who == HumanoidBody.Who.PLAYER else "drive")
 		rig.position = Vector3(0, float(Config.value("d4_seated", "hip_height")) - rig.seated_hip_height(), 0)
+		if who == HumanoidBody.Who.DRIVER_A:
+			D27Traffic.hold_bar(rig, auto, "driver")      # Draft 30.2
 
 
 ## Shows or hides the seated player (hidden while on foot).

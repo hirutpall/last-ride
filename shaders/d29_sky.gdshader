@@ -6,6 +6,7 @@ uniform vec3 top : source_color = vec3(0.3, 0.48, 0.7);
 uniform vec3 haze : source_color = vec3(0.78, 0.82, 0.83);
 uniform vec3 hill : source_color = vec3(0.27, 0.36, 0.28);
 uniform float glow = 1.0;
+uniform float cloud = 1.0;      // Draft 33 (D33Rain): darker clouds
 
 float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float noise(vec2 p) {
@@ -21,10 +22,10 @@ void sky() {
 	if (!AT_CUBEMAP_PASS) {
 		vec2 u = d.xz / (y + 0.16);
 		float n = noise(u * 1.1 + 3.0) * 0.55 + noise(u * 2.6) * 0.28 + noise(u * 6.1) * 0.17;
-		c = mix(c, vec3(0.95, 0.95, 0.94), smoothstep(0.5, 0.78, n) * smoothstep(0.02, 0.2, y) * 0.75);
+		c = mix(c, vec3(0.95, 0.95, 0.94) * cloud, smoothstep(0.5, 0.78, n) * smoothstep(0.02, 0.2, y) * 0.75);
 	}
 	float s = max(dot(d, LIGHT0_DIRECTION), 0.0);
-	c += vec3(1.0, 0.93, 0.8) * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.12) * step(0.5, float(LIGHT0_ENABLED));
+	c += cloud * cloud * vec3(1.0, 0.93, 0.8) * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.12) * step(0.5, float(LIGHT0_ENABLED));
 	vec2 h = normalize(d.xz + 1e-5);
 	float south = smoothstep(-0.45, 0.6, h.y + h.x * 0.45);
 	float far = ridge(h, 3.0, 7.0) * mix(0.045, 0.13, south);

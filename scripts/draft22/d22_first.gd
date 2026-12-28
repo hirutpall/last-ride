@@ -89,6 +89,7 @@ func begin(w: D22Watch) -> void:
 		_view.add_child(l)
 		if k == 0:
 			_big = l
+			AudioCues.hints(l)
 		else:
 			_small = l
 

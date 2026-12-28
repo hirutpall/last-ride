@@ -15,9 +15,12 @@ func _initialize() -> void:
 	var config: Node = root.get_node("Config")
 	var people: GDScript = load("res://scripts/draft27/d27_people.gd")
 	var rig_script: GDScript = load("res://scripts/draft4/d4_rig.gd")
+	var traffic: GDScript = load("res://scripts/draft27/d27_traffic.gd")      # (by path: the autoloads are not there yet)
 	config.override("d27_real", "people", true)
 	var looks: Array = config.value("d27_people", "street")
 	var first: ArrayMesh
+	var bar := Node3D.new()      # where the vehicle would be
+	root.add_child(bar)
 	for what: String in WHO:
 		for model: int in WHO[what]:
 			var at := 0
@@ -34,29 +37,51 @@ func _initialize() -> void:
 			rig.reparent(seat, false)
 			rig.sit(what)
 			rig.position = Vector3(0, float(config.value("d4_seated", "hip_height")) - rig.seated_hip_height(), 0)
+			if what == "drive":      # Draft 30.2: his hands on the bar (D29Bar)
+				traffic.call("hold_bar", rig, bar, "auto")
 			for i in 20:
 				await process_frame
 			var mi: MeshInstance3D = rig.find_child("Person", true, false)
 			mi.mesh = load("res://assets/models/people/person_%d_low.res" % model)
 			await process_frame
-			var baked := mi.bake_mesh_from_current_skeleton_pose()
+			var baked := await _bake(rig, mi)
 			var st := SurfaceTool.new()
 			st.append_from(baked, 0, mi.global_transform)
 			var m := _light(st, 0)
 			print("OUT sitter %s %d: %d triangles, %s, %s" % [what, model, m.surface_get_array_index_len(0) / 3, m.get_aabb(), error_string(ResourceSaver.save(m, OUT + "sitter_%s_%d.res" % [what, model], ResourceSaver.FLAG_COMPRESS))])
-			if first == null:
-				first = m
+			if first == null:      # the same one on the seat of the motorbike
+				seat.position = Vector3(0, 1.44, 0.18)
+				traffic.call("hold_bar", rig, bar, "motorbike")
+				for i in 20:
+					await process_frame
+				var on_bike := SurfaceTool.new()
+				on_bike.append_from(await _bake(rig, mi), 0, mi.global_transform)
+				first = _light(on_bike, 0)
 			seat.queue_free()
-	# the motorbike of the jam: the parked one, made light, and the driver a little lower on it
+	# the motorbike of the jam: the parked one, made light, and its rider
 	var bike := SurfaceTool.new()
 	bike.append_from(load(OUT + "bike_red_low_bike.res"), 0, Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3.ZERO))
 	var both := _light(bike, 300)
 	var man := SurfaceTool.new()
-	man.append_from(first, 0, Transform3D(Basis(), Vector3(0, -0.08, 0.68)))
+	man.append_from(first, 0, Transform3D.IDENTITY)
 	var b := _light(man, 450)
 	both.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.surface_get_arrays(0))
 	print("OUT jam scooter: %d + %d triangles, %s" % [both.surface_get_array_index_len(0) / 3, both.surface_get_array_index_len(1) / 3, error_string(ResourceSaver.save(both, OUT + "jam_scooter.res", ResourceSaver.FLAG_COMPRESS))])
 	quit()
+
+
+## With the modifiers of the skeleton (the hands on the bar): they are only there while it is being updated.
+func _bake(rig: Node3D, mi: MeshInstance3D) -> ArrayMesh:
+	var got: Array[ArrayMesh] = []
+	var sk: Skeleton3D = rig.get("skeleton")
+	var take := func() -> void:
+		if got.is_empty():
+			got.append(mi.bake_mesh_from_current_skeleton_pose())
+	sk.skeleton_updated.connect(take)
+	while got.is_empty():
+		await process_frame
+	sk.skeleton_updated.disconnect(take)
+	return got[0]
 
 
 ## With lighter versions for far away, or (most > 0) only the lightest that still has `most` triangles.

@@ -14,7 +14,7 @@ const BLOCK := 64.0
 const OPEN := 2.6       # from this height on one can walk underneath
 const COLOURS := {"tar": Color(0.27, 0.268, 0.262, D29Look.TAR), "side": Color(0.62, 0.61, 0.58, D24Boxes.ROOF), "low": Color(0.5, 0.49, 0.47, D24Boxes.ROOF), "line": Color(0.78, 0.77, 0.72, D24Boxes.PLAIN),
 	"rim": Color(0.7, 0.55, 0.16, D24Boxes.PLAIN), "dark": Color(0.1, 0.1, 0.1, D24Boxes.PLAIN), "white_": Color(0.8, 0.79, 0.75, D24Boxes.PLAIN), "art0": Color(0.85, 0.66, 0.12, 1.0), "art1": Color(0.42, 0.3, 0.6, 1.0), "art2": Color(0.7, 0.16, 0.14, 1.0), "art3": Color(0.24, 0.5, 0.2, 1.0), "art4": Color(0.2, 0.46, 0.66, 1.0),
-	"lamp": Color(0.42, 0.45, 0.47, D24Boxes.PLAIN)}
+	"foot": Color(0.42, 0.395, 0.345, D29Look.TAR), "lamp": Color(0.42, 0.45, 0.47, D24Boxes.PLAIN)}
 
 var piers := 0
 var groups := 0
@@ -26,7 +26,11 @@ var _solid := D29Shapes.new().paints(COLOURS)
 var _feet: PackedVector3Array = []
 
 
+var _city: D29City
+
+
 func build(city: D29City) -> void:
+	_city = city
 	for r: Dictionary in D29Plan.d["roads"]:
 		var pts := D29Plan.line(r)
 		if r["k"] == "hill":      # (the road up Sarania Hill: D29Views)
@@ -61,6 +65,7 @@ func build(city: D29City) -> void:
 		_rims(n, o)
 	for i in _roads.size():
 		_road(city, i)
+		_noses(i)
 	for k: Vector2i in _parts:
 		var m := (_parts[k] as D29Shapes).node(0.0, not D19Detail.low())
 		m.name = "Deck_%d_%d" % [k.x, k.y]
@@ -253,9 +258,57 @@ func _piece(n: int, p: PackedVector2Array) -> void:
 		var g := _part(a)
 		for s: D29Shapes in [g, _solid]:
 			s.tri("tar", a, b, c)
+			if s == g:      # (Draft 33: at its foot it has the colour of the road it comes from, higher up its own)
+				var m := s._c.size() - 4
+				for k in 4:
+					var up := clampf([a, b, c, c][k].y / 1.6, 0.0, 1.0)
+					var col: Color = COLOURS["foot"]
+					s._c[m + k] = Color(lerpf(col.r, s._c[m + k].r, up), lerpf(col.g, s._c[m + k].g, up), lerpf(col.b, s._c[m + k].b, up), s._c[m + k].a)
 			if minf(a.y, minf(b.y, c.y)) > OPEN - 0.6:
 				var d := Vector3.DOWN * THICK
 				s.tri("low", a + d, c + d, b + d)
+
+
+## How high the parapet is where the deck lies at `y`: up to its full height within a few metres (Draft 33; before, it rose out of the
+## road like a blade).
+static func _low_end(y: float) -> float:
+	return HIGH * smoothstep(0.1, 0.5, y)
+
+
+func _striped(n: int, a: Vector3, b: Vector3, in_: Vector3) -> void:
+	var g := _part(a)
+	var out_ := -in_.normalized() * 0.015
+	var many := maxi(1, roundi(a.distance_to(b) / 0.5))
+	for q in many:
+		var p0 := a.lerp(b, float(q) / many)
+		var p1 := a.lerp(b, float(q + 1) / many)
+		for off: Vector3 in [out_, in_ - out_]:
+			g.quad("rim" if q % 2 else "dark", p0 + off, p1 + off, p1 + off + Vector3.UP * _low_end(p1.y), p0 + off + Vector3.UP * _low_end(p0.y), true)
+
+
+## Where a ramp leaves the ground: hatched wedges on the road before the tips of its parapets, so that one sees where the ways part.
+func _noses(i: int) -> void:
+	var pts: PackedVector3Array = _roads[i]["pts"]
+	var w: float = _roads[i]["w"]
+	for e: int in [0, 1]:
+		var p := pts[0] if e == 0 else pts[-1]
+		if p.y > 0.1:
+			continue
+		var way := ((pts[1] - pts[0]) if e == 0 else (pts[-2] - pts[-1])) * Vector3(1, 0, 1)
+		way = way.normalized()
+		var side := way.cross(Vector3.UP)
+		for s: float in [1.0, -1.0]:
+			var tip := p + side * s * (w / 2 - 0.15) + Vector3.UP * 0.045
+			if not _city.on_road(tip + side * s * 1.2) > 0.6:      # (a footpath lies beside it: nothing parts there)
+				continue
+			var g := _part(tip)
+			for k in 9:
+				var a := tip - way * (k * 1.5 + 0.2)
+				if _city.on_road(a) < 0.5:
+					break
+				var half := 1.05 * (1.0 - k / 9.5)
+				g.quad("line", a - side * half - way * 0.5, a - side * half, a + way * 0.5, a + way * 0.0, true)
+				g.quad("line", a + way * 0.0, a + way * 0.5, a + side * half, a + side * half - way * 0.5, true)
 
 
 # --- the parapets -----------------------------------------------------------------------------------------------------------------------------
@@ -285,6 +338,8 @@ func _rims(n: int, o: Array) -> void:
 			var j := (i + 1) % m
 			if y[i] < 0.13 and y[j] < 0.13:      # the mouth of a ramp
 				continue
+			if _low_end(y[i]) > 0.02 and _low_end(y[j]) > 0.02 and minf(y[i], y[j]) < 0.55:      # (Draft 33: yellow and black where it begins)
+				_striped(n, Vector3(line[i].x, y[i], line[i].y), Vector3(line[j].x, y[j], line[j].y), Vector3(in_[i].x, 0, in_[i].y))
 			var a := Vector3(line[i].x, y[i], line[i].y)
 			var b := Vector3(line[j].x, y[j], line[j].y)
 			var ia := a + Vector3(in_[i].x, 0, in_[i].y)
@@ -296,8 +351,8 @@ func _rims(n: int, o: Array) -> void:
 				x = ia
 				ia = ib
 				ib = x
-			var ua := Vector3.UP * minf(HIGH, maxf(0.0, (a.y - 0.05) * 1.4))
-			var ub := Vector3.UP * minf(HIGH, maxf(0.0, (b.y - 0.05) * 1.4))
+			var ua := Vector3.UP * _low_end(a.y)
+			var ub := Vector3.UP * _low_end(b.y)
 			var fa := Vector3(0, -THICK if a.y > OPEN and b.y > OPEN else -a.y - 0.2, 0)
 			var fb := Vector3(0, -THICK if a.y > OPEN and b.y > OPEN else -b.y - 0.2, 0)
 			var g := _part(a)

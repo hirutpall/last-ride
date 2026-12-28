@@ -354,6 +354,9 @@ func toggle_pause() -> void:
 func _again(film: bool) -> void:
 	get_tree().paused = false
 	_pause_panel.visible = false
+	if get_tree().current_scene is D33Scene:  # Draft 33: the inside of the school, from its gate
+		D22Swap.again(get_tree())
+		return
 	if get_tree().current_scene is D29Scene:  # Draft 29: the checkpoints belong to Bengaluru; here: from where he was
 		D29Scene.leaving(get_tree())
 		D22Swap.again(get_tree())

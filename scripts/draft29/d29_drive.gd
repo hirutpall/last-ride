@@ -6,6 +6,9 @@ extends D24Garage
 
 const NO := -1
 
+var rides: D29Rides        # Draft 32 (null = none): autos that take him along, people whom he takes along
+var passenger := false     # he sits in `driving`, but somebody else drives
+var thrown := false        # (while somebody pulls him out)
 var metors: D29Metors      # Draft 29.5 (null = none): the traffic stops for who lies on the road, and for a fight
 
 
@@ -189,29 +192,76 @@ func _park_again() -> void:
 func make_town(p: D24People) -> void:
 	people = p
 	var kinds: Array = Config.value("d29_drive", "traffic")
-	var colours: Array = Config.value("d24_car", "colours")
 	for i in int(D29City.pair("traffic")):
-		var c := D29Car.new()
-		add_child(c)
-		c.number = i * 3 + 1
-		c.make(kinds[i % kinds.size()], colours[(i * 3 + 1) % colours.size()])
-		if c._view is D27Traffic:
-			c._view.set_process(true)
-		if c.open() and c.kind != "bus":
-			var r := p.body(40 + i)
-			D19Street.sleep(r, false)
-			r.scale = Vector3.ONE
-			r.reparent(c._view, false)
-			r.sit("drive")
-			r.position = (c.spec["seats"][0] as Vector3) - Vector3.UP * r.seated_hip_height()
-			r.rotation = Vector3.ZERO
-			c.rider = r
-			D27Traffic.hold_bar(r, c._view, "auto" if c.kind == "erick" else c.kind)
-			if c.kind == "cycle":
-				r.position.z += 0.05
-		town.append(c)
-		_send(c, 12.0)
+		add_town(i, str(kinds[i % kinds.size()]))
 		await get_tree().process_frame
+
+
+## One more of the townspeople's vehicles.
+func add_town(i: int, kind: String, far := 12.0) -> void:
+	var colours: Array = Config.value("d24_car", "colours")
+	var c := D29Car.new()
+	add_child(c)
+	c.number = i * 3 + 1
+	c.make(kind, colours[(i * 3 + 1) % colours.size()])
+	if c._view is D27Traffic:
+		c._view.set_process(true)
+	if c.open() and c.kind != "bus":
+		var look := 40 + i
+		if D29Rides.on() and kind in ["auto", "erick"]:      # Draft 32: he may have to fight (D29Rides)
+			var men: Array = Config.value("d32_rides", "drivers")
+			look = int(men[i % men.size()])
+		var r := people.body(look)
+		c.set_meta("look", look)
+		D19Street.sleep(r, false)
+		r.scale = Vector3.ONE
+		r.reparent(c._view, false)
+		r.sit("drive")
+		r.position = (c.spec["seats"][0] as Vector3) - Vector3.UP * r.seated_hip_height()
+		r.rotation = Vector3.ZERO
+		c.rider = r
+		D27Traffic.hold_bar(r, c._view, "auto" if c.kind == "erick" and not D29Bar.on() else c.kind)
+		if c.kind == "cycle":
+			r.position.z += 0.05
+	town.append(c)
+	_send(c, far)
+
+
+# --- Draft 32: he is the passenger (D29Rides) ----------------------------------------------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if not passenger or driving == null:
+		super(delta)
+		return
+	_step_town(delta)
+	_motor(delta)
+	var c := driving
+	if c == null:
+		return
+	walk.at = c.position
+	walk._fall_from = -INF
+	var b := (c.global_transform * c._view.transform).basis
+	walk.rig.position = c.seat(1) - b.y * walk.rig.seated_hip_height()
+	walk.rig.basis = b
+
+
+func _seat_all(c: D24Car) -> void:
+	super(c)
+	if rides:
+		rides.seat_guest(c)
+
+
+func leave() -> void:
+	if passenger:
+		rides.get_out()
+	else:
+		super()
+
+
+func throw_out() -> void:
+	thrown = true
+	super()
+	thrown = false
 
 
 ## Metres left of the middle where one drives.
@@ -289,6 +339,10 @@ func _send(c: D24Car, far: float) -> void:
 
 ## On which road does it go on? Not back, if there is another way; rather straight on, rather a wide one. [] = none.
 func _choose(c: D29Car) -> Array:
+	if rides:
+		var o := rides.next_for(c)
+		if not o.is_empty():
+			return o
 	var e: Dictionary = D29Plan.edges[c.edge]
 	var node: int = e["b"] if c.dir > 0 else e["a"]
 	var here := -D29Plan.leaves(c.edge, -c.dir)
@@ -330,7 +384,7 @@ func _lane(c: D29Car, s0: float) -> PackedVector3Array:
 	var o := D29Plan.piece(line, s0, s1)
 	var q := D29Plan.piece(next, c.from, c.from + 0.5)
 	if o.is_empty() or q.is_empty():
-		return o
+		return _over_foot(o)
 	if c.after[0] == c.edge:      # (the end of the road: round, on its width)
 		o.append(node + u * 3.0 + u.cross(Vector3.UP) * lane_of(e, c.number))
 		o.append(node + u * 1.0)
@@ -340,6 +394,16 @@ func _lane(c: D29Car, s0: float) -> PackedVector3Array:
 		for t: float in [0.2, 0.4, 0.6, 0.8]:
 			o.append(a.lerp(mid, t).lerp(mid.lerp(q[0], t), t))
 	o.append(q[0])
+	return _over_foot(o)
+
+
+## Draft 33: where a lane on the ground crosses the very foot of a ramp, it goes over it, not through it.
+func _over_foot(o: PackedVector3Array) -> PackedVector3Array:
+	for i in o.size():
+		if o[i].y < 1.2:
+			var h := D29Plan.deck_height(o[i])
+			if h > o[i].y and h < 1.2:
+				o[i].y = h
 	return o
 
 
@@ -401,6 +465,8 @@ func _step_town(delta: float) -> void:
 	_park_again()
 	for i in town.size():
 		var c := town[i] as D29Car
+		if rides and rides.drives(c, delta):
+			continue
 		var d := c.position.distance_to(walk.at)
 		if not c.visible and (_turn + i) % 20 != 0:
 			continue

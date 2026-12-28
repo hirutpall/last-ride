@@ -108,6 +108,7 @@ var _cone := deg_to_rad(45.0)
 
 func _ready() -> void:
 	D28Senses.fight.call_deferred(self)
+	D33Rain.fight.call_deferred(self)
 	_cast_range = Config.value("d4_freeflow", "lunge_range")
 	_front_angle = deg_to_rad(Config.value("d4_freeflow", "front_angle"))
 	_cone = deg_to_rad(Config.value("d4_freeflow", "direction_cone"))

@@ -22,6 +22,7 @@ var _now := {}
 var _blink := 2.0
 var _twice := false
 var shut_hands := Vector2.ZERO  # Draft 28 (D27Grip): this hand (left, right) holds a wrist
+var bar_hands := 0.0           # Draft 30.2 (D29Bar): both hands round a handlebar (0..1 = how tight)
 var open_hands := Vector2.ZERO  # Draft 28 (D28Limbs): this hand (left, right) lies on a wall, the fingers a little bent
 var _seconds := 0.0
 var _clip_was := "?"
@@ -424,7 +425,7 @@ func _hands(delta: float) -> void:
 		var own := Vector2(1.0 if holds.x > 0.0 else 0.0, 1.0 if holds.y > 0.0 else 0.0)
 		for k in 2:
 			var e := ["l", "r"][k] as String
-			var tight := maxf(own[k], shut_hands[k] * 0.6) if own[k] > 0.0 or shut_hands[k] > 0.0 else 0.0
+			var tight := maxf(bar_hands, maxf(own[k], shut_hands[k] * 0.6))
 			var flat := open_hands[k] * (1.0 - tight)
 			var calm := w <= 0.45
 			_to("flat_" + e, flat, 7.0, delta)
