@@ -242,11 +242,38 @@ func open(b: Dictionary) -> void:
 	AudioCues.play("fin_joint_crack", 0.7)
 	(b["lid"] as Node3D).create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(b["lid"], "rotation:x", deg_to_rad(105.0), 0.5)
 	await get_tree().create_timer(0.25, false).timeout
-	watch.pistol.puff(b["at"] + Vector3.UP * 0.5, Vector3.UP, Color(1.0, 0.8, 0.25), 60 if b["red"] else 30, 1.0, 3.2, true)
+	_glitter(b["at"], 60 if b["red"] else 30, 1.0, 3.2)
 	AudioCues.play("counter_success", 1.2)
 	watch.sniper.say(_s("found") % [b["tokens"], D22Tokens.total(), left()])
 	opened.emit(b["n"])
 	await get_tree().create_timer(0.3, false).timeout
+
+
+func _glitter(at: Vector3, n: int, life: float, speed: float) -> void:
+	if watch.pistol:
+		watch.pistol.puff(at + Vector3.UP * 0.5, Vector3.UP, Color(1.0, 0.8, 0.25), n, life, speed, true)
+		return
+	var e := CPUParticles3D.new()      # (Gauhati: no pistol, no sparks of its own)
+	var m := SphereMesh.new()
+	m.radius = 0.02
+	m.height = 0.04
+	m.radial_segments = 6
+	m.rings = 3
+	m.material = D18Shapes.material(Color(1.0, 0.8, 0.25), 0.3, 0.0, 2.5)
+	e.mesh = m
+	e.amount = n
+	e.lifetime = life
+	e.one_shot = true
+	e.explosiveness = 0.9
+	e.direction = Vector3.UP
+	e.spread = 50.0
+	e.initial_velocity_min = speed * 0.4
+	e.initial_velocity_max = speed
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(e)
+	e.position = at + Vector3.UP * 0.5
+	e.finished.connect(e.queue_free)
+	e.emitting = true
 
 
 func _process(delta: float) -> void:
@@ -261,4 +288,4 @@ func _process(delta: float) -> void:
 		if not b["open"] and _chime <= 0.0 and (b["at"] as Vector3).distance_to(walk.at) < _f("chime"):
 			_chime = 2.6
 			AudioCues.play("choice_tick", 1.7)
-			watch.pistol.puff(b["at"] + Vector3.UP * 0.5, Vector3.UP, Color(1.0, 0.8, 0.25), 6, 0.9, 1.4, true)
+			_glitter(b["at"], 6, 0.9, 1.4)

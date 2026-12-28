@@ -156,8 +156,10 @@ static func court(pl: D29Places, p: PackedVector2Array) -> void:
 				g.box("window", Vector3(w * 0.42, 1.6, 0.08), m, b)
 				g.box("terra", Vector3(w * 0.56, 0.12, 0.6), m + Vector3.UP * 0.95 + out * 0.3, b)
 				g.box("terra", Vector3(w * 0.5, 0.1, 0.24), m - Vector3.UP * 0.85 + out * 0.08, b)
-				for q: float in [-0.14, 0.0, 0.14]:
-					g.box("white", Vector3(0.06, 1.6, 0.1), m + way * w * q + out * 0.02, b)
+				for q: float in [-0.14, 0.0, 0.14]:      # (Draft 30: flat, were boxes)
+					var c := m + way * w * q + out * 0.07
+					var h := way * 0.03
+					g.quad("white", c - h - Vector3.UP * 0.8, c + h - Vector3.UP * 0.8, c + h + Vector3.UP * 0.8, c - h + Vector3.UP * 0.8, true)
 	for q: PackedVector2Array in Geometry2D.decompose_polygon_in_convex(p):
 		var pts := PackedVector3Array()
 		for v in q:
@@ -192,8 +194,7 @@ static func court(pl: D29Places, p: PackedVector2Array) -> void:
 			g.box("cream", Vector3(0.4, 2.1, 0.4), Vector3(u.x, 1.05, u.y), bas)
 			for y: float in [1.0, 1.75]:
 				g.box("dark", Vector3(l, 0.04, 0.04), m + Vector3.UP * y, bas)
-			for j in int(l / 0.4):
-				g.box("dark", Vector3(0.03, 1.1, 0.03), Vector3(u.x, 1.35, u.y) + way / l * (j + 0.5) * 0.4, bas)
+			D29Centre.spikes(g, "dark", Vector3(u.x, 0, u.y), Vector3(v.x, 0, v.y), 0.8, 1.9, 0.4)      # (Draft 30: flat, were boxes)
 			pl.city.solid(Vector3(l, 2.2, 0.3), m + Vector3.UP * 1.1, bas)
 	pl.put(g, "Court", 520.0)
 

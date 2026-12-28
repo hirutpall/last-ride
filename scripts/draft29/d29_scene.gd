@@ -12,11 +12,14 @@ var people: D29People
 var bihu: D29Bihu
 var moves: D24Moves
 var map: D29Map
+var roofs: D29Roofs
+var treasure: D29Treasure
 var jet: D24Jet
 var robotics: D24Robotics
 var mall: D29Mall
 var metors: D29Metors
 var cafe: D29Cafe
+var sunflower: D29Sunflower
 var ready_ := false
 var saves := 0             # tests
 var _t := 0.0
@@ -47,7 +50,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var start := city.places.spots["latasil"] as Vector3
 	var yaw := (city.places.stage.basis.z).signed_angle_to(Vector3.BACK, Vector3.DOWN)
-	var at: Vector3 = D29Save.value("at3", Vector3.INF)
+	var at: Vector3 = D29Save.value("at4", Vector3.INF)
 	if at != Vector3.INF:
 		start = at
 		yaw = float(D29Save.value("yaw", 0.0))
@@ -99,13 +102,26 @@ func _ready() -> void:
 		cafe = D29Cafe.new()
 		add_child(cafe)
 		cafe.begin(walk, people, city, city.places.cafe)
+	if D29Sunflower.on() and city.places.sunflower != Transform3D():      # Draft 30
+		sunflower = D29Sunflower.new()
+		add_child(sunflower)
+		sunflower.begin(walk, people, city, city.places.sunflower)
 	if bool(Config.value("d29_bihu", "enabled")):
 		bihu = D29Bihu.new()
 		add_child(bihu)
 		await bihu.begin(city, people)
+	if D29Roofs.on():      # Draft 30
+		roofs = D29Roofs.new()
+		add_child(roofs)
+		roofs.begin(city, walk, jet)
+		treasure = D29Treasure.new()
+		add_child(treasure)
+		await treasure.begin(watch)
 	map = D29Map.new()
 	add_child(map)
 	map.begin(walk, garage)
+	map.jet = jet
+	map.treasure = treasure
 	(watch.sniper as D24Nurse).said = map.say
 	await city.near_now(walk.at)
 	print("[D29Scene] ready after %d ms (d29_scene.gd)" % (Time.get_ticks_msec() - t))
@@ -176,7 +192,7 @@ func save() -> void:
 	_t = 0.0
 	if watch == null or not watch.safe.has("at"):
 		return
-	D29Save.put({"at3": watch.safe["at"], "yaw": watch.safe["yaw"]})
+	D29Save.put({"at4": watch.safe["at"], "yaw": watch.safe["yaw"]})
 	saves += 1
 
 

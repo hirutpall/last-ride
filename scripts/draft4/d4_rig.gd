@@ -72,6 +72,9 @@ var _pieces: Array[MeshInstance3D] = []
 ## Draft 19 parkour: he jumps or climbs (nothing keeps him on top of the ground,
 ## no shadow under his feet).
 var in_air := false
+## Draft 30 (D29Upright): what he plays instead of "idle" ("" = "idle" itself).
+var stand_clip := ""
+var stand_pace := 1.0
 var foot_shift := 0.0  # Draft 28 (D28Limbs): metres his feet were put higher or lower on purpose
 ## Draft 19 M9: his loose falls (D19Ragdoll), once he has had one.
 var ragdoll: D19Ragdoll
@@ -143,7 +146,10 @@ func play(anim_name: String, speed := 1.0, from := -1.0) -> void:
 		return
 	if ragdoll and ragdoll.keeps(anim_name):
 		return  # he lies as he fell
-	anim.play(anim_name, _blend_time, speed)
+	if anim_name == "idle" and stand_clip != "":
+		anim.play(stand_clip, _blend_time, speed * stand_pace)
+	else:
+		anim.play(anim_name, _blend_time, speed)
 	if from >= 0.0:
 		anim.seek(from, true)
 	phone.visible = anim_name == "phone_call"
@@ -155,7 +161,8 @@ func length_of(anim_name: String) -> float:
 
 
 func current() -> String:
-	return anim.current_animation
+	var now := anim.current_animation
+	return "idle" if stand_clip != "" and now == stand_clip else now
 
 
 func _ready() -> void:

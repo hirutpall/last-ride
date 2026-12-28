@@ -43,7 +43,7 @@ func _post(p: Vector3) -> void:
 	var k := Vector2i(floori(p.x / 4.0), floori(p.z / 4.0))
 	if not _posts.has(k):
 		_posts[k] = PackedVector3Array()
-	(_posts[k] as PackedVector3Array).append(p)
+	_posts[k].append(p)
 
 
 ## Is something of this here within `r` metres (up to 4)?

@@ -22,6 +22,7 @@ static func friend(rig: D4Rig, i: int) -> void:
 	if not (Config.has_value("d19_friends", "enabled") and bool(Config.value("d19_friends", "enabled"))):
 		return
 	rig.set_meta("friend", true)  # (not Player 1: no D25Hero)
+	D29Upright.of(rig, [0.9, 1.07, 0.96, 1.13][i])  # Draft 30: upright too, each breathes at his own pace
 	if D27Friend.ready_to(i):  # Draft 27: his own real face, hair and suit
 		if not rig.has_meta("suit"):
 			D27Friend.dress(rig, i)

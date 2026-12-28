@@ -13,7 +13,8 @@ const THICK := 0.9
 const BLOCK := 64.0
 const OPEN := 2.6       # from this height on one can walk underneath
 const COLOURS := {"tar": Color(0.27, 0.268, 0.262, D29Look.TAR), "side": Color(0.62, 0.61, 0.58, D24Boxes.ROOF), "low": Color(0.5, 0.49, 0.47, D24Boxes.ROOF), "line": Color(0.78, 0.77, 0.72, D24Boxes.PLAIN),
-	"rim": Color(0.7, 0.55, 0.16, D24Boxes.PLAIN), "dark": Color(0.1, 0.1, 0.1, D24Boxes.PLAIN), "lamp": Color(0.42, 0.45, 0.47, D24Boxes.PLAIN)}
+	"rim": Color(0.7, 0.55, 0.16, D24Boxes.PLAIN), "dark": Color(0.1, 0.1, 0.1, D24Boxes.PLAIN), "white_": Color(0.8, 0.79, 0.75, D24Boxes.PLAIN), "art0": Color(0.85, 0.66, 0.12, 1.0), "art1": Color(0.42, 0.3, 0.6, 1.0), "art2": Color(0.7, 0.16, 0.14, 1.0), "art3": Color(0.24, 0.5, 0.2, 1.0), "art4": Color(0.2, 0.46, 0.66, 1.0),
+	"lamp": Color(0.42, 0.45, 0.47, D24Boxes.PLAIN)}
 
 var piers := 0
 var groups := 0
@@ -309,7 +310,24 @@ func _rims(n: int, o: Array) -> void:
 				var mib := (b + ib) / 2
 				g.quad("lamp", mid + ua + Vector3.UP * 0.22, mib + ub + Vector3.UP * 0.22, mib + ub + Vector3.UP * 0.3, mid + ua + Vector3.UP * 0.3, true)
 				g.bar("lamp", mid + ua, mid + ua + Vector3.UP * 0.3, 0.06)
-				if i % 2 == 0:
+				if D29Grounds.on():      # Draft 30: black and white at the foot, the wall above it painted in waves (Prithu), as it is there
+					var way := (ib - ia).normalized()
+					var off := (ia - a).normalized() * 0.012
+					var many := maxi(1, roundi(ia.distance_to(ib) / 0.9))
+					for q in many:
+						var c0 := ia.lerp(ib, float(q) / many) + off
+						var c1 := ia.lerp(ib, float(q + 1) / many) + off
+						g.quad("white_" if (q + i * many) % 2 else "dark", c1, c0, c0 + ua * 0.42 + way * 0.12, c1 + ua * 0.42 + way * 0.12)
+					if _mural(a):
+						for q in 3:
+							var c0 := ia.lerp(ib, q / 3.0) + off
+							var c1 := ia.lerp(ib, (q + 1) / 3.0) + off
+							var k0 := 0.42 + 0.3 * (0.5 + 0.5 * sin((ia.x + q * 1.4) * 0.9))
+							var k1 := 0.42 + 0.3 * (0.5 + 0.5 * sin((ia.x + q * 1.4 + 1.4) * 0.9))
+							var one := posmod(floori((ia.x + ia.z) / 11.0) + q / 2, 5)
+							g.quad("art%d" % one, c1 + ua * 0.42, c0 + ua * 0.42, c0 + ua * k0, c1 + ua * k1)
+							g.quad("art%d" % ((one + 2) % 5), c1 + ua * k1, c0 + ua * k0, c0 + ua * 0.99, c1 + ua * 0.99)
+				elif i % 2 == 0:
 					var off := (ia - a).normalized() * 0.012
 					g.quad("rim", ib + ub * 0.35 + off, ia + ua * 0.35 + off, ia + ua * 0.6 + off, ib + ub * 0.6 + off)
 
@@ -466,6 +484,11 @@ func _pier(city: D29City, p: Vector3, way: Vector3, w: float) -> void:
 	g.frame = Transform3D()
 	city.solid(Vector3(1.7, h, 1.2), foot + Vector3.UP * h / 2, bas)
 	piers += 1
+
+
+## On the long flyover of G.N.B. Road the walls are painted.
+func _mural(p: Vector3) -> bool:
+	return p.z < 900.0 and p.x > 60.0
 
 
 ## No pier in the way of a road that runs underneath (those along the middle of the double road are meant).

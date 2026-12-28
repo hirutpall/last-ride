@@ -22,3 +22,12 @@ Draft 29.7:
 - All roads about a fifth wider (`CL`, `UW` in `convert.py`); houses, places and both maps follow.
 - New places (`site(...)`): court house and temple beside the planetarium, police station, corner shops, the house with the cafe on Zoo Road ("times"). Their spots are fitted to free ground near the real ones.
 - Street View and photographs were only looked at; nothing was traced, copied or saved into the game.
+
+Draft 30 (replaces what is said above about shortened ways and smaller hills):
+- The whole town between Sukreshwar Ghat, Belle View Point, Chandmari and Ganeshguri at its real size and place: x = (lon - 91.7523) * about 99,900, z = -(lat - 26.1905) * 110,790 (metres). 1109 roads, 199 km, 27 bridges and flyovers.
+- `more.json`: a third extract (2026-12-28, Overpass API): railway tracks, further roads, land use, names of areas.
+- 711 houses have their real outline; the other 26,000 are our own guesses along the real streets, because OpenStreetMap has no outline for them.
+- `python -I convert.py docs/gauhati_map data/gauhati <folder for two overview pictures>` (about 1.5 minutes) makes all three files of `data/gauhati`.
+- Google Maps and Street View were only looked at for how areas look (paint, dust, walls, trees); nothing was traced, copied or saved into the game.
+
+**The restaurant SUNFLOWER (Draft 30).** `convert.py` `sunflower()` puts one more site at the real place of the restaurant on Hem Baruah Road in Panbazar (20 x 34 m, larger than the real one), as the last step, so that nothing else in the town moves: guessed houses in the way get narrower or go. The house itself: `scripts/draft29/d29_sunflower.gd`. Name used with permission (the designer, 2026-12-28).

@@ -16,6 +16,7 @@ var stage := Transform3D()
 var ring := Vector3.ZERO
 var ghat := Transform3D()
 var dome := Transform3D()     # the middle of the planetarium; z = its front (D29Centre)
+var sunflower := Transform3D()     # the doors of the restaurant in Panbazar (D29Sunflower)
 var cafe := Transform3D()     # the doors of the house with the cafe; z = out of it (D29Cafe)
 var mall := Transform3D()     # the doors of the mall (D29Mall); z = out of it
 var spots := {}            # name -> place in front of it (map, tests)
@@ -53,6 +54,7 @@ func hard(f: Transform3D, size: Vector3, at: Vector3, shut := false) -> void:
 	if shut:
 		at.y += (24.0 - size.y) / 2
 		size.y = 24.0
+		city.shut_block(f, size, at)      # (nor come down on it from the air)
 	city.solid(size, f * at, f.basis)
 
 
@@ -63,7 +65,7 @@ func stand(f: Transform3D, at: Vector3, look: Vector3, what: String) -> void:
 func build(c: D29City) -> void:
 	city = c
 	_rng.seed = 13
-	for part: Callable in [_ghat, _latasil, _tank, _temple, _mosque, _court, _planetarium, _centre, _market, _bazaar, _under, _mall, _cafe, _zoo, _school, _views, _commerce, _parks]:
+	for part: Callable in [_ghat, _latasil, _tank, _temple, _mosque, _court, _planetarium, _centre, _market, _bazaar, _under, _mall, _cafe, _sunflower, _zoo, _school, _views, _commerce, _parks, _open_places]:
 		var t := Time.get_ticks_msec()
 		part.call()
 		if Time.get_ticks_msec() - t > 150:
@@ -247,7 +249,7 @@ func _latasil() -> void:
 	g.frame = f
 	# The gate in the north: bamboo towers, a beam with the name, big jaapis.
 	g.frame = f
-	for z0: float in [-45.5]:
+	for z0: float in [-43.0 if D29Grounds.on() else -45.5]:
 		for s: float in [-1.0, 1.0]:
 			for dx: float in [0.0, 1.2]:
 				for dz: float in [0.0, 1.0]:
@@ -312,7 +314,9 @@ func _latasil() -> void:
 		var r := 11.5 + (k % 3) * 1.1
 		var p := Vector3(sin(w) * r, 0, 9.0 - cos(w) * r)
 		stand(f, p, Vector3(0, 0, 9.0) - p, "stand" if k % 4 else "phone")
-	for k in 14:
+	if D29Grounds.on():      # Draft 30: as it is there
+		D29Grounds.new().hold(self).latasil(self, f, poly)
+	for k in 0 if D29Grounds.on() else 14:
 		var p := poly[k % poly.size()].lerp(poly[(k + 1) % poly.size()], 0.5)
 		var o := (p - c).normalized() * -5.0
 		if poly[k % poly.size()].distance_to(poly[(k + 1) % poly.size()]) > 14.0:
@@ -653,6 +657,13 @@ func _cafe() -> void:
 		D29Cafe.build(self, frame_of(s))
 
 
+## Draft 30: the restaurant in Panbazar.
+func _sunflower() -> void:
+	var s := D29Plan.site("sunflower")
+	if D29Sunflower.on() and not s.is_empty():
+		D29Sunflower.build(self, frame_of(s))
+
+
 func _planetarium() -> void:
 	var p := _area("planetarium")
 	if p.is_empty():
@@ -945,3 +956,10 @@ func _zoo() -> void:
 	put(g, "Zoo", 420.0)
 	var mid: Array = l[l.size() / 2]
 	spots["zoo"] = Vector3(mid[0], 0.05, mid[1]) + out * 1.6
+
+
+# --- fields, stadium, station, colleges (Draft 30) ----------------------------------------------------------------------------------------------------
+
+func _open_places() -> void:
+	if D29Grounds.on():
+		D29Grounds.new().hold(self).build(self)

@@ -14,6 +14,7 @@ uniform vec3 paver_tint = vec3(0.9);
 uniform vec3 earth_tint = vec3(0.8);
 uniform vec3 lawn_tint = vec3(1.0);
 uniform vec3 paint = vec3(0.6);
+uniform float dust = 0.0;      // Draft 30: the pale tan dust of the roads there
 uniform float fine = 1.0;      // 0 on LOW: no relief
 varying vec3 w;
 varying vec3 up;
@@ -85,6 +86,8 @@ void fragment() {
 		float silt = smoothstep(1.1, 0.0, in_) * (0.25 + 0.95 * mid.a) + 0.08 * big.r;
 		silt = clamp(silt * 0.8 - t.a * 0.18, 0.0, 0.8);
 		road = mix(road, earth * 0.95, silt);
+		float dusty = dust * clamp(0.22 + 0.55 * big.g * mid.r + 0.9 * smoothstep(3.2, 0.3, in_) * (0.35 + 0.65 * mid.a) - 0.12 * t.a, 0.0, 0.85);
+		road = mix(road, vec3(0.262, 0.226, 0.178) * (0.8 + 0.4 * t.g), dusty);
 		c = mix(c, road, on);
 		rough = mix(rough, 0.88 + 0.08 * silt - 0.12 * fresh, on);
 		if (fine_) { n = mix(n, slope(textureGrad(bends, vec3(p / 1.9, 0.0), dx / 1.9, dy / 1.9)) * 0.75, on); }

@@ -208,6 +208,21 @@ func middle() -> Vector3:
 	return Vector3.ZERO
 
 
+## Draft 30: LAND where there is nothing to stand on (D24Jet._bring_home): the nearest place on a road.
+func landing_near(p: Vector3) -> Vector3:
+	return D24Plan.road_point(p)
+
+
+## Is there anything to do at `p`, or only scenery (D29City)?
+func is_town(_p: Vector3) -> bool:
+	return true
+
+
+## Somebody comes down at `p`: a better place for his feet close by, Vector3.INF = there is fine (D29City: on the roofs).
+func stand_at(_p: Vector3) -> Vector3:
+	return Vector3.INF
+
+
 ## 1 = the shore.
 static func share(x: float, z: float) -> float:
 	return pow(pow(absf(x) / D24Plan.SHORE.x, 5.0) + pow(absf(z) / D24Plan.SHORE.y, 5.0), 0.2)

@@ -205,6 +205,8 @@ func _fence(poly: PackedVector2Array, gate: Vector3, half: float) -> void:
 		var a := Vector3(poly[i].x, 0, poly[i].y)
 		var b := Vector3(poly[(i + 1) % poly.size()].x, 0, poly[(i + 1) % poly.size()].y)
 		var l := a.distance_to(b)
+		if l < 0.05:      # (Draft 30: two corners in the same place have no direction)
+			continue
 		var n := maxi(1, roundi(l / 3.0))
 		var way := (b - a) / l
 		var bas := Basis(way, Vector3.UP, way.cross(Vector3.UP))

@@ -125,29 +125,21 @@ static func _wide(kind: String) -> float:
 
 
 var _in_way := {}
-static var _boxes: Array[Rect2] = []
 
 
 ## Does the way of the people of another road lead over this place to park? (at crossings; looked up once a place)
 func _walked(i: int) -> bool:
 	if _in_way.has(i):
 		return _in_way[i]
-	if _boxes.size() != D29Plan.edges.size():
-		_boxes.clear()
-		for e: Dictionary in D29Plan.edges:
-			var b := Rect2((e["pts"] as PackedVector3Array)[0].x, (e["pts"] as PackedVector3Array)[0].z, 0, 0)
-			for p: Vector3 in e["pts"]:
-				b = b.expand(Vector2(p.x, p.z))
-			_boxes.append(b.grow(float(e["w"]) / 2 + 8.0))
 	var to: Vector3 = places_[i][2]
 	var at_: Vector3 = (places_[i][0] as Vector3) * Vector3(1, 0, 1) + to
 	var way := to.cross(Vector3.UP)
 	var long := 5.2 if float(places_[i][3]) >= 12.0 else 2.7
 	var bad := false
-	for e in _boxes.size():
+	for e in D29Plan.edges_near(at_, 26.0):
 		if bad:
 			break
-		if not _boxes[e].has_point(Vector2(at_.x, at_.z)) or D29Plan.edges[e]["deck"]:
+		if D29Plan.edges[e]["deck"] or not (D29Plan.edges[e]["box"] as Rect2).grow(float(D29Plan.edges[e]["w"]) / 2 + 8.0).has_point(Vector2(at_.x, at_.z)):
 			continue
 		for side: float in [1.0, -1.0]:
 			if D29Plan.no_path(e, 1, side):
@@ -245,10 +237,8 @@ func _roads_near(most: float) -> void:
 	_roads.clear()
 	_roads_sum.clear()
 	var all := 0.0
-	for i in D29Plan.edges.size():
+	for i in D29Plan.edges_near(walk.at, most):
 		var e: Dictionary = D29Plan.edges[i]
-		if not (e.get_or_add("box", D29Crowd._box(e["pts"])) as Rect2).grow(most).has_point(Vector2(walk.at.x, walk.at.z)):
-			continue
 		all += float(e["len"]) * (0.25 if float(e["w"]) < 7.0 else 1.0 if float(e["w"]) < 12.0 else 1.8)
 		_roads.append(i)
 		_roads_sum.append(all)

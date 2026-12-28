@@ -117,12 +117,9 @@ func _find_near() -> void:
 	_near_len.clear()
 	var far := n_("reach") * 0.95
 	var sum := 0.0
-	for i in D29Plan.edges.size():
+	for i in D29Plan.edges_near(walk.at, far):
 		var e: Dictionary = D29Plan.edges[i]
 		if e["deck"] or float(e["len"]) < 5.0:
-			continue
-		var pts: PackedVector3Array = e["pts"]
-		if not (e.get_or_add("box", _box(pts)) as Rect2).grow(far).has_point(Vector2(walk.at.x, walk.at.z)):
 			continue
 		sum += float(e["len"]) * (2.2 if float(e["w"]) > 10.0 else 1.0)
 		_near_edges.append(i)
@@ -280,12 +277,13 @@ func _draw_them(delta: float) -> void:
 	var n := PackedInt32Array()
 	n.resize(_mm.size())
 	drawn = 0
+	var most := n_("seen")
 	for e in them:
 		if not e.on:
 			continue
 		var to := at(e) + Vector3.UP - eye
 		var far := to.length()
-		if far > 9.0 and to.dot(fwd) < far * wide:
+		if far > most or far > 9.0 and to.dot(fwd) < far * wide:
 			continue
 		var l: int = e.look
 		_mm[l].set_instance_transform(n[l], Transform3D(Basis(Vector3.UP, e.yaw).scaled(Vector3.ONE * float(_size[l])), e.at))

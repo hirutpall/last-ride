@@ -1,6 +1,6 @@
 class_name D29Save
 extends RefCounted
-## Draft 29: what stays of the Gauhati stage when the game is closed: user://gauhati.cfg [gauhati]: at2 (at: the first plan of the city), yaw, seen (places he has
+## Draft 29: what stays of the Gauhati stage when the game is closed: user://gauhati.cfg [gauhati]: at4 (Draft 30; at, at2, at3: earlier plans of the city), yaw, seen (places he has
 ## been to). Apart from the island's file and the checkpoints. Deleting the file: he begins at Latasil again.
 
 static var file := "user://gauhati.cfg"   # (tests: another one)

@@ -18,6 +18,8 @@ var robotics: D24Robotics      # (null = no such store)
 var cosmetics: D27Cosmetics    # (Draft 27; null = no such store)
 var target := Vector3.INF      # his own mark
 var hidden := false            # scenes
+var zoom := D29Zoom.new()      # Draft 30
+var pin := D29Pin.new()        # Draft 30: his own mark, in the world
 var line_: PackedVector3Array = []
 var _round: ColorRect
 var _mat := ShaderMaterial.new()
@@ -90,6 +92,7 @@ func begin(w: D24Watch, g: D24Garage, q: D24Quests, s: D24Shops, t: D24Treasure)
 	_word.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_draw_on.add_child(_word)
 	_make_big()
+	add_child(pin)
 	(watch.sniper as D24Nurse).said = say
 
 
@@ -153,6 +156,7 @@ func _process(delta: float) -> void:
 		_word.text = ""
 	var show_ := not hidden and not watch.story.talking and not shops.is_open() and not (robotics and robotics.is_open()) and not (cosmetics and cosmetics.is_open()) and not (watch.jet and watch.jet.state == D24Jet.State.DEAD)
 	_draw_on.visible = show_ and not _big.visible
+	pin.show_at(target if show_ else Vector3.INF, delta)
 	if not _draw_on.visible:
 		return
 	var far := _m("radius") * (1.0 if garage.driving == null else 1.0 + 0.6 * clampf(absf(garage.driving.speed) / 12.0, 0.0, 1.0))
@@ -165,7 +169,7 @@ func _process(delta: float) -> void:
 	_new_line -= delta
 	if _new_line <= 0.0:
 		_new_line = 0.35
-		if target != Vector3.INF and Vector2(target.x - walk.at.x, target.z - walk.at.z).length() < 6.0:
+		if target != Vector3.INF and Vector2(target.x - walk.at.x, target.z - walk.at.z).length() < 6.0 and absf(target.y - walk.at.y) < 15.0:
 			target = Vector3.INF
 		var g := goal()
 		line_ = D24Plan.way(walk.at, g) if g != Vector3.INF else PackedVector3Array()
@@ -231,12 +235,14 @@ func _draw_small() -> void:
 		var q := _on_map(e[0])
 		if q.length() < rim or e[2]:
 			_icon(_draw_on, mid + q.limit_length(rim), e[1], 1.0)
+	if target != Vector3.INF:
+		D29Pin.draw(_draw_on, _font, target, walk.at, Rect2(_round.position, _round.size).grow(30))
 	var g := goal()
 	if g != Vector3.INF:
 		_diamond(_draw_on, mid + _on_map(g).limit_length(rim), 12.0)
 		var cam := get_viewport().get_camera_3d()
 		var p := g + Vector3.UP * 2.0
-		if cam and not cam.is_position_behind(p):
+		if cam and not cam.is_position_behind(p) and not (g == target and D29Pin.allowed()):
 			var s := cam.unproject_position(p)
 			if Rect2(Vector2.ZERO, _draw_on.size).grow(-40).has_point(s) and not Rect2(_round.position, _round.size).grow(30).has_point(s):
 				_diamond(_draw_on, s, 11.0)
@@ -325,10 +331,8 @@ func _make_big() -> void:
 	_big_draw = Control.new()
 	_big_draw.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_big_draw.draw.connect(_draw_big)
-	_big_draw.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			_tap(e.position))
 	_big.add_child(_big_draw)
+	zoom.begin(_big_draw, _tap)      # Draft 30
 	var close := Button.new()
 	close.text = _s("close")
 	close.focus_mode = Control.FOCUS_NONE
@@ -345,6 +349,8 @@ func _make_big() -> void:
 func open(yes: bool) -> void:
 	if yes and (hidden or watch.story.talking or shops.is_open() or robotics and robotics.is_open() or cosmetics and cosmetics.is_open() or walk.busy and garage.driving == null and not (watch.jet and watch.jet.state == D24Jet.State.AIR)):
 		return
+	if yes:
+		zoom.reset()
 	_big.visible = yes
 	get_tree().paused = yes
 	_big_draw.queue_redraw()
@@ -357,7 +363,7 @@ func is_open() -> bool:
 func _frame() -> Rect2:
 	var s := _big_draw.size
 	var k := minf((s.x - 560.0) / ALL.size.x, (s.y - 120.0) / ALL.size.y)
-	return Rect2(Vector2(420.0 + (s.x - 560.0 - ALL.size.x * k) / 2, (s.y - ALL.size.y * k) / 2), ALL.size * k)
+	return zoom.view() * Rect2(Vector2(420.0 + (s.x - 560.0 - ALL.size.x * k) / 2, (s.y - ALL.size.y * k) / 2), ALL.size * k)
 
 
 func _tap(p: Vector2) -> void:
@@ -366,9 +372,9 @@ func _tap(p: Vector2) -> void:
 		return
 	var q := (p - r.position) / r.size * ALL.size + ALL.position
 	var v := Vector3(q.x, 0, q.y)
-	target = Vector3.INF if target != Vector3.INF and target.distance_to(v) < 9.0 else v
+	target = Vector3.INF if target != Vector3.INF and target.distance_to(v) < 9.0 / zoom.z else v
 	for e: Array in _icons():
-		if Vector2(e[0].x - v.x, e[0].z - v.z).length() < 9.0:
+		if Vector2(e[0].x - v.x, e[0].z - v.z).length() < 9.0 / zoom.z:
 			target = e[0]
 	line_ = D24Plan.way(walk.at, goal()) if goal() != Vector3.INF else PackedVector3Array()
 	AudioCues.play("choice_tick", 1.2)
@@ -394,6 +400,7 @@ func _draw_big() -> void:
 	for v: Vector2 in [Vector2(0, -19), Vector2(13, 14), Vector2(0, 6), Vector2(-13, 14)]:
 		pts.append(me + v.rotated(-walk.yaw))
 	_big_draw.draw_colored_polygon(pts, Color.WHITE)
+	_big_draw.draw_rect(Rect2(0, 0, 410, _big_draw.size.y), Color(0.01, 0.02, 0.03, 0.88))      # (the map may lie under the words)
 	var y := 120.0
 	_text(_big_draw, Vector2(40, 70), _s("title"), 40, GOLD)
 	for e: Array in [["home", 0], ["rebel", 1], ["mafia", 2], ["shop", 3], ["box", 4]]:

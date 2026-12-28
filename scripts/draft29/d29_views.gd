@@ -343,6 +343,8 @@ func _wood(h: Dictionary) -> void:
 		var q := sqrt(_rng.randf_range(0.075, 0.95))
 		var p := Vector3(hill_mid.x + cos(a) * q * float(h["r"][0]), 0, hill_mid.z + sin(a) * q * float(h["r"][1]))
 		p.y = D29Plan.hill_at(p.x, p.z) - 0.25
+		if p.y < 0.6:      # (Draft 30: the real hill is no ellipse)
+			continue
 		var off := INF
 		for k in line.size():
 			off = minf(off, Vector2(line[k].x - p.x, line[k].z - p.z).length())

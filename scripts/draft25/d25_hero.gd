@@ -54,6 +54,7 @@ static func put(r: D4Rig, outfit_name: String) -> void:
 	var c := D25Hero.new()
 	c._put_on(r, "hero_" + outfit_name + ("_real" if D27Real.on("outfit") else ""), outfit_name)
 	c._narrow()
+	D29Upright.of(r)  # Draft 30
 
 
 ## What he wore until now.

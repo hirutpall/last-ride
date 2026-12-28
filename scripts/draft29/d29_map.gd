@@ -8,6 +8,10 @@ const GOLD := Color(1.0, 0.8, 0.25)
 
 var walk: D22Walk
 var garage: D24Garage
+var jet: D24Jet                # Draft 30: the map opens while he flies (null: no store)
+var zoom := D29Zoom.new()
+var treasure: D29Treasure      # Draft 30 (null: none)
+var pin := D29Pin.new()        # his mark, in the world
 var target := Vector3.INF
 var line_: PackedVector3Array = []
 var place_ := ""
@@ -75,6 +79,7 @@ func begin(w: D22Walk, g: D24Garage) -> void:
 	_word.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_draw_on.add_child(_word)
 	_make_big()
+	add_child(pin)
 
 
 func say(s: String) -> void:
@@ -97,6 +102,7 @@ func where() -> String:
 func _process(delta: float) -> void:
 	if walk == null or walk.ui == null or get_tree().paused:
 		return
+	pin.show_at(target if visible else Vector3.INF, delta)
 	_big.visible = false       # (the pause menu has let the game go on)
 	_word_t -= delta
 	if _word_t <= 0.0 and _word.text != "":
@@ -109,7 +115,7 @@ func _process(delta: float) -> void:
 	_new_line -= delta
 	if _new_line <= 0.0:
 		_new_line = 0.6
-		if target != Vector3.INF and Vector2(target.x - walk.at.x, target.z - walk.at.z).length() < 9.0:
+		if target != Vector3.INF and Vector2(target.x - walk.at.x, target.z - walk.at.z).length() < 9.0 and absf(target.y - walk.at.y) < 15.0:
 			target = Vector3.INF
 			say(_s("there"))
 		line_ = D29Plan.way(walk.at, target) if target != Vector3.INF else PackedVector3Array()
@@ -133,12 +139,15 @@ func _draw_small() -> void:
 		var q := _on_map(c.position)
 		if c != garage.driving and q.length() < rim:
 			_draw_on.draw_circle(mid + q, 4.0, Color(0.45, 0.8, 1.0))
+	for b: Dictionary in _boxes(_far):
+		_box(_draw_on, mid + _on_map(b["at"]), 1.0)
 	if store != Vector2.INF:
 		var q := _on_map(Vector3(store.x, 0, store.y))
 		if q.length() < rim:
 			_sky(_draw_on, mid + q, 13.0)
 	if target != Vector3.INF:
 		_diamond(_draw_on, mid + _on_map(target).limit_length(rim), 12.0)
+		D29Pin.draw(_draw_on, _font, target, walk.at, Rect2(_round.position, _round.size).grow(30))
 	_draw_on.draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -15), mid + Vector2(10, 11), mid + Vector2(0, 5), mid + Vector2(-10, 11)]), Color.WHITE)
 	var foot := _round.position + Vector2(0, _round.size.y + 34)
 	if place_ != "":
@@ -154,6 +163,17 @@ func _draw_small() -> void:
 func _text(on: Control, p: Vector2, s: String, size_: int, c: Color) -> void:
 	on.draw_string_outline(_font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, 8, Color.BLACK)
 	on.draw_string(_font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, c)
+
+
+## Draft 30: the token boxes on the roofs that are still shut, not further than `far`.
+func _boxes(far: float) -> Array:
+	return treasure.boxes.filter(func(b: Dictionary) -> bool: return not b["open"] and Vector2(b["at"].x - walk.at.x, b["at"].z - walk.at.z).length() < far * 0.9) if treasure else []
+
+
+func _box(on: Control, p: Vector2, k: float) -> void:
+	on.draw_circle(p, 12.0 * k, Color(0.02, 0.02, 0.03, 0.9))
+	on.draw_rect(Rect2(p - Vector2(8, 5) * k, Vector2(16, 11) * k), GOLD)
+	on.draw_line(p + Vector2(-8, -1) * k, p + Vector2(8, -1) * k, Color(0.4, 0.25, 0.05), 2.0 * k)
 
 
 ## The store: a small jetpack in a blue ring.
@@ -184,10 +204,8 @@ func _make_big() -> void:
 	_big_draw = Control.new()
 	_big_draw.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_big_draw.draw.connect(_draw_big)
-	_big_draw.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			_tap(e.position))
 	_big.add_child(_big_draw)
+	zoom.begin(_big_draw, _tap)      # Draft 30
 	var close := Button.new()
 	close.text = _s("close")
 	close.focus_mode = Control.FOCUS_NONE
@@ -202,8 +220,10 @@ func _make_big() -> void:
 
 
 func open(yes: bool) -> void:
-	if yes and walk.busy and garage.driving == null:
+	if yes and walk.busy and garage.driving == null and not (jet and jet.state == D24Jet.State.AIR):
 		return
+	if yes:
+		zoom.reset()
 	_big.visible = yes
 	get_tree().paused = yes
 	_big_draw.queue_redraw()
@@ -218,7 +238,7 @@ func _frame() -> Transform2D:
 	var s := _big_draw.size
 	var k := minf((s.x - 420.0) / _all.size.y, (s.y - 70.0) / _all.size.x)
 	# x (east) goes up, z (south) goes right
-	return Transform2D(Vector2(0, -k), Vector2(k, 0), Vector2(360.0 + (s.x - 420.0 - _all.size.y * k) / 2, s.y - 35.0 - (s.y - 70.0 - _all.size.x * k) / 2))
+	return zoom.view() * Transform2D(Vector2(0, -k), Vector2(k, 0), Vector2(360.0 + (s.x - 420.0 - _all.size.y * k) / 2, s.y - 35.0 - (s.y - 70.0 - _all.size.x * k) / 2))
 
 
 func _tap(p: Vector2) -> void:
@@ -226,7 +246,7 @@ func _tap(p: Vector2) -> void:
 	if not _all.has_point(q):
 		return
 	var v := Vector3(q.x, 0, q.y)
-	target = Vector3.INF if target != Vector3.INF and target.distance_to(v) < 40.0 else D29Plan.near(v)["at"]
+	target = Vector3.INF if target != Vector3.INF and Vector2(target.x - v.x, target.z - v.z).length() < 40.0 / zoom.z else D29Plan.near(v)["at"]
 	line_ = D29Plan.way(walk.at, target) if target != Vector3.INF else PackedVector3Array()
 	AudioCues.play("choice_tick", 1.2)
 	_big_draw.queue_redraw()
@@ -243,9 +263,9 @@ func _draw_big() -> void:
 		_big_draw.draw_line(on.call(line_[i - 1].x, line_[i - 1].z), on.call(line_[i].x, line_[i].z), GOLD, 6.0, true)
 	for c in garage.cars:
 		_big_draw.draw_circle(on.call(c.position.x, c.position.z), 4.0, Color(0.45, 0.8, 1.0))
-	for n: Array in D29Plan.d["names"]:
-		var w := _font.get_string_size(n[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-		_text(_big_draw, (on.call(n[1], n[2]) as Vector2) - Vector2(w / 2, 14), n[0], 24, Color.WHITE)
+	for b: Dictionary in _boxes(float(Config.value("d30_roofs", "map_far"))):
+		_box(_big_draw, on.call(b["at"].x, b["at"].z), 0.8)
+	_names(on)
 	if store != Vector2.INF:
 		var q: Vector2 = on.call(store.x, store.y)
 		_sky(_big_draw, q, 14.0)
@@ -257,19 +277,56 @@ func _draw_big() -> void:
 	for v: Vector2 in [Vector2(0, -19), Vector2(13, 14), Vector2(0, 6), Vector2(-13, 14)]:
 		pts.append(me + v.rotated(-walk.yaw - PI / 2))
 	_big_draw.draw_colored_polygon(pts, Color(0.3, 1.0, 0.5))
+	_big_draw.draw_rect(Rect2(0, 0, 344, _big_draw.size.y), Color(0.01, 0.02, 0.03, 0.88))      # (the map may lie under the words)
 	_text(_big_draw, Vector2(40, 70), _s("title"), 40, GOLD)
 	var y := 130.0
 	for e: Array in [[Color(0.3, 1.0, 0.5), "you"], [Color(0.45, 0.8, 1.0), "vehicle"], [Color(0.81, 0.63, 0.33), "flyover"], [Color(0.16, 0.36, 0.48), "water"], [Color(0.24, 0.42, 0.18), "green"]]:
 		_big_draw.draw_circle(Vector2(56, y), 10.0, e[0])
 		_text(_big_draw, Vector2(84, y + 9), _s("word_" + str(e[1])), 25, Color.WHITE)
 		y += 46.0
-	_big_draw.draw_multiline_string(_font, Vector2(40, y + 40), _s("tap"), HORIZONTAL_ALIGNMENT_LEFT, 300, 25, 5, Color(1, 0.93, 0.7))
+	if treasure:
+		_box(_big_draw, Vector2(56, y), 1.0)
+		_text(_big_draw, Vector2(84, y + 9), str(Config.value("d30_roofs", "word")) % treasure.left(), 25, Color.WHITE)
+		y += 46.0
+	_big_draw.draw_multiline_string(_font, Vector2(40, y + 40), _s("tap"), HORIZONTAL_ALIGNMENT_LEFT, 300, 25, 10, Color(1, 0.93, 0.7))
 	# north
 	var a := Vector2(90, _big_draw.size.y - 150)
 	_big_draw.draw_line(a + Vector2(46, 0), a, Color.WHITE, 4.0, true)
 	_big_draw.draw_colored_polygon(PackedVector2Array([a + Vector2(-16, 0), a + Vector2(2, -10), a + Vector2(2, 10)]), Color.WHITE)
 	_text(_big_draw, a + Vector2(-46, 9), "N", 26, Color.WHITE)
 	_big_draw.draw_multiline_string(_font, Vector2(40, _big_draw.size.y - 90), str(Config.value("d29_city", "credit")), HORIZONTAL_ALIGNMENT_LEFT, 320, 17, 4, Color(0.75, 0.75, 0.75))
+
+
+## The names of the areas, each where there is room for it next to its place, with a line to it if it stands further off (Draft 30).
+func _names(on: Callable) -> void:
+	var size_ := int(_m("names"))
+	var full: Array[Rect2] = []
+	if store != Vector2.INF:
+		full.append(Rect2(on.call(store.x, store.y) + Vector2(-16, -16), Vector2(36 + _font.get_string_size(D24Robotics._s("sign"), HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x, 32)))
+	for n: Array in D29Plan.d["names"]:
+		var p: Vector2 = on.call(n[1], n[2])
+		if not Rect2(345, 0, _big_draw.size.x - 345.0, _big_draw.size.y).has_point(p):
+			continue
+		var s := Vector2(_font.get_string_size(n[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x, size_ * 1.05)
+		var box := Rect2()
+		var found := false
+		for ring in 9:
+			for k in 12:
+				var way := Vector2.UP.rotated(TAU * ((k + 1) / 2) / 12.0 * (1.0 if k % 2 else -1.0))
+				box = Rect2(p + way * (Vector2(s.x / 2 + 8, s.y / 2 + 7) + Vector2.ONE * ring * 14.0) - s / 2, s)
+				if box.position.x > 350.0 and box.end.x < _big_draw.size.x - 20.0 and box.position.y > 20.0 and box.end.y < _big_draw.size.y - 10.0 and not full.any(func(o: Rect2) -> bool: return o.intersects(box)):
+					found = true
+					break
+			if found:
+				break
+		if not found:
+			continue
+		full.append(box.grow(1.0))
+		var to := p.clamp(box.position, box.end)
+		if to.distance_to(p) > 12.0:
+			_big_draw.draw_line(p, to, Color(1, 1, 1, 0.55), 1.5, true)
+		_big_draw.draw_circle(p, 3.5, Color.WHITE)
+		_text(_big_draw, box.position + Vector2(0, size_ * 0.86), n[0], size_, Color.WHITE)
 
 
 func _input(event: InputEvent) -> void:

@@ -31,6 +31,11 @@ static func on() -> bool:
 	return Config.has_value("d29_look", "enabled") and bool(Config.value("d29_look", "enabled")) and D27Real.on("places") and D27Road.on()
 
 
+## Draft 30: weathered walls from photos, bare cement, bricks, tiles (shaders/d30_house).
+static func photo_walls() -> bool:
+	return Config.has_value("d29_look", "walls_photo") and bool(v("walls_photo"))
+
+
 static func v(key: String) -> Variant:
 	return Config.value("d29_look", key)
 
@@ -79,11 +84,11 @@ static func ground() -> ShaderMaterial:
 
 
 static func house() -> ShaderMaterial:
-	return _look("house", "d29_house")
+	return _look("house", "d30_house" if photo_walls() else "d29_house")
 
 
 static func far() -> ShaderMaterial:
-	return _look("far", "d29_house")
+	return _look("far", "d30_house" if photo_walls() else "d29_house")
 
 
 static func _look(n: String, shader: String) -> ShaderMaterial:
@@ -131,12 +136,28 @@ static func _fill(n: String, m: ShaderMaterial) -> bool:
 			for k: String in ["tar_tint", "paver_tint", "earth_tint", "lawn_tint", "paint"]:
 				var c: Color = v(k)
 				m.set_shader_parameter(k, Vector3(c.r, c.g, c.b))
+			m.set_shader_parameter("dust", float(v("dust")))
 		"house", "far":
 			m.set_shader_parameter("color_", D27Real.picture("trim_color"))
 			m.set_shader_parameter("orm", D27Real.picture("trim_orm"))
 			m.set_shader_parameter("corners", float(D27Real.v("corners")))
 			m.set_shader_parameter("patches", float(v("patches")))
 			m.set_shader_parameter("clean", float(v("clean")))
+			if photo_walls():
+				var a := array(_names(TOWN, 0), 256 if low else 512)
+				if a == null:
+					return false
+				m.set_shader_parameter("photo", a)
+				m.set_shader_parameter("rain", float(v("rain")))
+				m.set_shader_parameter("damp", float(v("damp")))
+				m.set_shader_parameter("ground_floor", float(Config.value("env_shops", "ground_floor_height")))
+				m.set_shader_parameter("floor_", float(Config.value("env_shops", "floor_height")))
+				if not low and n != "far":
+					var b := array(_names(TOWN, 1), 512)
+					if b:
+						m.set_shader_parameter("bend", b)
+					else:
+						m.set_shader_parameter("fine", 0.0)
 			if n == "far":
 				m.set_shader_parameter("fine", 0.0)
 				m.set_shader_parameter("shade", float(v("far_shade")))

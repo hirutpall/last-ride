@@ -42,6 +42,11 @@ var hold_boost := false
 var hold_up := false
 var hold_down := false
 
+var homing := Vector3.INF     # Draft 30: LAND over the sea or outside the town: there he flies by himself
+
+var _home_t := 0.0
+var _home_most := 0.0
+var _home_fine := false
 var _parts: Array = []
 var _touch: TouchControls
 var _boost: TouchButton
@@ -375,15 +380,90 @@ func _kick_off() -> void:
 func land() -> void:
 	if state != State.AIR or trick != "":
 		return
-	if not _solid_below():
-		watch.sniper.say(_s("no_ground"))
-		AudioCues.play("reply_timeout", 1.0)
+	if homing != Vector3.INF:      # (pressed again: he steers himself)
+		homing = Vector3.INF
+		return
+	if not _solid_below() or not island.is_town(walk.at):
+		_bring_home()
 		return
 	state = State.DOWN
 	_t = 0.0
 	_drop_from = height()
 	boosting = false
 	_done_show("land")
+
+
+## Draft 30: nothing to stand on here: by himself to the nearest road, over the houses, and down there ([d24_jet] home_*).
+func _bring_home() -> void:
+	homing = island.landing_near(walk.at)
+	_home_t = 0.0
+	_home_fine = false
+	_home_most = Vector2(homing.x - walk.at.x, homing.z - walk.at.z).length() / f("home_speed") * 1.6 + 16.0
+	boosting = false
+	_boost.let_go()
+	watch.sniper.say(_s("home_text"))
+	_done_show("land")
+	print("[D24Jet] to the nearest road at %s, %.0f m (d24_jet.gd _bring_home; [d24_jet] home_speed)" % [str(homing.snapped(Vector3.ONE * 0.1)), homing.distance_to(walk.at)])
+
+
+## A free place on that road (its houses, lamps, vehicles are only solid when he is near).
+func _spot(p: Vector3) -> Vector3:
+	for ring in 11:
+		for k in 1 if ring == 0 else 8:
+			var q := p + Vector3(ring * 1.6, 0, 0).rotated(Vector3.UP, TAU * k / 8.0)
+			var y := _under(Vector3(q.x, maxf(walk.at.y, p.y + 12.0), q.z))
+			if absf(y - p.y) < 1.2 and _well_inside(q) and walk._fits(Vector3(q.x, y, q.z)):
+				return Vector3(q.x, y, q.z)
+	return p
+
+
+## (and two steps round it too: he does not come down to the centimetre)
+func _well_inside(q: Vector3) -> bool:
+	for d: Vector2 in [Vector2(0, 0), Vector2(2.5, 0), Vector2(-2.5, 0), Vector2(0, 2.5), Vector2(0, -2.5)]:
+		if island.out_there(q.x + d.x, q.z + d.y) >= 0.93:
+			return false
+	return true
+
+
+func _home(delta: float) -> void:
+	_home_t += delta
+	var to := (homing - walk.at) * Vector3(1, 0, 1)
+	var far := to.length()
+	if _home_t > _home_most:      # (caught somewhere: where he stood last)
+		print("[D24Jet] did not get to the road (d24_jet.gd _home)")
+		throw_out()
+		return
+	if far < 70.0 and not _home_fine:
+		_home_fine = true
+		homing = _spot(homing)
+		return
+	if far < 1.0:
+		state = State.DOWN
+		_t = 0.0
+		_drop_from = height()
+		boosting = false
+		return
+	var way := to / far
+	var free := _cast(_middle(), way * minf(clampf(v.length() * 1.5, 8.0, 70.0), far), R * 1.15)
+	var fast := clampf(far * 0.75, 2.0, f("home_speed"))
+	var up := 0.0
+	if free < 1.0:
+		up = f("climb") * 2.0
+		fast *= clampf(free - 0.15, 0.0, 1.0)
+	elif walk.at.y < f("home_high") and far > 40.0:
+		up = f("climb") * 1.4
+	if walk.at.y > ceiling() - 1.0:
+		up = minf(up, 0.0)
+	v = v.lerp(way * fast + Vector3.UP * up, 1.0 - exp(-3.0 * delta))
+	boosting = far > 90.0 and free >= 1.0 and v.length() > f("hover") * 1.2
+	_was_boost = boosting
+	dir = _towards(dir, way, 3.0 * delta)
+	_thrust = 0.8
+	if far > 5.0 and _calm > 1.0:
+		walk.yaw = lerp_angle(walk.yaw, atan2(-way.x, -way.z), 1.0 - exp(-2.5 * delta))
+		walk.pitch = lerpf(walk.pitch, -0.12, 1.0 - exp(-2.0 * delta))
+	_was_v = v
+	_move(delta)
 
 
 func _solid_below() -> bool:
@@ -405,6 +485,7 @@ func throw_out() -> void:
 
 func _stop(p: Vector3) -> void:
 	state = State.NONE
+	homing = Vector3.INF
 	trick = ""
 	boosting = false
 	v = Vector3.ZERO
@@ -513,6 +594,12 @@ func _fly(delta: float) -> void:
 	if _trial_on and trial_left <= 0.0:
 		want = false
 		up = 0.4 if not _solid_below() and walk.at.y < 12.0 else 0.0
+	if homing != Vector3.INF:
+		if want:      # (BOOST: he steers himself again)
+			homing = Vector3.INF
+		else:
+			_home(delta)
+			return
 	if s.y > 0.75 and boosting and trick == "":        # stick pulled back: he brakes
 		want = false
 		_boost.let_go()
@@ -654,7 +741,7 @@ func _move(delta: float) -> void:
 
 func _touched(at: Vector3, n: Vector3, _what: Object) -> void:
 	var into := -_was_v.dot(n)
-	if state != State.AIR or into < 1.0 or trick == "kick":
+	if state != State.AIR or into < 1.0 or trick == "kick" or homing != Vector3.INF:
 		return
 	last_hit = into
 	if n.y > 0.6 and boosting and _was_v.length() > f("top") * f("deadly_speed") and dir.dot(Vector3.DOWN) > f("deadly_nose"):
@@ -721,18 +808,29 @@ func _down_softly() -> void:
 	_t = 0.0
 	_slam_from = 0.0
 	walk.at.y = _under(walk.at)
+	var better: Vector3 = island.stand_at(walk.at)      # (not on the rim of a roof)
+	if better != Vector3.INF and better.distance_to(walk.at) < 1.6:
+		walk.at = better
 	_touch_down(false)
 
 
 func _go_down(delta: float) -> void:
 	var h := height()
 	if h == INF or not _solid_below():
+		if homing != Vector3.INF:      # (he is over the road already: down there)
+			_stop(homing)
+			return
 		state = State.AIR
 		watch.sniper.say(_s("no_ground"))
 		return
 	var hard := kind == "advanced" and _drop_from > f("slam_from")
 	var s := _wish()
 	var flat := Basis(Vector3.UP, walk.yaw) * Vector3(s.x, 0, s.y) * f("hover") * 0.6
+	var foot := homing      # Draft 30: over a roof he comes down beside tank, stairs and rim
+	if foot == Vector3.INF and h < 9.0:
+		foot = island.stand_at(walk.at)
+	if foot != Vector3.INF:
+		flat = flat * (0.0 if homing != Vector3.INF or h < 4.0 else 0.6) + ((foot - walk.at) * Vector3(1, 0, 1) * 3.0).limit_length(5.0)
 	var down := -f("drop") if hard else -minf(f("sink"), 1.2 + h * 1.6)
 	v = v.lerp(Vector3(flat.x, down, flat.z), 1.0 - exp(-(2.6 if hard else 4.0) * delta))
 	_thrust = (0.1 if hard and h > 7.0 else 1.5) if hard else 0.75
@@ -743,11 +841,15 @@ func _go_down(delta: float) -> void:
 	if height() < 0.2 + absf(v.y) * delta or walk.body.get_slide_collision_count() > 0 and _t > 0.3 and walk.at.y - _under(walk.at) < 1.2:
 		var y := _under(walk.at)
 		walk.at = Vector3(walk.at.x, y, walk.at.z)
+		var better: Vector3 = island.stand_at(walk.at)
+		if better != Vector3.INF and better.distance_to(walk.at) < 1.6:
+			walk.at = better
 		state = State.SLAM
 		_t = 0.0
 		_slam_from = 1.0 if hard else 0.0
 		_touch_down(hard)
-	elif _t > 12.0:
+	elif _t > 12.0 + _drop_from / f("sink"):
+		homing = Vector3.INF
 		state = State.AIR
 
 
@@ -1540,8 +1642,11 @@ func _step_trial(delta: float) -> void:
 	if state == State.AIR and trick == "":
 		boosting = false
 		_boost.let_go()
-		if _solid_below():
-			land()
+		if homing == Vector3.INF:
+			if _solid_below() and _under(walk.at) < 2.5:      # (not on a roof: he has nothing left to fly down with)
+				land()
+			else:
+				_bring_home()
 	if _trial_out > float(Config.value("d28_jet", "trial_bring")):
 		throw_out()
 

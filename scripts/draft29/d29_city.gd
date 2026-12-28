@@ -2,6 +2,8 @@ class_name D29City
 extends D24Island
 ## Draft 29: the Gauhati stage: the ground, the houses, the river, the trees, the walls round it all. It is a D24Island (and so a
 ## D22Palace) only so that Player 1, his parkour and the vehicles work here as there; nothing of the island is built.
+##   Draft 30: the whole city at its true size. Nothing far away from him exists: squares of plain houses (`_far_stream`), solids (squares of
+##            128 m, `_solid_stream`) and trees (D29Green) come and go with him.
 ##   houses   far: one plain mesh per square of 64 m (`_shell`); near him: the pieces of the house kit of Draft 27 (D27Kit, trim sheet)
 ##            with signs, poles, wires and kerbs (`_near`, worked out on another thread, taken away again behind him: `_stream`)
 ##   D29Flyovers the decks and ramps, D29Places the ghat, Latasil, tank, temples, market, mall, zoo
@@ -17,7 +19,9 @@ var built_near := 0        # tests
 var sun: DirectionalLight3D
 var focus := Vector3.ZERO
 var _img: Image
-var _hard := {}             # Vector2i (128 m) -> StaticBody3D: one body cannot hold more than a few thousand shapes
+var _hard := {}             # Vector2i (128 m) -> StaticBody3D, only round him
+var _rec := {}              # Vector2i (128 m) -> [size or points, Transform3D, ...] of all that is solid there but the houses
+var _big: StaticBody3D      # the ground, the decks, the hills: always there
 var rim_body: StaticBody3D      # the thin walls round the streets (D24Jet flies through them)
 var _gf := 4.0
 var _fh := 3.0
@@ -76,7 +80,51 @@ func out_there(x: float, z: float) -> float:
 		return 1.0 + (over - 40.0) / 60.0
 	if z < _bank_z(x) - 1.0:
 		return 1.0
+	for p: PackedVector2Array in _shut:
+		if Geometry2D.is_point_in_polygon(Vector2(x, z), p):
+			return 0.94
 	return 0.5 if may_stand(x, z) else 0.94
+
+
+## Draft 30: LAND outside the streets: the nearest place on a road.
+func landing_near(p: Vector3) -> Vector3:
+	return D29Plan.near(Vector3(p.x, 0, p.z), false)["at"]
+
+
+## (inside the thin walls there are also wide stretches without streets)
+func is_town(p: Vector3) -> bool:
+	return D29Plan.near(Vector3(p.x, 0, p.z))["off"] < float(Config.value("d30_roofs", "town"))
+
+
+var roofs: D29Roofs
+
+
+func stand_at(p: Vector3) -> Vector3:
+	return roofs.stand_at(p) if roofs else Vector3.INF
+
+
+## The height of what is solid under `p`.
+func jet_under(p: Vector3) -> float:
+	var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.9, p + Vector3.DOWN * 150.0, LAYER))
+	return h["position"].y if not h.is_empty() else -INF
+
+
+var _shut: Array = []      # Draft 30: no landing on the High Court, church, temple, shrine, mosque
+
+
+## A block nobody may stand on (D29Places.hard with `shut`: temple, shrine, mosque).
+func shut_block(f: Transform3D, size: Vector3, at: Vector3) -> void:
+	var p := PackedVector2Array()
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var q := f * (at + Vector3(c.x * (size.x / 2 + 0.6), 0, c.y * (size.z / 2 + 0.6)))
+		p.append(Vector2(q.x, q.z))
+	_shut.append(p)
+
+
+func _shut_up() -> void:
+	for e: Dictionary in D29Plan.d["areas"]:
+		if e["k"] in ["court", "church"]:
+			_shut.append(D29Plan.flat(e["p"]))
 
 
 ## JETPACK ROBOTICS (Draft 24) at its place in the plan: the same house, turned and moved.
@@ -130,6 +178,10 @@ func build() -> void:
 	D29Plan.on_road = on_road
 	D29Plan._shut.clear()
 	D29Plan._kerbs.clear()
+	_big = body("SolidGround")
+	green = D29Green.new()
+	green.name = "Green"
+	add_child(green)
 	_img = (load("res://data/gauhati/gauhati_ground.png") as Texture2D).get_image()
 	if _img.is_compressed():
 		_img.decompress()
@@ -151,7 +203,7 @@ func build() -> void:
 	flyovers.build(self)
 	_tell("flyovers")
 	await get_tree().process_frame
-	await _houses()
+	_houses()
 	_tell("houses")
 	places = D29Places.new()
 	add_child(places)
@@ -164,15 +216,15 @@ func build() -> void:
 		_tell("road sides")
 	_green()
 	_tell("green")
-	_country()
-	_tell("country")
+	_far_hills()
+	_tell("hills round it")
 	_store()
 	_may_stand()
-	for k: Vector2i in _hard:
-		add_child(_hard[k])
+	_shut_up()
+	add_child(_big)
 	_tell("solids")
 	done = true
-	print("[D29City] %d houses in %d squares, built in %d ms (d29_city.gd build)" % [D29Plan.d["houses"].size(), cells.size(), Time.get_ticks_msec() - t0])
+	print("[D29City] %d houses in %d squares, built in %d ms (d29_city.gd build)" % [_houses_many, D29Plan.d["houses"].size(), Time.get_ticks_msec() - t0])
 
 
 var _then := 0
@@ -193,30 +245,91 @@ func body(n: String) -> StaticBody3D:
 	return b
 
 
-func _own(at: Vector3) -> StaticBody3D:
+func _file(at: Vector3, what: Variant, t: Transform3D) -> void:
 	var k := Vector2i(floori(at.x / 128.0), floori(at.z / 128.0))
-	if not _hard.has(k):
-		_hard[k] = body("Solid_%d_%d" % [k.x, k.y])
-	return _hard[k]
+	if not _rec.has(k):
+		_rec[k] = []
+	_rec[k].append(what)
+	_rec[k].append(t)
+	if _hard.has(k):
+		_put(_hard[k], what, t)
+
+
+## A box (its size) or a body with these corners.
+static func _put(b: StaticBody3D, what: Variant, t: Transform3D) -> void:
+	var c := CollisionShape3D.new()
+	if what is Vector3:
+		var s := BoxShape3D.new()
+		s.size = what
+		c.shape = s
+	else:
+		var s := ConvexPolygonShape3D.new()      # (round its first corner: far from the middle of the map the numbers are too rough)
+		var pts: PackedVector3Array = what.duplicate()
+		t = Transform3D(t.basis, t * pts[0])
+		for i in range(pts.size() - 1, -1, -1):
+			pts[i] -= pts[0]
+		s.points = pts
+		c.shape = s
+	c.transform = t
+	b.add_child(c)
+
+
+## Draft 30: the solids of a square of 128 m: what was filed there, its houses, its trees.
+func _harden(k: Vector2i) -> void:
+	var b := body("Solid_%d_%d" % [k.x, k.y])
+	var r: Array = _rec.get(k, [])
+	for i in range(0, r.size(), 2):
+		_put(b, r[i], r[i + 1])
+	for x in 2:
+		for z in 2:
+			for h: Dictionary in cell(Vector2i(k.x * 2 + x, k.y * 2 + z))["houses"]:
+				_house_solid(b, h)
+			for y: Array in cell(Vector2i(k.x * 2 + x, k.y * 2 + z))["yards"]:
+				var w := D29Grounds.yard_box(y)
+				_put(b, w[0], w[1])
+	for p in green.in_chunk(k):
+		_put(b, Vector3(0.42, 3.0, 0.42), Transform3D(Basis(), p + Vector3.UP * 1.5))
+	add_child(b)
+	_hard[k] = b
+
+
+## Those round him; one a call, but at once what is close.
+func _solid_stream(all := false) -> void:
+	var at := Vector2(focus.x, focus.z)
+	var near := pair("solid_near")
+	var here := Vector2i((at / 128.0).floor())
+	var n := ceili(near / 128.0)
+	var best := Vector2i.ZERO
+	var least := near
+	for x in range(-n, n + 1):
+		for z in range(-n, n + 1):
+			var k := here + Vector2i(x, z)
+			if _hard.has(k):
+				continue
+			var a := Vector2(k) * 128.0
+			var d := at.distance_to(at.clamp(a, a + Vector2.ONE * 128.0))
+			if d < 60.0 or all and d < near:
+				_harden(k)
+			elif d < least:
+				least = d
+				best = k
+	if least < near and not all:
+		_harden(best)
+	for k: Vector2i in _hard:
+		var a := Vector2(k) * 128.0
+		if at.distance_to(at.clamp(a, a + Vector2.ONE * 128.0)) > near + 130.0:
+			(_hard[k] as Node).queue_free()
+			_hard.erase(k)
+			break
 
 
 func solid(size: Vector3, at: Vector3, basis_ := Basis()) -> void:
-	if not basis_.is_finite():      # (a piece without length has no direction)
-		return
-	var s := BoxShape3D.new()
-	s.size = size
-	var c := CollisionShape3D.new()
-	c.shape = s
-	c.transform = Transform3D(basis_, at)
-	_own(at).add_child(c)
+	if basis_.is_finite():      # (a piece without length has no direction)
+		_file(at, size, Transform3D(basis_, at))
 
 
 func solid_points(p: PackedVector3Array) -> void:
-	var s := ConvexPolygonShape3D.new()
-	s.points = p
-	var c := CollisionShape3D.new()
-	c.shape = s
-	_own(p[0]).add_child(c)
+	_file(p[0], p, Transform3D())
 
 
 func solid_faces(f: PackedVector3Array) -> void:
@@ -225,7 +338,7 @@ func solid_faces(f: PackedVector3Array) -> void:
 	s.set_faces(f)
 	var c := CollisionShape3D.new()
 	c.shape = s
-	_own(Vector3(1e5, 0, 1e5)).add_child(c)      # (the big ones: ground, decks)
+	_big.add_child(c)
 
 
 # --- light and air ---------------------------------------------------------------------------------------------------------
@@ -310,11 +423,20 @@ func _ground() -> void:
 	for e: Dictionary in D29Plan.d["areas"]:
 		if e["k"] in ["tank", "pond"]:
 			water.append(D29Plan.flat(e["p"]))
+	var boxes := water.map(func(w: PackedVector2Array) -> Rect2:
+		var b := Rect2(w[0], Vector2.ZERO)
+		for q in w:
+			b = b.expand(q)
+		return b)
 	var st := PackedVector3Array()
 	var step := 80.0
-	for ix in range(-4, int(a.size.x / step) + 3):
-		for iz in range(-1, int(a.size.y / step) + 3):
+	for ix in range(-9, int(a.size.x / step) + 9):
+		for iz in range(-1, int(a.size.y / step) + 9):
 			var r := Rect2(a.position + Vector2(ix, iz) * step, Vector2.ONE * step)
+			if boxes.all(func(b: Rect2) -> bool: return not b.intersects(r)):
+				for v: Vector2 in [r.position, r.position + Vector2(step, 0), r.end, r.position, r.end, r.position + Vector2(0, step)]:
+					st.append(Vector3(v.x, 0, v.y))
+				continue
 			var parts: Array = [PackedVector2Array([r.position, r.position + Vector2(step, 0), r.end, r.position + Vector2(0, step)])]
 			for w: PackedVector2Array in water:
 				var next: Array = []
@@ -362,11 +484,12 @@ func _flat_mesh(v: PackedVector3Array, n: PackedVector3Array) -> MeshInstance3D:
 
 
 func _river_shape() -> PackedVector2Array:
-	var p := PackedVector2Array([Vector2(-1700, bank()[0].y + 700)])      # (the river turns south behind Panbazar)
+	var w := bank()[0]
+	var p := PackedVector2Array([Vector2(-5800, 2100), Vector2(-3700, 1950), Vector2(-2500, 1600), Vector2(w.x - 330, w.y + 330)])      # (it goes on west of Panbazar, to Nilachal Hill)
 	p.append_array(bank())
-	p.append(Vector2(2700, bank()[-1].y - 700))
-	p.append(Vector2(2700, -3200))
-	p.append(Vector2(-1700, -3200))
+	p.append(Vector2(4900, bank()[-1].y - 700))
+	p.append(Vector2(4900, -3400))
+	p.append(Vector2(-5800, -3400))
 	return p
 
 
@@ -450,18 +573,20 @@ func _river() -> void:
 	var f := D29Shapes.new().paints({"wood": Color(0.36, 0.45, 0.36, D24Boxes.PLAIN), "far": Color(0.58, 0.64, 0.6, D24Boxes.PLAIN), "iron": Color(0.6, 0.64, 0.66, D24Boxes.PLAIN)})
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 6
-	for i in 74:
-		f.turned("far", Vector3(-1740 + i * 62, -4, -1180 - 1150 * smoothstep(-300.0, 900.0, -1740.0 + i * 62) + rng.randf_range(-40, 60)), [[70.0, 0.0], [52.0, 9.0 + rng.randf() * 8.0], [20.0, 16.0 + rng.randf() * 12.0], [0.0, 20.0 + rng.randf() * 14.0]], 7)
+	for i in 112:
+		var x := -5600.0 + i * 92.0
+		var z := -1200.0 - 1150.0 * smoothstep(-300.0, 900.0, x) + 1350.0 * smoothstep(-1700.0, -5000.0, x)
+		f.turned("far", Vector3(x, -4, z + rng.randf_range(-40, 60)), [[100.0, 0.0], [78.0, 9.0 + rng.randf() * 8.0], [30.0, 16.0 + rng.randf() * 12.0], [0.0, 20.0 + rng.randf() * 14.0]], 7)
 	for i in 26:
 		var o := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * 34.0
 		var h := 15.0 * (1.0 - o.length() / 46.0)
 		f.turned("wood", Vector3(-904 + o.x * 2.6, -4 + h * 0.7, -168 + o.y * 1.2), [[8.0, -3.0], [7.0, 4.0], [4.0, 8.0], [0.0, 9.5]], 7)
 	for x: float in [-60.0, 0.0, 55.0]:      # (the island in the river before Panbazar, at its real place)
 		f.turned("wood", Vector3(-904 + x, -4, -168 - x * 0.2), [[58.0, 0.0], [44.0, 6.0], [24.0, 12.0], [0.0, 16.0]], 12)
-	var a0 := Vector3(-1500, 7, 60)
-	var a1 := Vector3(-1660, 7, -1150)
-	var d := (a1 - a0) / 18.0
-	for i in 18:
+	var a0 := Vector3(-5250, 9, 1900)
+	var a1 := Vector3(-5350, 9, 100)
+	var d := (a1 - a0) / 27.0
+	for i in 27:
 		var p := a0 + d * i
 		f.bar("iron", p, p + d, 5.0, 1.4)
 		f.post("iron", 2.6, 14.0, p + Vector3.DOWN * 13, 8)
@@ -492,64 +617,133 @@ func _walls() -> void:
 
 # --- houses ------------------------------------------------------------------------------------------------------------------------
 
+var _houses_many := 0
+var _kinds: Array = []
+var _roads_in := {}         # Vector2i (64 m) -> numbers of the roads that come near it
+
+
+## Draft 30: the plan lists the houses by squares; a square is unpacked when somebody asks for it (`cell`).
 func _houses() -> void:
-	var list: Array = D29Plan.d["houses"]
-	for i in list.size():
-		var h: Dictionary = list[i]
-		var p := D29Plan.flat(h["p"])
+	_kinds = D29Plan.d["kinds"]
+	for k: String in D29Plan.d["houses"]:
+		_houses_many += (D29Plan.d["houses"][k] as Array).size()
+	var all: Array = D29Plan.d["roads"]
+	for i in all.size():
+		if all[i]["deck"]:
+			continue
+		var pts := D29Plan.line_of(i)
+		for n in range(1, pts.size()):
+			var lo := (Vector2(minf(pts[n].x, pts[n - 1].x) - 14.0, minf(pts[n].z, pts[n - 1].z) - 14.0) / CELL).floor()
+			var hi := (Vector2(maxf(pts[n].x, pts[n - 1].x) + 14.0, maxf(pts[n].z, pts[n - 1].z) + 14.0) / CELL).floor()
+			for x in range(int(lo.x), int(hi.x) + 1):
+				for z in range(int(lo.y), int(hi.y) + 1):
+					var key := Vector2i(x, z)
+					if not _roads_in.has(key):
+						_roads_in[key] = {}
+					_roads_in[key][i] = true
+	D29Shapes.stuff()
+
+
+func cell(key: Vector2i) -> Dictionary:
+	if cells.has(key):
+		return cells[key]
+	var c := {"key": key, "houses": [], "rect": Rect2(Vector2(key) * CELL, Vector2.ONE * CELL), "shell": null, "near": null, "state": 0, "task": -1, "got": {}, "far": 0, "tin": null, "yards": []}
+	cells[key] = c
+	var name_ := "%d_%d" % [key.x, key.y]
+	c["yards"] = (D29Plan.d["yards"] as Dictionary).get(name_, [])
+	for h: Array in (D29Plan.d["houses"] as Dictionary).get(name_, []):
+		var p := PackedVector2Array()
 		var m := Vector2.ZERO
+		for i in range(3, h.size(), 2):
+			p.append(Vector2(h[i], h[i + 1]))
 		for q in p:
 			m += q / p.size()
+		var real := int(h[2]) % 2 == 1
+		var back := int(h[2]) >= 2
 		var own := RandomNumberGenerator.new()
-		own.seed = hash(i * 7919 + 3)
+		own.seed = hash(Vector2(snappedf(m.x, 0.05), snappedf(m.y, 0.05)))
 		var t: Color = _tints[own.randi() % _tints.size()]
-		var k := own.randf_range(0.88, 1.08)
-		var e := {"poly": p, "mid": m, "f": int(h["f"]), "k": h["k"], "real": h["real"], "seed": hash(i * 31 + 5), "tint": Color(minf(t.r * k, 1), minf(t.g * k, 1), minf(t.b * k, 1)), "shops": []}
+		var k := own.randf_range(0.88, 1.06)
+		var e := {"poly": p, "mid": m, "f": int(h[0]), "k": _kinds[int(h[1])], "real": real, "back": back, "seed": int(own.randi() % 1000000), "tint": Color(minf(t.r * k, 1), minf(t.g * k, 1), minf(t.b * k, 1)), "shops": []}
 		e["top"] = _gf + (e["f"] - 1) * _fh
 		for s in p.size():
-			var a := p[s]
-			var b := p[(s + 1) % p.size()]
-			var on := false
-			if h["real"]:
-				var o := _outward(p, s)
-				var c := (a + b) / 2 + o * 3.4
-				on = a.distance_to(b) > 4.0 and on_path(Vector3(c.x, 0, c.y)) > -1.0
-			else:
-				on = s == 0
+			var on := s == 0 and not back
+			if real:
+				var a := p[s]
+				var b := p[(s + 1) % p.size()]
+				var mid := (a + b) / 2 + _outward(p, s) * 3.4
+				on = a.distance_to(b) > 4.0 and on_path(Vector3(mid.x, 0, mid.y)) > -1.0
 			(e["shops"] as Array).append(on)
-		var key := Vector2i((m / CELL).floor())
-		if not cells.has(key):
-			cells[key] = {"houses": [], "rect": Rect2(Vector2(key) * CELL, Vector2.ONE * CELL), "shell": null, "near": null, "state": 0, "task": -1, "got": {}}
-		cells[key]["houses"].append(e)
-		_house_solid(e)
-		if i % 160 == 0:
-			await get_tree().process_frame
-	for r: Dictionary in D29Plan.d["roads"]:     # (squares with a road but no house have poles and kerbs too)
-		for q: Array in r["p"]:
-			var key := Vector2i((Vector2(q[0], q[2]) / CELL).floor())
-			if not cells.has(key):
-				cells[key] = {"houses": [], "rect": Rect2(Vector2(key) * CELL, Vector2.ONE * CELL), "shell": null, "near": null, "state": 0, "task": -1, "got": {}}
-	var keys := cells.keys()
-	var made := {}
-	for k: Vector2i in keys:
-		made[k] = null
-	D29Shapes.stuff()
-	var id := WorkerThreadPool.add_group_task(func(i: int) -> void: made[keys[i]] = _shell(cells[keys[i]]["houses"]), keys.size())
-	while not WorkerThreadPool.is_group_task_completed(id):
-		await get_tree().process_frame
-	WorkerThreadPool.wait_for_group_task_completion(id)
-	for k: Vector2i in keys:
-		var h := Node3D.new()
-		h.name = "Far_%d_%d" % [k.x, k.y]
-		add_child(h)
-		cells[k]["shell"] = h
-		var s: Array = made[k][0]
-		if not s[0].is_empty():
-			h.add_child(_far_mesh(s))
-		var tin: D29Shapes = made[k][1]
-		if not tin.empty():     # the Assam-type houses are the same near and far
-			var mi := tin.node(pair("house_end"))
-			add_child(mi)
+		(c["houses"] as Array).append(e)
+	return c
+
+
+## Draft 30: the plain houses round him: worked out on other threads, taken away behind him.
+var _far_at := Vector2(INF, INF)
+var _far_want: Array = []
+var _far_jobs: Array = []        # squares being made
+var _far_there: Array = []       # squares that are there
+
+
+func _far_stream(jobs := 3) -> void:
+	for c: Dictionary in _far_jobs.duplicate():
+		if WorkerThreadPool.is_task_completed(c["job"]):
+			WorkerThreadPool.wait_for_task_completion(c["job"])
+			_far_jobs.erase(c)
+			_far_show(c)
+			if jobs < 8:
+				break
+	var at := Vector2(focus.x, focus.z)
+	var end := pair("house_end")
+	if at.distance_to(_far_at) > 14.0:
+		_far_at = at
+		_far_want.clear()
+		var here := Vector2i((at / CELL).floor())
+		var n := ceili((end + 40.0) / CELL)
+		for x in range(-n, n + 1):
+			for z in range(-n, n + 1):
+				var k := here + Vector2i(x, z)
+				var d := ((Vector2(k) + Vector2.ONE * 0.5) * CELL).distance_to(at)
+				if d < end + 40.0 and (not cells.has(k) or cells[k]["far"] == 0):
+					_far_want.append([d, k])
+		_far_want.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+		for i in range(_far_there.size() - 1, -1, -1):
+			var c: Dictionary = _far_there[i]
+			if (c["rect"] as Rect2).get_center().distance_to(at) > end + 130.0:
+				for q: String in ["shell", "tin"]:
+					if c[q]:
+						(c[q] as Node).queue_free()
+						c[q] = null
+				c["far"] = 0
+				_far_there.remove_at(i)
+	while _far_jobs.size() < jobs and not _far_want.is_empty():
+		var c := cell(_far_want.pop_back()[1])
+		if c["far"] != 0:
+			continue
+		c["far"] = 2
+		if (c["houses"] as Array).is_empty() and (c["yards"] as Array).is_empty():
+			_far_there.append(c)
+			continue
+		c["far"] = 1
+		c["job"] = WorkerThreadPool.add_task(func() -> void: c["made"] = _shell(c["houses"], c["yards"]))
+		_far_jobs.append(c)
+
+
+func _far_show(c: Dictionary) -> void:
+	c["far"] = 2
+	_far_there.append(c)
+	var s: Array = c["made"][0]
+	if not (s[0] as PackedVector3Array).is_empty():
+		var m := _far_mesh(s)
+		m.name = "Far_%d_%d" % [c["key"].x, c["key"].y]
+		m.visible = c["state"] != 2
+		add_child(m)
+		c["shell"] = m
+	var tin: D29Shapes = c["made"][1]
+	if not tin.empty():      # the Assam-type houses and the walls of the yards are the same near and far
+		c["tin"] = tin.node(pair("house_end"), pair("shadow") > 0.0)
+		add_child(c["tin"])
+	c["made"] = null
 
 
 func _far_mesh(s: Array) -> MeshInstance3D:
@@ -603,21 +797,21 @@ static func _edges(p: PackedVector2Array) -> Array:
 	return o
 
 
-func _house_solid(h: Dictionary) -> void:
+func _house_solid(b: StaticBody3D, h: Dictionary) -> void:
 	var p: PackedVector2Array = h["poly"]
 	var high: float = 3.1 if h["k"] == "assam" else h["top"]
 	if p.size() == 4 and not h["real"]:
 		var u := p[1] - p[0]
 		var v := p[3] - p[0]
 		var x := Vector3(u.x, 0, u.y).normalized()
-		solid(Vector3(u.length(), high, v.length()), Vector3(h["mid"].x, high / 2, h["mid"].y), Basis(x, Vector3.UP, x.cross(Vector3.UP)))
+		_put(b, Vector3(u.length(), high, v.length()), Transform3D(Basis(x, Vector3.UP, x.cross(Vector3.UP)), Vector3(h["mid"].x, high / 2, h["mid"].y)))
 	else:
 		for q: PackedVector2Array in Geometry2D.decompose_polygon_in_convex(p):
 			var pts := PackedVector3Array()
 			for e in q:
 				pts.append(Vector3(e.x, 0, e.y))
 				pts.append(Vector3(e.x, high, e.y))
-			solid_points(pts)
+			_put(b, pts, Transform3D())
 	if h["k"] == "assam":
 		var f := _assam_frame(h)
 		var w: float = f[1]
@@ -627,7 +821,7 @@ func _house_solid(h: Dictionary) -> void:
 			for x: float in [-w / 2 - 0.6, w / 2 + 0.6]:
 				pts.append(f[0] * Vector3(x, 2.95, z))
 			pts.append(f[0] * Vector3(0, 3.1 + w * 0.27, z))
-		solid_points(pts)
+		_put(b, pts, Transform3D())
 
 
 ## An oblong round its corners: [Transform3D (x across, z along the ridge), width, length].
@@ -651,9 +845,20 @@ static func _assam_frame(h: Dictionary) -> Array:
 	return [Transform3D(Basis(Vector3.UP.cross(z), Vector3.UP, z), Vector3(c.x, 0, c.y)), hi.x - lo.x, hi.y - lo.y]
 
 
+## Draft 30: what a wall is made of, for shaders/d30_house (the alpha of its colour): the front painted, tiled now and then, the sides
+## often left as bare cement or bricks, as it is there.
+static func _finish(h: Dictionary, front: bool) -> Color:
+	var t: Color = h["tint"]
+	var a := int(h["seed"]) % 100
+	var b := (int(h["seed"]) / 100) % 100
+	if front:
+		return Color(t, 0.8 if a < 7 else 0.4 if a > 84 and h["k"] != "flat" else 1.0)
+	return Color(t, 0.8 if b < 34 or a < 7 else 0.6 if b < 45 else 1.0)
+
+
 # --- far away: a few faces for each house, on the same picture as the kit -----------------------------------------------------------------
 
-func _shell(houses: Array) -> Array:
+func _shell(houses: Array, yards: Array = []) -> Array:
 	var s := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array()]
 	var tin := D29Shapes.new()
 	for h: Dictionary in houses:
@@ -679,7 +884,7 @@ func _shell(houses: Array) -> Array:
 			for n in 1 if mine else int(h["f"]):
 				var y0 := 0.0 if n == 0 else _gf + (n - 1) * _fh
 				var y1: float = top + 0.8 if n == int(h["f"]) - 1 else _gf + n * _fh
-				_face4(s, a, way, out, l, y0, y1, h["tint"], [0.05, 2.61, 0.05 + minf(l * 0.46, 3.9), 3.99], 0.0)
+				_face4(s, a, way, out, l, y0, y1, _finish(h, h["shops"][e[4]]), [0.05, 2.61, 0.05 + minf(l * 0.46, 3.9), 3.99], 0.0)
 			var blind: bool = not h["shops"][e[4]] and not h["real"]      # (its sides: fewer windows)
 			var bays := maxi(1, roundi(l / (5.0 if blind else 3.0)))
 			var w := l / bays
@@ -702,6 +907,8 @@ func _shell(houses: Array) -> Array:
 				s[1].append(Vector3.UP)
 				s[2].append(Color(0.75, 0.74, 0.71))
 				s[3].append(Vector2(0.02 + fposmod(v.x * 0.02, 0.9), 1.0 - (2.35 + fposmod(v.y * 0.01, 0.18)) / 4.0))
+	for y: Array in yards:
+		D29Grounds.yard(tin, y)
 	return [s, tin]
 
 
@@ -752,7 +959,9 @@ func _assam(g: D29Shapes, h: Dictionary) -> void:
 # --- near him: the pieces of the kit --------------------------------------------------------------------------------------------------------
 
 ## (another thread) piece -> numbers of a MultiMesh; and the signs, kerbs, poles and wires.
-func _near(key: Vector2i) -> Dictionary:
+func _near(c_: Dictionary) -> Dictionary:
+	var key: Vector2i = c_["key"]
+	var backs: Array = []
 	var g := {}
 	var signs := D29Shapes.new().paints({"kerb": Color(0.62, 0.61, 0.58, D24Boxes.ROOF), "pole": Color(0.5, 0.49, 0.46, D24Boxes.ROOF), "wire": Color(0.03, 0.03, 0.03, D24Boxes.PLAIN),
 		"box": Color(0.3, 0.33, 0.33, D24Boxes.TIN), "board": Color(0.12, 0.11, 0.1, D24Boxes.PLAIN), "roof": Color(0.5, 0.49, 0.46, D24Boxes.ROOF), "cloth": Color(0.8, 0.78, 0.7, D24Boxes.PLAIN)})
@@ -766,10 +975,14 @@ func _near(key: Vector2i) -> Dictionary:
 			var z := -way * along
 			var row := PackedFloat32Array([x.x, 0, z.x, a.x, 0, up, 0, y, x.z, 0, z.z, a.z])
 			if part.ends_with("_wall"):
-				row.append_array(PackedFloat32Array([tint.r, tint.g, tint.b, 1.0]))
+				row.append_array(PackedFloat32Array([tint.r, tint.g, tint.b, tint.a]))
 			g[part].append_array(row)
-	for h: Dictionary in cells[key]["houses"]:
+	for h: Dictionary in c_["houses"]:
 		if h["k"] in ["assam", "college"]:
+			continue
+		D29Roofs.draw(signs, h)
+		if h["back"]:      # (in the second row: they stay as they are far away)
+			backs.append(h)
 			continue
 		var own := RandomNumberGenerator.new()
 		own.seed = h["seed"]
@@ -785,6 +998,7 @@ func _near(key: Vector2i) -> Dictionary:
 			var w := l / bays
 			var k := w / 3.0
 			var front: bool = h["shops"][e[4]]
+			tint = _finish(h, front)
 			var shops: bool = front and (h["k"] in ["shop", "glass"] or h["real"])
 			var mine: bool = h["k"] == "glass" or h["k"] == "flats" and front
 			var balcony := own.randi() % bays if front and own.randf() < 0.75 else -1
@@ -809,12 +1023,12 @@ func _near(key: Vector2i) -> Dictionary:
 						add.call("ac", c, way, out, y + 0.3, 1.0, 1.0, 1.0, tint)
 				add.call("roof", c, way, out, top, k, 1.0, 1.0, tint)
 		signs.cover("roof", h["poly"], top + 0.02)
-		if own.randf() < 0.6:
+		if D29Roofs.tank(h):
 			add.call("tank", Vector3(h["mid"].x, 0, h["mid"].y), Vector3.FORWARD, Vector3.RIGHT, top, 1.0, 1.0, 1.0, tint)
-	_street(signs, cells[key]["rect"])
+	_street(signs, key, c_["rect"])
 	if sides:
 		sides.draw(signs, key)
-	return {"kit": g, "signs": signs, "shade": _blocks(cells[key]["houses"]) if D29Look.on() and pair("shadow") > 0.0 else null}
+	return {"backs": _shell(backs)[0] if not backs.is_empty() else null, "kit": g, "signs": signs, "shade": _blocks(c_["houses"]) if D29Look.on() and pair("shadow") > 0.0 else null}
 
 
 ## Draft 29.6: what throws the shadow of the houses: plain blocks, a little smaller than they are (the walls of the kit have no
@@ -838,16 +1052,15 @@ func _alone(m: Vector3, side: Vector3, w: float) -> bool:
 
 
 ## Kerbs, poles and hanging wires of the roads in this square.
-func _street(g: D29Shapes, r: Rect2) -> void:
+func _street(g: D29Shapes, key: Vector2i, r: Rect2) -> void:
 	var marks := D29Look.on()
 	g.paints({"mark": Color(0.72, 0.71, 0.66, D24Boxes.PLAIN)})
 	if sides:
 		g.paints(D29Sides.COL)
-	for road: Dictionary in D29Plan.d["roads"]:
-		if road["deck"]:
-			continue
+	for number: int in _roads_in.get(key, {}):
+		var road: Dictionary = D29Plan.d["roads"][number]
 		var w: float = road["w"]
-		var pts := D29Plan.line(road)
+		var pts := D29Plan.line_of(number)
 		var gone := 0.0
 		var last := {}
 		var old: bool = pts.size() > 0 and pts[0].x < 420.0 and pts[0].z < 620.0
@@ -957,60 +1170,80 @@ func _pole(g: D29Shapes, p: Vector3, way: Vector3, side: Vector3, n: int, w: flo
 		D29Sides.banner(g, p, way, n / 3)
 
 
+var _turn := 0
+
+
 func _process(delta: float) -> void:
 	_slow -= delta
-	if _slow > 0.0 or cells.is_empty() or not done:
+	if _slow > 0.0 or not done:
 		return
 	_slow = 0.12
-	_stream()
+	_turn = (_turn + 1) % 3
+	_far_stream()
+	_solid_stream()
+	if _turn == 0:
+		green.stream(Vector2(focus.x, focus.z))
+	else:
+		_stream()
 
 
-## Squares near him get their pieces, those behind him lose them. One a time.
-func _stream() -> void:
+var _shown: Array = []      # squares with their pieces
+var _job := {}              # the one being worked out
+
+
+## Squares near him get their pieces, those behind him lose them. One a time. true = nothing left to do.
+func _stream() -> bool:
 	var near := pair("near")
 	var at := Vector2(focus.x, focus.z)
-	var want: Array = []
-	var busy := false
-	for k: Vector2i in cells:
-		var c: Dictionary = cells[k]
+	if not _job.is_empty():
+		if not WorkerThreadPool.is_task_completed(_job["task"]):
+			return false
+		WorkerThreadPool.wait_for_task_completion(_job["task"])
+		_show(_job["key"], _job)
+		_shown.append(_job)
+		_job = {}
+		return false
+	for c: Dictionary in _shown:
 		var r: Rect2 = c["rect"]
-		var d := at.distance_to(at.clamp(r.position, r.end))
-		if c["state"] == 1:
-			if WorkerThreadPool.is_task_completed(c["task"]):
-				WorkerThreadPool.wait_for_task_completion(c["task"])
-				_show(k, c)
-				return
-			busy = true
-		elif c["state"] == 0 and d < near:
-			want.append([d, k])
-		elif c["state"] == 2 and d > near + 26.0:
+		if at.distance_to(at.clamp(r.position, r.end)) > near + 26.0:
 			c["near"].queue_free()
 			c["near"] = null
-			c["shell"].visible = true
+			if c["shell"]:
+				c["shell"].visible = true
 			c["state"] = 0
-	if busy or want.is_empty():
-		return
-	want.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
-	var k: Vector2i = want[0][1]
-	cells[k]["state"] = 1
-	cells[k]["task"] = WorkerThreadPool.add_task(func() -> void: cells[k]["got"] = _near(k))
+			_shown.erase(c)
+			break
+	var here := Vector2i((at / CELL).floor())
+	var n := ceili(near / CELL)
+	var best := {}
+	var least := near
+	for x in range(-n, n + 1):
+		for z in range(-n, n + 1):
+			var k := here + Vector2i(x, z)
+			var a := Vector2(k) * CELL
+			var d := at.distance_to(at.clamp(a, a + Vector2.ONE * CELL))
+			if d < least:
+				var c := cell(k)
+				if c["state"] == 0:
+					least = d
+					best = c
+	if best.is_empty():
+		return true
+	_job = best
+	best["state"] = 1
+	best["task"] = WorkerThreadPool.add_task(func() -> void: best["got"] = _near(best))
+	return false
 
 
-## At the start everything near is there at once.
+## At the start (or when he is set somewhere else) everything near is there at once.
 func near_now(p: Vector3) -> void:
 	focus = p
-	for i in 60:
-		_stream()
-		var open := false
-		for k: Vector2i in cells:
-			open = open or cells[k]["state"] == 1
-		if not open and i > 2:
-			_stream()
-			var again := false
-			for k: Vector2i in cells:
-				again = again or cells[k]["state"] == 1
-			if not again:
-				return
+	_solid_stream(true)
+	green.stream(Vector2(p.x, p.z), true)
+	for i in 900:
+		_far_stream(8)
+		if _stream() and _far_jobs.is_empty() and _far_want.is_empty():
+			return
 		await get_tree().process_frame
 
 
@@ -1041,133 +1274,69 @@ func _show(_k: Vector2i, c: Dictionary) -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		h.add_child(mi)
 	h.add_child((c["got"]["signs"] as D29Shapes).node(0.0, false))
+	if c["got"]["backs"]:
+		h.add_child(_far_mesh(c["got"]["backs"]))
 	c["got"] = {}
 	c["near"] = h
 	c["state"] = 2
-	c["shell"].visible = false
+	if c["shell"]:
+		c["shell"].visible = false
 	built_near += 1
 
 
 func _exit_tree() -> void:
 	D29Look.drop()
-	for k: Vector2i in cells:
-		if cells[k]["state"] == 1:
-			WorkerThreadPool.wait_for_task_completion(cells[k]["task"])
-			cells[k]["state"] = 0
+	if not _job.is_empty():
+		WorkerThreadPool.wait_for_task_completion(_job["task"])
+	for c: Dictionary in _far_jobs:
+		WorkerThreadPool.wait_for_task_completion(c["job"])
+	_far_jobs.clear()
 
 
-static func _near_one(taken: Dictionary, p: Vector2) -> bool:
-	var k := Vector2i((p / 20.0).floor())
-	for x in range(-1, 2):
-		for z in range(-1, 2):
-			for q: Vector2 in taken.get(k + Vector2i(x, z), []):
-				if q.distance_squared_to(p) < 380.0:
-					return true
-	return false
+## Draft 30: the wooded hills round the city, only to look at (the plan: far_hills = middle, half axes, height).
+func _far_hills() -> void:
+	var rows: Array = []
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	for h: Array in D29Plan.d["far_hills"]:
+		var y := func(a: float, q: float) -> float:
+			var bump := 0.16 * sin(a * 3.0 + float(h[0])) + 0.1 * sin(a * 7.0 + q * 5.0) + 0.07 * sin(a * 13.0 - q * 9.0)
+			return float(h[4]) * (cos(PI * q) * 0.5 + 0.5) * (1.0 + bump * minf(q * 3.0, 1.0)) - 1.5
+		var at := func(a: float, q: float) -> Vector3: return Vector3(float(h[0]) + cos(a) * q * float(h[2]), y.call(a, q), float(h[1]) + sin(a) * q * float(h[3]))
+		for i in 40:
+			for k in 9:
+				var c: Array = [at.call(i * TAU / 40, k / 9.0), at.call((i + 1) * TAU / 40, k / 9.0), at.call((i + 1) * TAU / 40, (k + 1) / 9.0), at.call(i * TAU / 40, (k + 1) / 9.0)]
+				var up := ((c[2] - c[0]) as Vector3).cross(c[3] - c[1]).normalized()
+				up = up if up.y > 0.0 else -up
+				for e: int in ([0, 1, 2, 0, 2, 3]):
+					v.append(c[e])
+					n.append(up)
+		var many := int(pair("far_wood") * float(h[2]) * float(h[3]) / 400000.0)
+		for i in many:
+			var a := _rng.randf() * TAU
+			var q := sqrt(_rng.randf()) * 0.97
+			var big := _rng.randf_range(1.5, 3.2)
+			rows.append([Transform3D(Basis().scaled(Vector3(big, big * 0.8, big)), (at.call(a, q) as Vector3) + Vector3.DOWN * 2.0), _rng.randi() % 3])
+	var m := _flat_mesh(v, n)
+	m.name = "FarHills"
+	var look := StandardMaterial3D.new()
+	look.albedo_color = Config.value("d29_city", "far_green")
+	look.roughness = 1.0
+	look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.material_override = look
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	for p: Array in D29Plan.d["far_trees"]:
+		var big := _rng.randf_range(0.8, 1.5)
+		rows.append([Transform3D(Basis().scaled(Vector3.ONE * big), Vector3(p[0], 0, p[1])), _rng.randi() % 3])
+	green.pictures(rows, "RoundIt")
 
 
-## Round the streets one can enter: more houses and trees, only to look at (a few faces, no solid).
-func _country() -> void:
-	var a := D29Plan.area()
-	var w := int(a.size.x / 32.0) + 1
-	var h := int(a.size.y / 32.0) + 1
-	var far := PackedFloat32Array()      # metres from the nearest street, 32 m a field
-	far.resize(w * h)
-	far.fill(1e9)
-	for r: Dictionary in D29Plan.d["roads"]:
-		for q: Array in r["p"]:
-			var x := int((q[0] - a.position.x) / 32.0)
-			var z := int((q[2] - a.position.y) / 32.0)
-			for i in range(-6, 7):
-				for k in range(-6, 7):
-					var u := x + i
-					var v := z + k
-					if u >= 0 and v >= 0 and u < w and v < h:
-						far[v * w + u] = minf(far[v * w + u], Vector2(i, k).length() * 32.0)
-	var houses: Array = []
-	var trees: Array = []
-	var taken := {}
-	for v in h:
-		for u in w:
-			var d := far[v * w + u]
-			if d > 200.0:
-				continue
-			for n in 4 if d < 60.0 else 3:
-				var p := a.position + (Vector2(u, v) + Vector2(_rng.randf(), _rng.randf())) * 32.0
-				if p.y < _bank_z(p.x) + 26.0 or on_path(Vector3(p.x, 0, p.y)) > -5.9 or D29Plan.hill_at(p.x, p.y) > 0.0 or _grounds(p):
-					continue
-				if d < 60.0 and (not _open(Vector3(p.x, 0, p.y)) or not is_free(Vector3(p.x, 0, p.y), 9.5 if n < 2 else 3.5) or _near_one(taken, p)):
-					continue
-				if (n == 0 and _rng.randf() < c_("country") or d < 60.0 and n < 2) and not _grounds(p, true):
-					var t := Vector2.from_angle(_rng.randf() * PI)
-					var s := Vector2(_rng.randf_range(4, 9), _rng.randf_range(4, 8))
-					var poly := PackedVector2Array([p - t * s.x - t.orthogonal() * s.y, p + t * s.x - t.orthogonal() * s.y, p + t * s.x + t.orthogonal() * s.y, p - t * s.x + t.orthogonal() * s.y])
-					var f := _rng.randi_range(3, 8)
-					var c: Color = _tints[_rng.randi() % _tints.size()]
-					var side := [true, true, true, true]
-					houses.append({"poly": poly, "mid": p, "f": f, "k": "flat", "real": true, "seed": _rng.randi(), "tint": c, "shops": side, "top": _gf + (f - 1) * _fh})
-					_house_solid(houses[-1])
-					var sq := Vector2i((p / 20.0).floor())
-					taken[sq] = taken.get(sq, []) + [p]
-				else:
-					trees.append(Vector3(p.x, 0, p.y))
-	var by := {}
-	for e: Dictionary in houses:
-		var k := Vector2i((e["mid"] / 256.0).floor())
-		if not by.has(k):
-			by[k] = []
-		by[k].append(e)
-	for k: Vector2i in by:
-		var mi := _far_mesh(_shell(by[k])[0])
-		mi.name = "Country"
-		add_child(mi)
-	far_trees(trees, "CountryTrees", _rng)
-	print("[D29City] %d houses and %d trees round the town (d29_city.gd _country; [d29_city] country)" % [houses.size(), trees.size()])
-
-
-## In the grounds of a place, or close to them: no guessed houses and trees there. Parks have trees, so only houses keep out of them.
-func _grounds(p: Vector2, house := false) -> bool:
-	for a: Dictionary in D29Plan.d["areas"]:
-		if a["k"] != "hill" and (house or a["k"] != "park"):
-			var poly := D29Plan.flat(a["p"])
-			if Geometry2D.is_point_in_polygon(p, poly):
-				return true
-			for i in poly.size():
-				if Geometry2D.get_closest_point_to_segment(p, poly[i], poly[(i + 1) % poly.size()]).distance_to(p) < (34.0 if a["k"] in ["court", "planetarium"] else 12.0):
-					return true
-	return false
-
-
-## Trees of one picture each (the far trees of D27Trees), all in one drawing.
+## Trees of one picture each (D29Green), those of the hills.
 func far_trees(trees: Array, name_: String, rng: RandomNumberGenerator) -> void:
-	var tints: Array = Config.value("d27_street", "leaf_tints")
-	var base: Color = D27Real.v("leaf_tint")
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE
-	quad.center_offset = Vector3(0, 0.5 - 0.1 / 11.9, 0)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = quad
-	mm.instance_count = trees.size()
-	for i in trees.size():
-		var t: Color = tints[i % tints.size()]
+	green.pictures(trees.map(func(p: Vector3) -> Array:
 		var big := rng.randf_range(0.8, 1.5)
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(big, big, big)), trees[i]))
-		mm.set_instance_color(i, Color(t.r * base.r, t.g * base.g, t.b * base.b).srgb_to_linear())
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/d27_far_tree.gdshader")
-	m.set_shader_parameter("picture", D27Real.picture("tree_far"))
-	m.set_shader_parameter("from", 0.0)
-	m.set_shader_parameter("middle", Vector3(0, 4.3, 0))
-	m.set_shader_parameter("light", float(Config.value("d27_street", "far_light")) * (float(D29Look.v("leaves")) if D29Look.on() else 1.0))
-	var all := MultiMeshInstance3D.new()
-	all.name = name_
-	all.multimesh = mm
-	all.material_override = m
-	all.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	all.extra_cull_margin = 14.0
-	add_child(all)
+		return [Transform3D(Basis().scaled(Vector3(big, big, big)), p), rng.randi() % 3]), name_)
 
 
 # --- green ------------------------------------------------------------------------------------------------------------------------------------
@@ -1183,7 +1352,7 @@ func clear(p: Vector3, r: float) -> bool:
 	var key := Vector2i((q / CELL).floor())
 	for x in range(-1, 2):
 		for z in range(-1, 2):
-			for h: Dictionary in cells.get(key + Vector2i(x, z), {"houses": []})["houses"]:
+			for h: Dictionary in cell(key + Vector2i(x, z))["houses"]:
 				var poly: PackedVector2Array = h["poly"]
 				if (h["mid"] as Vector2).distance_squared_to(q) > 1600.0:
 					continue
@@ -1200,19 +1369,21 @@ func tree(p: Vector3, small := false) -> void:
 		var q := places.stage.affine_inverse() * p
 		if absf(q.x) < 42.0 and q.z > -14.0 and q.z < 33.0:
 			return
-	_trees.add(-p.z, -p.x, small)
-	solid(Vector3(0.42, 3.0, 0.42), p + Vector3.UP * 1.5)
+	if places and places.sunflower != Transform3D():      # (none before the board of the restaurant, Draft 30)
+		var q := places.sunflower.affine_inverse() * p
+		if absf(q.x) < 13.0 and q.z > -30.0 and q.z < 12.0:
+			return
+	green.stand(p, small)
 
 
 ## One on a slope (Draft 29.4).
 func tree_at(p: Vector3, big: float) -> void:
-	_trees._all.append([Transform3D(Basis(Vector3.UP, p.x * 7.3).scaled(Vector3.ONE * big), p), int(absf(p.z) * 3.0) % (Config.value("d27_street", "leaf_tints") as Array).size()])
-	solid(Vector3(0.42, 3.0, 0.42), p + Vector3.UP * 1.5)
+	green.add(Transform3D(Basis(Vector3.UP, p.x * 7.3).scaled(Vector3.ONE * big), p), int(absf(p.z) * 3.0) % 3)
 
 
 var done := false             # all is built: squares may be shown
 var sides: D29Sides          # Draft 29.7: lamps, pan shops, boards ... at the rims of the streets (null = none)
-var _trees := D27Trees.new()
+var green: D29Green          # Draft 30: all trees
 var palms: Array = []      # Transform3D
 var bananas: Array = []
 
@@ -1234,19 +1405,17 @@ func _green() -> void:
 					tree(p, true)
 				t += _rng.randf_range(16, 34)
 			t -= l
-	# In the yards: areca palms and bananas.
-	var a: Array = D29Plan.d["slices"].values()
-	for s: Array in a:
-		for k in int(c_("palms")):
-			var p := Vector3(_rng.randf_range(s[0], s[2]), 0, _rng.randf_range(s[1], s[3]))
-			if on_path(p) > -5.9 and p.z > _bank_z(p.x) + 20.0 and _open(p) and is_free(p, 0.9):
-				var t := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.8, 1.25)), p)
-				if _rng.randf() < 0.62:
-					palms.append(t)
-				else:
-					bananas.append(t)
-	_trees.flush(self)
-	D29Look.trees(get_node_or_null("Trees"))
+	# In the yards, the woods, the grounds of schools: the plan's places; areca palms and bananas among them.
+	for q: Array in D29Plan.d["trees"]:
+		var p := Vector3(q[0], 0, q[1])
+		var o := _rng.randf()
+		if o < c_("palms") or o < c_("palms") + c_("bananas"):
+			var t := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.8, 1.25)), p)
+			(palms if o < c_("palms") else bananas).append(t)
+		else:
+			green.stand(p)
+	green.flush()
+	print("[D29City] %d trees, %d palms, %d bananas (d29_city.gd _green)" % [green.many, palms.size(), bananas.size()])
 	_many_green(palms, _palm(), "Palms")
 	_many_green(bananas, _banana(), "Bananas")
 
@@ -1261,8 +1430,9 @@ func _bank_z(x: float) -> float:
 
 ## Not in the tank, on the ground of Latasil, in the mall ...
 func _open(p: Vector3) -> bool:
-	for e: Dictionary in D29Plan.d["areas"]:
-		if Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), D29Plan.flat(e["p"])):
+	var q := Vector2(p.x, p.z)
+	for e: Array in D29Plan.polys():
+		if (e[2] as Rect2).has_point(q) and Geometry2D.is_point_in_polygon(q, e[1]):
 			return false
 	for s: Dictionary in D29Plan.d["sites"]:
 		if s.has("c") and Vector2(s["c"][0], s["c"][1]).distance_to(Vector2(p.x, p.z)) < float(s["w"]) * 0.8:

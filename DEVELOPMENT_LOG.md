@@ -6526,3 +6526,87 @@ Everything below is in the game. Every number and text is in `data/draft4.cfg`; 
 **Build:** `build/last_ride_road_phone.apk`, version 276 "Draft 29.8" (`export_presets.cfg` lines 121/122); the one before is `build/last_ride_road_phone_275.apk`. New since 275: everything of Draft 29.8 above.
 **Checked:** the package is whole, signed, and holds the new files. **Not checked:** on a phone. **To measure:** temperature after 20 minutes in Gauhati with COOL PHONE on (SETTINGS > COUNTERS shows it).
 **Still on for testing, off before the release:** cheats `[d27_cheats] enabled`, test tokens `[d24_robotics] test_tokens`.
+
+## 2026-12-28 — Draft 30: the whole of Guwahati at its real size, weathered houses, the colours of its streets (committed 2026-12-28, APK 277)
+**Map:** no shortened ways any more: 1109 roads (199 km), 27 bridges and flyovers, 26,770 houses, railway with station tracks, fields, stadium, Sarania Hill with its real road (`docs/gauhati_map/convert.py`, new `more.json` -> `data/gauhati/`). 711 houses have their real outline, the rest are guessed along real streets. Saved places of the stage start again (`d29_scene.gd`, key `at4`).
+**Houses in squares:** `d29_city.gd` `cell`, `_far_stream`, `_solid_stream`, `_stream`, `near_now`; `d29_plan.gd` `edges_near`. All trees: new `d29_green.gd`. Latasil, fields, stadium, station, campus walls, parks, barriers at the rim: new `d29_grounds.gd` (`[d29_grounds]`; `enabled = false` leaves them out).
+**Latasil:** real shape, kept clear of the widened roads (`pull` in `convert.py`), tree ring, fence, 17 food stalls.
+**Walls:** new `shaders/d30_house.gdshader` from the photos already in the game: plaster, rain streaks, damp feet, worn paint, bare cement, bricks, tiles, every house of another age. `d29_look.gd` `photo_walls`, `d29_city.gd` `_finish`; `[d29_look] walls_photo` (false = before), `rain`, `damp`, `patches`, `clean`.
+**Colours:** `[d29_city] walls` (cream, off-white, yellow, grey, some ochre, terracotta, teal), `[d29_look]` sun, sky, haze, tints, new `dust` (tan dust on the roads, `d29_soil.gdshader`). Old values stand in the comments there. Flyover walls black and white at the foot, painted along G.N.B. Road (`d29_flyovers.gd` `_rims`, `_mural`).
+**Big map:** names no longer over each other (`d29_map.gd` `_names`, `[d29_map] names`).
+**Fixed on the way:** fence pieces without length at Nehru Park (`d29_parks.gd` `_fence`), solid shapes too rough far from the middle (`d29_city.gd` `_harden`), parked vehicles that never saw the lamp posts (`d29_sides.gd` `_posts`; `(dict[k] as PackedArray).append` works on a copy).
+**Checked (PC):** compile; no script errors; about 40 views over all areas; HIGH up to 1,193,000 triangles (limit 1,200,000: Latasil from the south-west), LOW up to 320,000 in the views after the last changes (limit 350,000); loading 13 s LOW, 17 s HIGH. On foot: mall, school, store with jetpack and katana. Temple, shrine and mosque cannot be entered or climbed. One car drive of 20 s without a crash. Metors ride. Overlaps at Uzan Bazar and G.S. Road: no moving vehicles in each other; now and then a parked one touched, and people brushing at crossings. Palace and island start. The converter makes the same three files again.
+**Not checked:** a phone; every street by hand; Commerce music school and the inside of the cafe on foot; a fight with the metors; the walls against Street View house by house.
+**Known, older than this:** Player 1 stands hunched when he does nothing: the clip "idle" itself bends up to 30 degrees (`assets/animations/d4_mixamo_library.res`; also on the island). `d18_stand.gd` already makes an upright one.
+**If it looks wrong:** walls too dirty -> `[d29_look] rain, damp, patches` lower; roads too pale -> `dust`; a hole in the ground or a house in a road -> `convert.py`; houses appear late -> `[d29_city] house_end`; one walks through a house -> `solid_near`.
+**Too heavy on a phone, in this order:** `[d29_crowd] seen`, `many`; `[d29_city] near`, `house_end`, `car_end`, `parked_many`, `tree_pictures`, `far_wood`, `hill_trees`; `[d29_grounds] ring` bigger, `park_tree` bigger; `[d29_look] walls_photo = false`.
+
+## 2026-12-28 — Draft 30: Player 1 and the four friends stand upright (committed 2026-12-28, APK 277)
+**Was:** hunched when he did nothing, in every stage: the Mixamo clip "idle" bends up to 30 degrees.
+**Now:** new `scripts/draft29/d29_upright.gd`, `[d30_stand]` (`enabled = false` = before; `breath_seconds`, `chest`): the straight stance of `d18_stand.gd` with a little breathing. Put on by `D25Hero.put`; `D4Rig.play("idle")` shows it (`stand_clip`), `D4Rig.current()` still says "idle". The clip "idle" itself is untouched, because parkour, crawl and seat poses are built on it (`d19_moves.gd`, `d19_crawl.gd`, `D4Rig.sit`). Friends who copy his trail (`d22_mate.gd`) know the clip through `D4Animations.more`.
+**Checked (PC):** compile; standing, walking, standing again in Gauhati, on the island and in the palace: leans about 1 degree, feet do not move; the street player of Bengaluru by himself on a flat floor; rooftop fight with a fallen friend runs.
+**Not checked:** a phone; the whole Bengaluru ride by hand; every cutscene.
+**Friends:** the same pose through `D18Suit.friend`, each breathing at his own pace (`D4Rig.stand_pace`). Checked: all four side by side and in the palace lean about 1 degree; on the island they already had poses of their own.
+**Not changed:** other people still use the bent "idle" (`D29Upright.of(rig)` would give it to them too).
+**If it looks wrong:** `[d30_stand] enabled = false`; breathing too strong -> `chest` lower. Phone load: none.
+
+## 2026-12-28 — Draft 30: map zoom, map while flying, a light at his mark (committed 2026-12-28, APK 277)
+**Zoom:** new `scripts/draft29/d29_zoom.gd`, `[d29_zoom]` (`most`, `button`, `wheel`, `slip`): two fingers, mouse wheel, buttons + and -; one finger or the held mouse moves the map; a tap still sets the mark. Used by the big maps of Gauhati (`d29_map.gd` `_frame`) and the island (`d24_map.gd` `_frame`). Each opening starts with the whole map.
+**While flying:** `D29Map.open` lets it open in the air (`D29Map.jet`, set in `d29_scene.gd`); the game waits meanwhile. The island could do that already.
+**Mark in the world:** new `scripts/draft29/d29_pin.gd`, `shaders/d30_pin.gdshader`, `[d29_pin]`: pillar of golden light, ring, turning diamond; metres on the screen, also through houses. Gone when he is within 9 m (island 6 m) and less than 15 m above or below it.
+**Checked (PC), both stages, with made-up touch and mouse events:** opening by a tap on the round map, wheel, dragging, two fingers, + and -, a tap sets the mark and dragging does not; opening in the air with the jetpack, height kept, flight goes on; light at 45 m, 900 m and 2.2 km.
+**Not checked:** real fingers on a phone; the map of the palace (unchanged, no zoom).
+**If it looks wrong:** light too strong or thin -> `[d29_pin] alpha, wide, wide_far`; a tap moves the map -> `[d29_zoom] slip` higher. `enabled = false` in either = as before. Phone load: next to none (three small meshes while a mark is set).
+
+## Draft 30: LAND finds the road by itself, roofs of Gauhati to walk on, token boxes on them (2026-12-28, committed, APK 277)
+
+The designer: landing outside the map should bring the player to the nearest road or place to explore; landing on buildings should
+work, roofs should be explorable, token boxes on them.
+
+- **LAND where there is nothing to stand on** (sea, river, tanks, countryside, over the edge of the map): he flies over the houses to
+  the nearest road by himself and comes down there. LAND or BOOST on the way: he steers himself again. `scripts/draft24/d24_jet.gd`
+  `land`, `_bring_home`, `_home`, `_spot`, `_well_inside`; the road: `landing_near` in `d24_island.gd` and `d29_city.gd`;
+  `[d24_jet] home_speed, home_high, home_text`. Further than `[d30_roofs] town` (110 m) from any road counts as outside too
+  (`D29City.is_town`). A trial that ends in the air also goes to a road, never to a roof.
+- **Roofs** (`scripts/draft29/d29_roofs.gd`, `[d30_roofs] enabled`): every flat roof in the town can be landed on. On them the little
+  house of the stairs or a hatch, sometimes washing. Rim, tank and stairs are solid within `solid` metres while he is up there. He
+  comes down beside them (`stand_at`). GO DOWN at the stairs door: to the street (`go_down`, `street`). JUMP at the rim, looking at
+  another roof: a foot on the rim and over (`_leap`, `leap`; `far, low, high`). Tin roofs (Assam type) and the college have no stairs.
+- **Token boxes**: 60 on roofs all over the town, 9000 tokens (`scripts/draft29/d29_treasure.gd`, `[d30_roofs] boxes`), the first near
+  Latasil; each pays once ("gauhati_roof_<n>"). On the round map and, within `map_far`, on the big map, with the number left
+  (`d29_map.gd` `_boxes`, `_box`). `d24_treasure.gd` `_glitter`: sparks where the watch has no pistol.
+- **Shut**: temple, shrine, mosque, church and High Court cannot be landed on: LAND there brings him to a road
+  (`D29City.shut_block`, `_shut_up`; `D29Places.hard` with `shut`).
+
+Checked on the computer: 4 places outside the town and 4 over the sea of the island end on a road, unhurt; the 5 shut places end on a
+road; 9 roofs landed on, walked, GO DOWN; 10 runs at the rim (nobody gets into a wall); 9 leaps to other roofs; 4 boxes opened; 14 of 26
+roofs tried have another one in reach. Load (triangles, worst of 8 directions): HIGH street 981,000, roof 959,000; LOW 303,000 and
+251,000 (limits 1,200,000 and 350,000). Not checked: phone, all 60 boxes one by one, a trial that runs out in the air.
+
+If he does not reach the road: `_home` (time limit `_home_most`) and the lines "[D24Jet] to the nearest road". If a roof has an
+invisible wall: `D29Roofs._make` against `draw`. If a box hangs in the air: `D29Roofs.box_at`. Phone knobs: `[d30_roofs] solid`,
+`seen`, the number of `boxes`, `enabled`.
+
+## Draft 30: the restaurant SUNFLOWER in Panbazar (2026-12-28, committed, APK 277)
+
+Asked for: a bigger, accurate replica of the restaurant in Panbazar, called SUNFLOWER only. Name used with the owner's permission, as the designer says (keep the written proof for the release). The real one was only looked at in Google Maps (photos, street pictures); nothing was copied or traced, all signs are drawn by ourselves.
+
+**Where to look**
+- The house: `scripts/draft29/d29_sunflower.gd` (class `D29Sunflower`). `build` = always there (walls, tin roofs, terrace, board, bulbs, `_solid` = all collisions, places of the people). `_build` = the inside, only while Player 1 is near: `_rooms`, `_front` (counter, curtains), `_arch` (brick arch, lattices with ivy), `_hall`, `_kitchen`, `_table`, `_chair`, `_turning` (fans), `_lamps`, `_guests`. Colours: `COL`. Tables: `TABLES` (one list for what is seen and what is solid).
+- About 18 x 28 m, nearly twice the real one. 20 tables.
+- Numbers: `[d30_sunflower]` enabled, near, dim, lamp in `data/draft4.cfg`. enabled = false: no restaurant (its plot stays empty, the map keeps the name).
+- Signs: `scripts/tools/make_gauhati_sunflower.gd` -> `assets/textures/gauhati/sunflower.res`.
+- Its place on the map: `docs/gauhati_map/convert.py` `sunflower()`; `data/gauhati/*` made anew. Two guessed houses went, four became narrower, nothing else moved. Name on the maps: `names` in the same file.
+- Connected in `d29_places.gd` `_sunflower`, `d29_scene.gd` (after the cafe), `d29_city.gd` `tree` (no street tree before the board).
+
+**Checked (computer):** walked in from the street, through both rooms, round the tables and out: 0 frames inside something solid. Pushed against counter, table, lattice, hatch, window, wall: stays outside them; he steps over the low wall of the terrace by himself, as over any low wall. LAND comes down on its roof; DROP at the front and back edge, unhurt; no DROP at the sides (houses too close). Inside is taken away again when he is far. Triangles: HIGH 877,000 in the hall (limit 1,200,000; measured before the last small changes), LOW 261,000 (limit 350,000); the inside itself 33,900.
+**Not checked:** on a phone; the Assamese name on the board by a native speaker.
+
+**If something looks wrong:** too dark or too light inside: `[d30_sunflower]` lamp, dim. Somebody walks into a table: `TABLES` and `_solid`. The inside appears late: near. Signs: the tool above, then import.
+**Phone knobs:** `[d30_sunflower]` near (60) lower; guests 2 on LOW, 5 on HIGH (`_guests`); 7 lamps without shadows (`_lamps`).
+
+## 2026-12-28: APK 277 (Draft 30) and what can be toned down for phones
+
+`build/last_ride_road_phone.apk`, version 277 "Draft 30", 401 MB (`export_presets.cfg`, preset "Android Road Phone"); the one before: `build/last_ride_road_phone_276.apk`. Signature (v2, v3), version, all files readable, `draft4.cfg` and the map inside the same as here: checked. Not started on a phone.
+
+Phone knobs of Draft 30 in `data/draft4.cfg`, try in this order: game SETTINGS > LOW; `[d29_cool]` fps, scale, from (cools by itself); `[d29_crowd]` seen, many; `[d29_city]` near, house_end, car_end, parked_many, tree_pictures, far_wood, hill_trees, solid_near; `[d29_grounds]` ring, park_tree (bigger = fewer trees); `[d29_look]` walls_photo = false; `[d30_sunflower]` near; `[d30_roofs]` solid, seen. Computer: LOW up to 320,000 triangles (limit 350,000), HIGH up to 1,193,000 at Latasil (limit 1,200,000).

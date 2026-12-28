@@ -12,6 +12,9 @@ static var nodes: PackedVector3Array = []
 static var edges: Array = []      # {a, b, road, pts, len, one, w, deck, k}
 static var _at := {}              # node -> [[edge, +1 / -1]]
 static var _star: AStar3D
+static var _grid := {}            # Vector2i (64 m) -> [edge, piece, edge, piece, ...] (Draft 30)
+static var _lines: Array = []      # the points of each road
+static var _polys: Array = []      # [kind, PackedVector2Array, Rect2, name] of the areas
 
 
 static func read() -> void:
@@ -34,9 +37,60 @@ static func read() -> void:
 				l += pts[-1].distance_to(pts[-2])
 		var i := edges.size()
 		edges.append({"a": int(e[0]), "b": int(e[1]), "road": int(e[2]), "pts": pts, "len": l, "one": r["one"], "w": float(r["w"]), "deck": r["deck"], "k": r["k"]})
+		var box := Rect2(pts[0].x, pts[0].z, 0, 0)
+		for k in range(1, pts.size()):
+			box = box.expand(Vector2(pts[k].x, pts[k].z))
+			var lo := (Vector2(minf(pts[k].x, pts[k - 1].x), minf(pts[k].z, pts[k - 1].z)) / 64.0).floor()
+			var hi := (Vector2(maxf(pts[k].x, pts[k - 1].x), maxf(pts[k].z, pts[k - 1].z)) / 64.0).floor()
+			for gx in range(int(lo.x), int(hi.x) + 1):
+				for gz in range(int(lo.y), int(hi.y) + 1):
+					var key := Vector2i(gx, gz)
+					if not _grid.has(key):
+						_grid[key] = PackedInt32Array()
+					_grid[key].append(i)
+					_grid[key].append(k)
+		edges[i]["box"] = box
 		_at[int(e[0])].append([i, 1])
 		_at[int(e[1])].append([i, -1])
 		_star.connect_points(int(e[0]), int(e[1]))
+
+
+## The pieces of road (numbers of `edges`) that come nearer than `far` to `p`.
+static func edges_near(p: Vector3, far: float) -> PackedInt32Array:
+	var o := PackedInt32Array()
+	var at := Vector2(p.x, p.z)
+	var lo := ((at - Vector2.ONE * far) / 64.0).floor()
+	var hi := ((at + Vector2.ONE * far) / 64.0).floor()
+	var seen := {}
+	for x in range(int(lo.x), int(hi.x) + 1):
+		for z in range(int(lo.y), int(hi.y) + 1):
+			var g: PackedInt32Array = _grid.get(Vector2i(x, z), PackedInt32Array())
+			for i in range(0, g.size(), 2):
+				if not seen.has(g[i]):
+					seen[g[i]] = true
+					if (edges[g[i]]["box"] as Rect2).grow(far).has_point(at):
+						o.append(g[i])
+	return o
+
+
+## The areas (parks, tanks, fields ...): [kind, corners, box, name].
+static func polys() -> Array:
+	if _polys.is_empty():
+		for a: Dictionary in d["areas"]:
+			var p := flat(a["p"])
+			var box := Rect2(p[0], Vector2.ZERO)
+			for q in p:
+				box = box.expand(q)
+			_polys.append([a["k"], p, box, str(a.get("n", a.get("name", "")))])
+	return _polys
+
+
+## The points of road number `i`.
+static func line_of(i: int) -> PackedVector3Array:
+	if _lines.is_empty():
+		for r: Dictionary in d["roads"]:
+			_lines.append(line(r))
+	return _lines[i]
 
 
 static func area() -> Rect2:
@@ -69,16 +123,26 @@ static func near(p: Vector3, decks := true) -> Dictionary:
 	var best := {}
 	var least := INF
 	var up := Vector3(1, 3, 1)
-	for e in edges.size():
-		if edges[e]["deck"] and not decks:
-			continue
-		var pts: PackedVector3Array = edges[e]["pts"]
-		for i in range(1, pts.size()):
-			var q := Geometry3D.get_closest_point_to_segment(p, pts[i - 1], pts[i])
-			var l := ((q - p) * up).length_squared()
-			if l < least:
-				least = l
-				best = {"edge": e, "i": i, "at": q}
+	var c := Vector2i(floori(p.x / 64.0), floori(p.z / 64.0))
+	for ring in 90:
+		if least < pow(maxf(ring - 1, 0) * 64.0, 2.0):
+			break
+		for x in range(-ring, ring + 1):
+			for z in range(-ring, ring + 1):
+				if maxi(absi(x), absi(z)) != ring:
+					continue
+				var g: PackedInt32Array = _grid.get(c + Vector2i(x, z), PackedInt32Array())
+				for n in range(0, g.size(), 2):
+					var e := g[n]
+					if edges[e]["deck"] and not decks:
+						continue
+					var pts: PackedVector3Array = edges[e]["pts"]
+					var i := g[n + 1]
+					var q := Geometry3D.get_closest_point_to_segment(p, pts[i - 1], pts[i])
+					var l := ((q - p) * up).length_squared()
+					if l < least:
+						least = l
+						best = {"edge": e, "i": i, "at": q}
 	best["off"] = sqrt(least)
 	return best
 
