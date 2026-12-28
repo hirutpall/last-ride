@@ -724,7 +724,11 @@ func _site(i: int) -> void:
 		_lamp(_c3(p.get_center(), H - 0.7), 3.0, 0, true)
 
 
+var holy := Rect2()      # Draft 35: nobody runs up its walls
+
+
 func _temple(r: Rect2) -> void:
+	holy = r
 	var c := _c3(r.get_center())
 	for k in 4:
 		var h := 0.35

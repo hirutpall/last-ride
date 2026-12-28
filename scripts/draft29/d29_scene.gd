@@ -92,6 +92,14 @@ func _ready() -> void:
 			var slash := D29Slash.new()
 			watch.add_child(slash)
 			slash.begin(watch)
+		if D35Sprint.allowed():      # Draft 35: SUPER SPRINT
+			var fast := D35Sprint.new()
+			watch.add_child(fast)
+			fast.begin(watch)
+		if D35Car.allowed():      # ... and the SUPER CAR
+			var own_car := D35Car.new()
+			watch.add_child(own_car)
+			own_car.begin(watch)
 	if D29Metors.on():      # Draft 29.5
 		metors = D29Metors.new()
 		add_child(metors)

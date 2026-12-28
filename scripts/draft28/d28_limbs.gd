@@ -17,7 +17,7 @@ signal wall_brace_impact(intensity: float)
 
 const B := D4Rig.B
 const SIDES := ["Left", "Right"]
-const CLIPS := ["idle", "walk", "run", "hg/run", "pk/sprint", "pal/creep", "pal/low", "d18_stand"]
+const CLIPS := ["idle", "walk", "run", "hg/run", "d35/jog", "pk/sprint", "pal/creep", "pal/low", "d18_stand"]
 const PALM := 0.028     # metres from the wall to the middle of the hand
 const GRIP := 0.075     # from the wrist to the middle of the palm
 

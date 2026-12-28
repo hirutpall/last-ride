@@ -73,6 +73,9 @@ Search each on Google Maps and in the Indian trade mark register. YOU.
 - [ ] **Tokens** (LAWYER): earned in play only, never for money. If they are ever sold, ask again.
 - [ ] **Store pictures and trailer** (YOU): do not show the school, real institutions, or anything still open on this list.
 
+- [ ] **SUPER SPRINT** (LAWYER): own name, own blue look, no symbol, no costume, no name of a known hero. Look once at the finished effect and the store pictures: nothing may remind of a protected speed hero.
+- [ ] **SUPER CAR** (LAWYER): own design without maker name or badge. Check that its shape is not too close to a real supercar (same car as in the opening).
+
 ## 7. Not legal, but must be off before release
 
 - [ ] `[d27_cheats] enabled = false`
@@ -84,3 +87,4 @@ Search each on Google Maps and in the Indian trade mark register. YOU.
 - 2026-12-28: started, collected from `DEVELOPMENT_LOG.md`, `realism_assets/LICENCES.md` and a look through signs, map names, sounds and fonts.
 - 2026-12-28: national flag replaced by a gamosa: point closed, one new point for the gamosa.
 - 2026-12-29: ZapSplat sounds and their credit line added.
+- 2026-12-29: SUPER SPRINT and SUPER CAR added; 68 more ZapSplat files (same open point as the others).

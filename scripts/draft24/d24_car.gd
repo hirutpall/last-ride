@@ -14,6 +14,7 @@ var road: PackedVector3Array = []   # (townspeople) where he goes on the road
 var rider: D4Rig
 var speed := 0.0
 var steer := 0.0
+var rolls := -1.0         # Draft 35: loses so much without gas (m/s2; less than 0: [d24_car] roll)
 var skid := 0.0           # how much it slides sideways (m/s)
 var locked := ""          # quests: not everybody may take it; the reason
 var home := Transform3D()
@@ -31,7 +32,7 @@ static func _f(key: String) -> float:
 func make(what: String, c: Color) -> void:
 	kind = what
 	colour = c
-	spec = (Config.value("d24_car", "kinds") as Dictionary)[what]
+	spec = D35Car.spec() if what == "super" else (Config.value("d24_car", "kinds") as Dictionary)[what]
 	name = what.capitalize()
 	collision_layer = D22Palace.LAYER
 	collision_mask = D22Palace.LAYER
@@ -39,16 +40,19 @@ func make(what: String, c: Color) -> void:
 	safe_margin = 0.03
 	wall_min_slide_angle = 0.05
 	var size: Vector3 = spec["size"]
-	if D27Traffic.on():   # Draft 27
+	if what == "super":   # Draft 35
+		_view = D35CarView.create()
+	elif D27Traffic.on():   # Draft 27
 		_view = D27Traffic.town(what, c, number)
 	else:
 		_view = MeshInstance3D.new()
 		_view.mesh = D24Models.mesh(what, c)
 	_view.layers = 1 | 4
-	if not _view is D27Traffic:
+	if not _view is D27Traffic and what != "super":
 		_view.visibility_range_end = 130.0
 	for n: Node in _view.get_children():
-		(n as VisualInstance3D).layers = 1 | 4
+		if n is VisualInstance3D:
+			(n as VisualInstance3D).layers = 1 | 4
 	add_child(_view)
 	_box = CollisionShape3D.new()
 	var b := BoxShape3D.new()
@@ -119,7 +123,7 @@ func drive(delta: float, gas: float, turn: float, hand := false) -> void:
 		else:
 			along = maxf(along + pull * 0.6 * gas * delta, -top * 0.32)
 	else:
-		along = move_toward(along, 0.0, _f("roll") * delta)
+		along = move_toward(along, 0.0, (_f("roll") if rolls < 0.0 else rolls) * delta)
 	steer = move_toward(steer, turn, _f("steer_speed") * delta)
 	var quick := clampf(absf(along) / 5.0, 0.0, 1.0)
 	var rate: float = float(spec["turn"]) * steer * quick / (1.0 + absf(along) / top * _f("stiff")) * signf(along) * (1.45 if hand else 1.0)

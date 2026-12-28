@@ -297,6 +297,7 @@ func _draw_them(delta: float) -> void:
 func _process(delta: float) -> void:
 	if walk == null:
 		return
+	delta *= D35Sprint.world
 	_now += delta
 	for m in _mat:
 		m.set_shader_parameter("now", _now)

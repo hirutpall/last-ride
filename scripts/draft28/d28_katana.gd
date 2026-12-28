@@ -190,10 +190,10 @@ func make_way() -> void:
 
 
 func _make_equip() -> void:
-	equip = Control.new()
+	equip = D35Icon.new()
 	equip.name = "WearKatana"
 	var s_ := D22Map._m("size")
-	equip.position = Vector2(40 + s_ + 6, 40 + s_ * 0.62 - 108)     # (right above the survival instinct; the jetpack's is below it)
+	equip.position = D35Icon.at(walk, "katana", Vector2(40 + s_ + 6, 40 + s_ * 0.62 - 108))     # (right above the survival instinct; the jetpack's is below it)
 	equip.size = Vector2.ONE * 104.0
 	equip.draw.connect(_draw_equip)
 	equip.gui_input.connect(func(e: InputEvent) -> void:

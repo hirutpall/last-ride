@@ -63,6 +63,7 @@ func _find_spots() -> void:
 
 
 func _process(delta: float) -> void:
+	delta *= D35Sprint.world      # Draft 35: at SUPER SPRINT the others seem slower
 	if walk == null or walk.ui == null or people.is_empty():
 		return
 	if _hide:

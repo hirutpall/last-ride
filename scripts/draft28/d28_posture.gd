@@ -8,7 +8,7 @@ extends SkeletonModifier3D
 ## The feet stay on the ground (D22Legs.leg). It measures how he moves by itself. D22Walk.begin, Player._ready, D4Player._ready.
 
 const B := D4Rig.B
-const CLIPS := ["idle", "walk", "run", "hg/run", "pk/sprint", "pal/creep", "pal/low", "d18_stand", "fight_idle"]
+const CLIPS := ["idle", "walk", "run", "hg/run", "d35/jog", "pk/sprint", "pal/creep", "pal/low", "d18_stand", "fight_idle"]
 const BONES := ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand", "LeftFoot", "RightFoot"]
 
 static var _n := {}

@@ -6705,3 +6705,22 @@ Restore point before it: commit 43e7fe0. The 48 old files that were replaced: `C
 **Phone knobs:** `[d34_groans] most`; `[d34_steps] enabled`.
 
 **Build (2026-12-29):** APK 279 "Draft 34" (`build/last_ride_road_phone.apk`), with Draft 33 and the new sounds; the one before is `last_ride_road_phone_278.apk`.
+
+## Draft 35 (2026-12-29): voices, steps, jog, faster sprint, PEDAL, see-through drops, SUPER SPRINT, SUPER CAR (THE_LAST_RIDE_Update_Super_Sprint_Brief.md; restore point 553515c; committed 2026-12-29, in APK 280)
+
+- **Voices:** nothing plays `driver_death` any more; `driver_hurt*` and `enemy_down_groan*` never below pitch 1.0 (`audio_cues.gd`, `d4_audio.gd`, `d34_groans.gd` and the callers in drafts 20 to 28). A groan still stops when the man dies.
+- **Steps:** what felt like a loop: the two feet came unevenly (0.17 / 0.20 s, jog 0.27 / 0.35 s), a limp that repeated for ever, and the six files were equally loud and high. Now 12 versions a foot, pitch, volume, no repeat within 3, even beat: `d34_steps.gd`, `[d34_steps] run_*`.
+- **Jog and sprint:** `scripts/draft35/d35_moves.gd` (clips d35/jog, d35/super, d35/blows), `[d35_run]`; `[d22_player] sprint = 5.6`, `[d20_parkour] sprint_speed = 7.4`.
+- **PEDAL:** `scripts/draft35/d35_pedal.gd`, `[d35_pedal]`; hooks `D29Drive._own_gas`, `D24Car.rolls`.
+- **Drops:** `scripts/draft35/d35_drops.gd`, `shaders/d35_drop.gdshader`, `[d35_drops]`; only HIGH.
+- **SUPER SPRINT:** `scripts/draft35/d35_sprint.gd` (class D35Sprint; `D22Walk.super_`, called first in `D22Walk._physics_process`; `_weave`, `_go`, `_climbable`, `_step_wall`, `_to_the_river`, `_step_water`, `can`), look `d35_flash.gd` + `shaders/d35_bolt.gdshader`, `d35_ghost.gdshader`, `d23_rush.gdshader`; `[d35_sprint]`, `[d35_flash]`. Others slower: `D35Sprint.world` in D24People, D29Crowd, D24Garage, D29Metors. Balconies: `D29City` "juts". Fist fights: `d35_flurry.gd`, `[d35_flurry]`. Key L; FLURRY X.
+- **SUPER CAR:** `scripts/draft35/d35_car.gd`, `d35_car_view.gd` (meshes of the red car of the opening), `[d35_car]`; kind "super" in `D24Car.make`, `D29Car.make`; `D24Garage.super_`. Key O; NITRO Shift.
+- **Store:** `d24_robotics.gd _press_super`, `_make_panel`; `[d24_robotics] price_super_sprint`, `price_super_car`; saved in D24Save "super_sprint", "super_car".
+- **Round buttons on a circle round the map** (designer): `scripts/draft35/d35_icon.gd`, `[d35_icons]`; island texts move down (`D24Map._down`).
+
+**Checked (tests on the PC):** 45 m/s on HIGH, 38 on LOW, there in about 0.9 s, stops in 0.5 s; three long roads, 80 random dashes in the city, 40 on the island: longest piece of way 0.41 m (city), 0.62 m (island), no person or vehicle run into on the roads, no unbuilt square; walls up to 16.5 m onto the roof; river and sea and back; 59 runs at the 25 shut areas (temples, mosque, church, court): never up; frame time in the city 13.4 ms against 12.6 ms with RUN; flying ends it. Car: 27 of 28 calls set it down 3 to 8 m away (the other one: indoors), 31 m/s, 40 with nitro, LOW 35. Flurry: up to 12 punches at 3 men, not hurt meanwhile, HIGH and LOW. Store fits 1920 x 1080. Taps on every round button.
+**Not checked:** on a phone (heat, frames, thumbs); by ear; a hand fight with FLURRY on the island; walls higher than 16.5 m.
+**If something looks wrong:** houses pop in -> `[d35_sprint] top`, `[d35_car] nitro_top`; he does not go up a wall -> `D35Sprint._climbable`; lies wrong on the wall -> `D4Rig.in_air` in `_place`; bumps into people -> `_who_is_there`, `[d35_sprint] see`; button stays grey -> `can()`; car not set down -> `D35Car._find`, `_free`.
+**Phone knobs:** `[d35_flash] ghosts, blur, warp, spray`; `[d35_drops] many`; `[d35_sprint] top`; `[d35_car] top, nitro_top`.
+
+**Build (2026-12-29):** APK 280 "Draft 35" (`build/last_ride_road_phone.apk`, 424 MB); the one before is `last_ride_road_phone_279.apk`. Signature and archive checked; not installed on a phone.

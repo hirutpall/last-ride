@@ -46,10 +46,21 @@ static func cue(surface: String, side: int) -> String:
 	return "step_%s_%s" % [surface, SIDES[side]]
 
 
-static func step(surface: String, side: int, running := false, pitch := 1.0, db := 0.0) -> void:
+## Draft 35: no two steps alike: while he runs higher or lower, louder or softer by chance (run_vary, run_vary_db).
+static func pitch(running: bool) -> float:
+	if not running:
+		return randf_range(0.96, 1.04)
+	var v: Array = Config.value("d34_steps", "run_vary")
+	return f("run_pitch") * randf_range(float(v[0]), float(v[1]))
+
+
+static func louder(running: bool) -> float:
+	return randf_range(-f("run_vary_db"), f("run_vary_db")) if running else 0.0
+
+
+static func step(surface: String, side: int, running := false, pitch_ := 1.0, db := 0.0) -> void:
 	played[surface] = played.get(surface, 0) + 1
-	AudioCues.play(cue(surface, side), pitch * (f("run_pitch") if running else 1.0) * randf_range(0.96, 1.04),
-			f("volume_db") + (f("run_db") if running else 0.0) + db)
+	AudioCues.play(cue(surface, side), pitch_ * pitch(running), f("volume_db") + (f("run_db") if running else 0.0) + louder(running) + db)
 
 
 ## A step of somebody whose feet nobody watches (`p` INF: where the player is).
@@ -83,6 +94,10 @@ class Feet:
 	var _up := [false, false]
 	var _way := 0.0      # metres since the last step
 	var _wait := 0.0
+	var _since := 9.0    # seconds since the last step that sounded
+	var _round := [9.0, 9.0]     # seconds since this foot came down last
+	var _beat := 0.0     # seconds between two steps: half the time until the same foot comes again
+	var _late := -1      # Draft 35: this foot is down already, its step sounds in a moment
 	var _last := 1
 	var _skel: Skeleton3D
 	var count := [0, 0]  # tests
@@ -99,6 +114,9 @@ class Feet:
 				_high[i] = 0.0
 		_way += metres
 		_wait -= delta
+		_since += delta
+		_round[0] += delta
+		_round[1] += delta
 		var out := -1
 		for i in 2:
 			if _bones[i] < 0:
@@ -116,14 +134,30 @@ class Feet:
 				_up[i] = false
 				if lift > 0.035:
 					out = i
-		if out >= 0 and (_wait > 0.0 or _way < 0.2):
+		if out >= 0 and (_round[out] < 0.16 or _way < 0.2 and _since > 0.5):      # (the same foot trembles; he hardly moves)
 			out = -1
-		if out < 0 and _way > D34Steps.f("longest"):      # (a clip without lifted feet: by the distance then)
+		# Draft 35: in the run one foot always came a little sooner than the other: short, long, short, long, and that is what sounded
+		# like a loop. The early one waits for an even beat ([d34_steps] even: 0 = as before .. 1 = quite even).
+		if out >= 0:
+			_beat = _round[out] * 0.5 if _round[out] < 1.4 else 0.0
+			_round[out] = 0.0
+			if _late < 0 and (_since < _beat * D34Steps.f("even") or _wait > 0.0):
+				_late = out
+				out = -1
+			elif _late >= 0:      # (the other one is down already too)
+				var next := out
+				out = _late
+				_late = next
+		elif _late >= 0 and _wait <= 0.0 and _since >= _beat * D34Steps.f("even"):
+			out = _late
+			_late = -1
+		if out < 0 and _late < 0 and _way > D34Steps.f("longest") and _since > 0.55:      # (a clip without lifted feet: by the distance then)
 			out = 1 - _last
 			spare += 1
 		if out >= 0:
+			_since = 0.0
 			_way = 0.0
-			_wait = 0.14
+			_wait = 0.1
 			_last = out
 			count[out] += 1
 		return out

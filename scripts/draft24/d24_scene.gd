@@ -90,6 +90,14 @@ func _ready() -> void:
 		watch.katana = D28Katana.new()
 		watch.add_child(watch.katana)
 		watch.katana.begin(watch)
+	if D35Sprint.allowed():      # Draft 35: SUPER SPRINT
+		var fast := D35Sprint.new()
+		watch.add_child(fast)
+		fast.begin(watch)
+	if D35Car.allowed():      # ... and the SUPER CAR
+		var own_car := D35Car.new()
+		watch.add_child(own_car)
+		own_car.begin(watch)
 	if D27Cosmetics.allowed():
 		cosmetics = D27Cosmetics.new()
 		add_child(cosmetics)

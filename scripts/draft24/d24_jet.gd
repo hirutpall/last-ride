@@ -247,10 +247,10 @@ func change() -> void:
 
 
 func _make_wear() -> void:
-	_wear_b = Control.new()
+	_wear_b = D35Icon.new()
 	_wear_b.name = "WearJet"
 	var s := D22Map._m("size")
-	_wear_b.position = Vector2(40 + s + 6, 40 + s * 0.62 + 108)
+	_wear_b.position = D35Icon.at(walk, "jet", Vector2(40 + s + 6, 40 + s * 0.62 + 108))
 	_wear_b.size = Vector2.ONE * 104.0
 	_wear_b.draw.connect(_draw_wear)
 	_wear_b.gui_input.connect(func(e: InputEvent) -> void:

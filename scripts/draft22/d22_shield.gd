@@ -112,7 +112,7 @@ func stops(from: Vector3) -> bool:
 ## A bullet from `from`: his body jerks where it hits him, the blow goes through him into Player 1, both give way.
 func hit(from := Vector3.INF) -> Vector3:
 	hits += 1
-	AudioCues.play("driver_hurt", 0.8)
+	AudioCues.play("driver_hurt", 1.0)
 	AudioCues.play("hit_cloth", 0.6)
 	if from == Vector3.INF:
 		from = guard.position + walk.facing * 6.0 + Vector3.UP * 1.3

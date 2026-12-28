@@ -298,10 +298,10 @@ func _walk(delta: float) -> void:
 
 
 func _clip(m: D23Film.Man, pace: float, hurt := false) -> void:
-	var clip := "jl/stand" if pace < 0.25 else "hg/run" if pace > 2.4 else "walk"
+	var clip := "jl/stand" if pace < 0.25 else (D35Moves.jog() if m.rig.anim.has_animation(D35Moves.jog()) else "hg/run") if pace > 2.4 else "walk"
 	if m.rig.current() != clip:
 		m.rig.play(clip)
-	m.rig.anim.speed_scale = 1.0 if clip == "jl/stand" else clampf(pace / (float(D21Moves.PACE["run"]) if clip == "hg/run" else 1.4), 0.5, 2.2)
+	m.rig.anim.speed_scale = 1.0 if clip == "jl/stand" else clampf(pace / (D35Moves.jog_pace() if clip == "d35/jog" else float(D21Moves.PACE["run"]) if clip == "hg/run" else 1.4), 0.5, 2.2)
 	# The two hurt ones bend forward and drop onto one leg at every other step.
 	var c := m.rig.anim.current_animation_position / maxf(m.rig.length_of(clip), 0.1) * TAU
 	m.node.rotation.x = -0.13 if hurt else 0.0

@@ -62,7 +62,7 @@ func begin(w: D24Watch, g: D24Garage, q: D24Quests, s: D24Shops, t: D24Treasure)
 	add_child(_draw_on)
 	_font = _draw_on.get_theme_default_font()
 	_draw_on.draw.connect(_draw_small)
-	_round = ColorRect.new()
+	_round = D35Icon.Map.new()
 	_round.material = _mat
 	_round.show_behind_parent = true
 	_round.size = Vector2.ONE * _m("size")
@@ -175,6 +175,7 @@ func _process(delta: float) -> void:
 		line_ = D24Plan.way(walk.at, g) if g != Vector3.INF else PackedVector3Array()
 	var n := watch.sniper as D24Nurse
 	_kit.text = _s("medkit") % n.medkits
+	_kit.position.y = 392.0 + _down()
 	_kit.modulate.a = 0.95 if n.medkits > 0 and walk.health < 1.0 else 0.5
 	_draw_on.queue_redraw()
 
@@ -248,7 +249,7 @@ func _draw_small() -> void:
 				_diamond(_draw_on, s, 11.0)
 				_text(_draw_on, s + Vector2(20, 8), "%d m" % roundi(g.distance_to(walk.at)), 22, Color.WHITE)
 	_draw_on.draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -15), mid + Vector2(10, 11), mid + Vector2(0, 5), mid + Vector2(-10, 11)]), Color.WHITE)
-	var foot := _round.position + Vector2(0, _round.size.y + 34)
+	var foot := _round.position + Vector2(0, _round.size.y + 34 + _down())
 	var task := quests.line()
 	_text(_draw_on, foot, task if task != "" else _s("free") % quests.open_().size() if not quests.open_().is_empty() else _s("all"), 27, GOLD)
 	_text(_draw_on, foot + Vector2(0, 34), _s("tokens") % D22Tokens.total(), 25, Color(1, 0.93, 0.7))
@@ -256,6 +257,11 @@ func _draw_small() -> void:
 		var r := Rect2(foot + Vector2(200, 52), Vector2(230, 20))
 		_draw_on.draw_rect(r.grow(3), Color(0, 0, 0, 0.6))
 		_draw_on.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(walk.health, 0.0, 1.0), r.size.y)), Color(0.85, 0.16, 0.12) if walk.health < 0.35 else Color(0.85, 0.7, 0.25) if walk.health < 0.7 else Color(0.3, 0.8, 0.4))
+
+
+## Draft 35: the texts under the map make room for the button of the SUPER CAR ([d35_icons] texts_down).
+func _down() -> float:
+	return D35Icon.f("texts_down") if watch.garage and watch.garage.super_ and watch.garage.super_.has and D35Icon.rings(walk) else 0.0
 
 
 ## The part of a line inside the round.

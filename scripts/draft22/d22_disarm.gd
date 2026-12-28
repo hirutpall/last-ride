@@ -216,7 +216,7 @@ func _take_it(g: D22Sentry) -> void:
 		if t > STRIKE and not struck:
 			struck = true
 			AudioCues.play("hit_cloth", 0.7)
-			AudioCues.play("driver_hurt", 0.9)
+			AudioCues.play("driver_hurt", 1.05)
 			walk.jolt(0.14, 2.0)
 			D22Flinch.of(g.rig).hit("head", way, 1.0)
 			pistol._blood(D22Pistol.head(g))

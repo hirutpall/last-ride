@@ -423,8 +423,8 @@ func _run_to(t: Dictionary, bent := false) -> void:
 		walk.rig.anim.speed_scale = 1.0
 		walk.rig.play("pk/kong" if go.length() > 1.7 else "pk/vault", 1.0 / clampf(go.length() / _k("dash_speed"), 0.25, 0.5), 0.0)
 		await walk._glide(p, clampf(go.length() / _k("dash_speed"), 0.25, 0.5), maxf(high - 0.5, 0.3))
-	walk.rig.play("hg/run")
-	walk.rig.anim.speed_scale = quick / D21Moves.PACE["run"]
+	walk.rig.play(D35Moves.jog())
+	walk.rig.anim.speed_scale = quick / D35Moves.jog_pace()
 	for p: Vector3 in plan["way"]:
 		var d := Vector3(p.x - walk.at.x, 0, p.z - walk.at.z)
 		if d.length() < 0.05:

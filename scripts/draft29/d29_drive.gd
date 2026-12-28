@@ -9,6 +9,7 @@ const NO := -1
 var rides: D29Rides        # Draft 32 (null = none): autos that take him along, people whom he takes along
 var passenger := false     # he sits in `driving`, but somebody else drives
 var thrown := false        # (while somebody pulls him out)
+var pedal: D35Pedal        # Draft 35: he pedals a cycle rickshaw himself (null = no)
 var metors: D29Metors      # Draft 29.5 (null = none): the traffic stops for who lies on the road, and for a fight
 
 
@@ -46,7 +47,19 @@ func begin(w: D24Watch) -> void:
 		_lamp.visible = false
 		if c.kind == "cycle":      # Draft 29.7: a cycle rickshaw has no engine
 			AudioCues.stop("sc_eng_low")
-			AudioCues.stop("engine_rev"))
+			AudioCues.stop("engine_rev")
+			if D35Pedal.on() and not passenger:
+				pedal = D35Pedal.begin(c, walk.rig, _gas)
+				c.rolls = 0.0
+				watch.sniper.say(str(Config.value("d35_pedal", "hint"))))
+	left.connect(func(c: D24Car) -> void:
+		if pedal:
+			pedal.end()
+			pedal = null
+			c.rolls = -1.0)
+	_gas.pressed.connect(func() -> void:
+		if pedal:
+			pedal.tap())
 	print("[D29Drive] %d vehicles parked (d29_drive.gd begin; [d29_drive] parked)" % cars.size())
 
 
@@ -249,6 +262,21 @@ func _seat_all(c: D24Car) -> void:
 	super(c)
 	if rides:
 		rides.seat_guest(c)
+
+
+## Draft 35: W or the arrow up on the keyboard: one tap each time it goes down.
+func _unhandled_key_input(event: InputEvent) -> void:
+	super(event)
+	if pedal and walk.keyboard and event.is_action_pressed("move_forward") and not event.is_echo():
+		pedal.tap()
+
+
+## Only BRAKE (or the stick pulled back) comes through; ahead it goes by taps.
+func _own_gas(c: D24Car, gas: float, delta: float) -> float:
+	if pedal == null or c != pedal.car:
+		return gas
+	pedal.step(delta)
+	return minf(gas, 0.0) if not _gas.held or _brake.held else 0.0
 
 
 func leave() -> void:

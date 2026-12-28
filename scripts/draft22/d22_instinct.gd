@@ -50,9 +50,9 @@ func begin(w: D22Watch) -> void:
 	_cold.visible = false
 	watch.walk.ui.add_child(_cold)
 	watch.walk.ui.move_child(_cold, 0)
-	_button = Control.new()
+	_button = D35Icon.new()
 	var s := D22Map._m("size")
-	_button.position = Vector2(40 + s + 6, 40 + s * 0.62)
+	_button.position = D35Icon.at(watch.walk, "instinct", Vector2(40 + s + 6, 40 + s * 0.62))
 	_button.size = Vector2.ONE * 104.0
 	_button.draw.connect(_draw_button)
 	_button.gui_input.connect(func(e: InputEvent) -> void:

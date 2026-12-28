@@ -99,7 +99,7 @@ func _process(delta: float) -> void:
 		_next[d] = _pair("every") + stream.get_length()
 		_whose[free] = d
 		_voices[free].stream = stream
-		_voices[free].pitch_scale = randf_range(0.94, 1.05)
+		_voices[free].pitch_scale = randf_range(1.0, 1.08)      # (Draft 35: never lower than recorded)
 		_voices[free].global_position = _mouth(d)
 		_voices[free].play()
 		played += 1

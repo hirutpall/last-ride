@@ -658,7 +658,7 @@ func _down(who: String, named := "heavy_hit") -> Callable:
 	return func() -> void:
 		bump(0.7, at(who), 0.6)
 		AudioCues.play(named, randf_range(0.9, 1.1))
-		AudioCues.play("driver_hurt" if randf() < 0.5 else "driver_yell", randf_range(0.9, 1.1))
+		AudioCues.play("driver_hurt" if randf() < 0.5 else "driver_yell", randf_range(1.0, 1.12))
 
 
 func _fire(who: String, whom: String, named: String) -> Callable:

@@ -22,7 +22,7 @@ const CUES := [
 	# Designer request: more sounds.
 	"footstep", "autos_engine", "player_punch_swing", "player_kick_swing", "player_punch",
 	"player_kick", "player_hurt", "player_death", "slowmo_engage", "driver_yell",
-	"driver_hurt", "driver_death",
+	"driver_hurt",
 ]
 const SWINGS := ["fat_swing", "normal_swing", "thin_swing"]  # by D4Builds.Build
 
@@ -112,11 +112,10 @@ func watch(f: D4Fight, e: D4Ending, r: D4Reinforcements = null) -> void:
 	f.finisher_ended.connect(func(_d: Node3D, _h: float) -> void: 
 		_cue("finisher_slowmo_out")
 		D17SlowSound.tune(["finisher_slowmo_out"], float(Config.value("d4_finisher", "slow_motion"))))
-	f.driver_out.connect(func(d: Node3D) -> void:
+	f.driver_out.connect(func(d: Node3D) -> void:      # (Draft 35: nobody cries out when he dies, his groan only stops)
 		_cue("driver_out")
 		if groans:
-			groans.hush(d)
-		_voice("driver_death", d))
+			groans.hush(d))
 	f.player_health_changed.connect(_on_health)
 	f.fight_over.connect(func() -> void: _stop("player_low_health"))
 	if e:
@@ -206,6 +205,7 @@ func _voice(cue: String, d: Node3D) -> void:
 		return
 	var pitches: Array = Config.value("d4_audio", "voice_pitch")
 	var pitch: float = float(pitches[clampi(int(d.build), 0, pitches.size() - 1)]) * randf_range(0.94, 1.06)
+	pitch = maxf(pitch, AudioCues.lowest(cue) * randf_range(1.0, 1.05))
 	var pick: AudioStreamPlayer = _voices[0]
 	for v in _voices:
 		if not v.playing:
@@ -296,7 +296,8 @@ func _step(b: Node3D, entry: Array, speed: float, delta: float, stride: float, r
 	var p3: AudioStreamPlayer3D = entry[0]
 	p3.stream = AudioCues.stream_of(D34Steps.cue(surface, side))
 	p3.volume_db = float(Config.value("d4_audio", "footstep_volume_db")) + D34Steps.f("fight_db") + (D34Steps.f("run_db") if running else 0.0)
-	p3.pitch_scale = randf_range(0.95, 1.05) * (D34Steps.f("run_pitch") if running else 1.0)
+	p3.pitch_scale = D34Steps.pitch(running)
+	p3.volume_db += D34Steps.louder(running)
 	p3.play()
 	played["footstep"] = played.get("footstep", 0) + 1
 	D34Steps.played[surface] = D34Steps.played.get(surface, 0) + 1

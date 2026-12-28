@@ -431,7 +431,7 @@ func _grab() -> void:
 
 func _drag() -> void:
 	AudioCues.play("fin_grab")
-	AudioCues.play("driver_hurt", 0.85)
+	AudioCues.play("driver_hurt", 1.0)
 	player.rig.play("qte/drag", 1.0, 0.0)
 	boss.rig.play("qte/dragged", 1.0, 0.0)
 	var mine := D27Grip.of(player.rig)
@@ -556,7 +556,6 @@ func _throw() -> void:
 				D27Grip.of(r).let_go(side, 0.05 if wide else 0.08)
 	await _pass(0.22 if wide else 0.12)
 	AudioCues.play("fin_throw_whoosh")
-	AudioCues.play("driver_death", 0.85)
 	D17GameSpeed.slow("d20_qte", _f("moment"))
 	await _pass(0.2)
 	D17GameSpeed.clear("d20_qte")

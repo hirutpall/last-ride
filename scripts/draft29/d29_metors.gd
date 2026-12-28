@@ -609,6 +609,7 @@ func _may_fight(p: Vector3) -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	delta *= D35Sprint.world      # Draft 35
 	if walk == null or walk.ui == null or ways.is_empty():
 		return
 	_hit_wait = maxf(_hit_wait - delta, 0.0)

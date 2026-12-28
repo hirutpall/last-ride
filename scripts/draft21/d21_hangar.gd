@@ -122,6 +122,7 @@ func begin(others: Array = []) -> void:
 	add_child(rig)
 	D18Suit.wear(rig)
 	D21Moves.give(rig)
+	D35Moves.give(rig)
 	_give_cap(rig)
 	for i in 4:
 		var f := D4Rig.new()
@@ -444,10 +445,10 @@ func _step_walk(delta: float) -> void:
 				var off := (at - g.position) * Vector3(1, 0, 1)
 				if g.mode != D21Guard.Mode.DOWN and not g.held and g.visible and off.length() < room and off.length() > 0.01:
 					at = place.push_out(g.position + off.normalized() * room + Vector3(0, at.y - g.position.y, 0), _f("wide"))
-		var clip := "run" if running else "sneak"
-		if rig.current() != "hg/" + clip:
-			rig.play("hg/" + clip)
-		rig.anim.speed_scale = maxf(_speed / float(D21Moves.PACE[clip]), 0.35)
+		var clip := D35Moves.jog() if running else "hg/sneak"
+		if rig.current() != clip:
+			rig.play(clip)
+		rig.anim.speed_scale = maxf(_speed / (D35Moves.jog_pace() if running else float(D21Moves.PACE["sneak"])), 0.35)
 		_noise -= _speed * delta
 		if running and _noise <= 0.0:
 			_noise = 1.1

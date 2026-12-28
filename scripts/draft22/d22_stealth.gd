@@ -63,6 +63,7 @@ func begin() -> void:
 	add_child(rig)
 	D18Suit.wear(rig)
 	D21Moves.give(rig)
+	D35Moves.give(rig)
 	D22Moves.give(rig)
 	hall.shape_light(rig)
 	for i in ROUNDS.size():
@@ -130,7 +131,7 @@ func _step_walk(delta: float) -> void:
 		var k := 1.0 - exp(-(9.0 if running else 11.0) * delta)
 		_facing = Vector3.FORWARD.rotated(Vector3.UP, lerp_angle(atan2(-_facing.x, -_facing.z), atan2(-way.x, -way.z), k))
 		at = hall.ground.push_out(at + way.normalized() * _speed * delta, 0.32)
-		clip = "hg/run" if running else "pal/creep"
+		clip = D35Moves.jog() if running else "pal/creep"
 		_noise -= _speed * delta
 		if running and _noise <= 0.0:
 			_noise = 1.15
@@ -141,7 +142,7 @@ func _step_walk(delta: float) -> void:
 		_speed = 0.0
 	if rig.current() != clip:
 		rig.play(clip)
-	var pace: float = D21Moves.PACE["run"] if running else D22Moves.PACE["creep"]
+	var pace: float = D35Moves.jog_pace() if running else D22Moves.PACE["creep"]
 	rig.anim.speed_scale = maxf(_speed / pace, 0.4) if clip != "pal/low" else 1.0
 	rig.position = at
 	rig.rotation.y = atan2(-_facing.x, -_facing.z)

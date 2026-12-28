@@ -193,7 +193,7 @@ static func give(rig: D4Rig) -> void:
 
 ## How he stands, walks and runs while they shoot at him (D22Walk).
 static func stance(clip: String) -> String:
-	return {"idle": "rush/fight", "walk": "rush/fight_go", "hg/run": "rush/rush", "pk/sprint": "rush/rush"}.get(clip, clip)
+	return {"idle": "rush/fight", "walk": "rush/fight_go", "hg/run": "rush/rush", "d35/jog": "rush/rush", "pk/sprint": "rush/rush"}.get(clip, clip)
 
 
 func begin(p: D22Pistol) -> void:

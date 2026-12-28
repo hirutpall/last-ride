@@ -200,6 +200,7 @@ static func streaks() -> GPUParticles3D:
 	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rain.visibility_aabb = AABB(Vector3(-box, -height, -box), Vector3(box * 2.0, height * 2.0, box * 2.0))
 	_rain.emitting = false
+	D35Drops.under(_rain)      # Draft 35: drops one sees through, near the camera, only on HIGH
 	return _rain
 
 

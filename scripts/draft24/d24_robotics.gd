@@ -341,6 +341,8 @@ func is_open() -> bool:
 func press(kind: String) -> bool:
 	if kind == "katana":
 		return _press_katana()
+	if kind.begins_with("super_"):
+		return _press_super(kind)
 	var has := D24Jet.owned()
 	if not kind in has:
 		if not D22Tokens.spend(price(kind)):
@@ -383,6 +385,28 @@ func _press_katana() -> bool:
 	return true
 
 
+## Draft 35: SUPER SPRINT (D35Sprint) and SUPER CAR (D35Car): bought once, his for ever, their round buttons appear at once.
+func _press_super(kind: String) -> bool:
+	if bool(D24Save.value(kind, false)):
+		return false
+	if not D22Tokens.spend(price(kind)):
+		AudioCues.play("reply_timeout", 1.0)
+		_money.text = _s("poor") % [price(kind) - D22Tokens.total(), D22Tokens.total()]
+		return false
+	D24Save.put(kind, true)
+	if walk.super_:
+		walk.super_.look_again()
+	if watch.garage and watch.garage.super_:
+		watch.garage.super_.look_again()
+	AudioCues.play("counter_success", 0.9)
+	AudioCues.play("sc_nitro_end", 1.2)
+	_fill()
+	_money.text = _s("yours_" + kind)
+	bought.emit(kind)
+	print("[D24Robotics] bought %s for %d (d24_robotics.gd _press_super; [d24_robotics] price_%s)" % [kind, price(kind), kind])
+	return true
+
+
 ## Draft 28: one flight of 40 seconds without buying it (D24Jet.try_out; the clock runs from the first take-off).
 func try_it(kind: String) -> bool:
 	if not jet.try_out(kind):
@@ -400,6 +424,11 @@ func _fill() -> void:
 		var k: Button = _buttons["katana"]
 		k.text = D28Katana.s("owned") if D28Katana.owned() else _s("buy") % price("katana")
 		k.disabled = D28Katana.owned()
+	for kind: String in ["super_sprint", "super_car"]:
+		if _buttons.has(kind):
+			var o := bool(D24Save.value(kind, false))
+			(_buttons[kind] as Button).text = D28Katana.s("owned") if o else _s("buy") % price(kind)
+			(_buttons[kind] as Button).disabled = o
 	for kind: String in _tries:
 		var b: Button = _tries[kind]
 		var gone := D24Jet.tried(kind) or jet.trial == kind
@@ -435,9 +464,16 @@ func _make_panel() -> void:
 	var kinds := ["pack", "advanced"]
 	if D28Katana.allowed():
 		kinds.append("katana")
-	var wide := 520.0 if kinds.size() == 2 else 470.0
+	if D35Sprint.allowed():
+		kinds.append("super_sprint")
+	if D35Car.allowed():
+		kinds.append("super_car")
+	var wide := 520.0 if kinds.size() == 2 else 470.0 if kinds.size() == 3 else (1840.0 - 16.0 * (kinds.size() - 1)) / kinds.size() - 38.0
+	var many := kinds.size() > 3
+	if many:
+		h.add_theme_constant_override("separation", 16)
 	for kind: String in kinds:
-		var c := Color(1.0, 0.5, 0.15) if kind == "pack" else Color(0.2, 0.8, 1.0) if kind == "advanced" else Color(1.0, 0.2, 0.25)
+		var c := Color(1.0, 0.5, 0.15) if kind == "pack" else Color(0.2, 0.8, 1.0) if kind == "advanced" else Color(0.35, 0.55, 1.0) if kind == "super_sprint" else Color(1.0, 0.78, 0.2) if kind == "super_car" else Color(1.0, 0.2, 0.25)
 		var box := PanelContainer.new()
 		var st := StyleBoxFlat.new()
 		st.bg_color = Color(0.03, 0.05, 0.08, 0.97)
@@ -445,23 +481,23 @@ func _make_panel() -> void:
 		st.set_border_width_all(3)
 		st.corner_radius_top_left = 34
 		st.corner_radius_bottom_right = 34
-		st.set_content_margin_all(32 if wide > 500.0 else 26)
+		st.set_content_margin_all(32 if wide > 500.0 else 19 if many else 26)
 		box.add_theme_stylebox_override("panel", st)
 		h.add_child(box)
 		var w := VBoxContainer.new()
 		w.add_theme_constant_override("separation", 20)
 		box.add_child(w)
-		_line(w, _s("name_" + kind), 42 if wide > 500.0 else 38, c)
-		var t := _line(w, _s("about_pack_city" if kind == "pack" and walk.palace is D29City else "about_" + kind), 25, Color(0.85, 0.9, 0.95))
+		_line(w, _s("name_" + kind), 42 if wide > 500.0 else 27 if many else 38, c)
+		var t := _line(w, _s("about_pack_city" if kind == "pack" and walk.palace is D29City else "about_" + kind), 22 if many else 25, Color(0.85, 0.9, 0.95))
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		t.custom_minimum_size = Vector2(wide, 190)
-		var b := _press_button(w, 34, press.bind(kind))
+		t.custom_minimum_size = Vector2(wide, 290 if many else 190)
+		var b := _press_button(w, 24 if many else 34, press.bind(kind))
 		b.custom_minimum_size = Vector2(wide, 100)
 		_buttons[kind] = b
 		if D24Jet.trials():
-			var y := _press_button(w, 28, try_it.bind(kind) if kind != "katana" else Callable(self, "_fill"))
+			var y := _press_button(w, 20 if many else 28, try_it.bind(kind) if kind in ["pack", "advanced"] else Callable(self, "_fill"))
 			y.custom_minimum_size = Vector2(wide, 74)
-			if kind == "katana":     # (only so that the three are equally high)
+			if not kind in ["pack", "advanced"]:     # (only so that they all are equally high)
 				y.modulate.a = 0.0
 				y.disabled = true
 			else:

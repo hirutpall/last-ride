@@ -59,6 +59,7 @@ var gun: D22Pistol        # null = there is none
 var on_ladder := false   # (no light trails there)
 var climb: D22Climb      # the moves up the tower, some with the friends (null = none)
 var lift := 1.0           # Draft 24 (D24Jet): the boosters push him along when he runs
+var super_: D35Sprint      # Draft 35: SUPER SPRINT (null = the store does not sell it here)
 var fighting := false    # a shoot-out (D22Shootout): he does not bend low by himself
 
 var _back := 3.0
@@ -141,6 +142,7 @@ func begin(p: D22Palace, start: Vector3, look_yaw: float) -> void:
 	D22Moves.give(rig)
 	await D19Moves.prepare(rig, get_tree())
 	D19Moves.give(rig)
+	D35Moves.give(rig)
 	palace.shape_light(rig)
 	_build_ui()
 	parkour = D22Parkour.new()
@@ -165,7 +167,7 @@ func begin(p: D22Palace, start: Vector3, look_yaw: float) -> void:
 
 ## Draft 28: he only walks or stands: no fight, no ladder, no jump, no cover, no gun in front of his eye.
 func _calm() -> bool:
-	return ui != null and not (busy or fighting or flying or filmed or scoped or on_ladder or cover.on or gun and gun.aiming)
+	return ui != null and not (super_ and super_.on and super_.v > 0.0 or busy or fighting or flying or filmed or scoped or on_ladder or cover.on or gun and gun.aiming)
 
 
 ## Draft 28: something low before him: up on it without breaking his stride ([d28_over] step).
@@ -237,6 +239,8 @@ func _physics_process(delta: float) -> void:
 	if busy:
 		if fighting and _run.latch and _run.held and _run._touch == -1 and gun and (gun.rush and gun.rush.on or gun.env and gun.env.on or gun.disarm and gun.disarm.on):
 			_run.let_go()   # (after a kill he walks again, calm, until SPRINT is pressed anew)
+		return
+	if super_ and super_.step(delta):      # Draft 35: he goes by its rules
 		return
 	if gun and gun.aiming:
 		gun.step(delta, _wish())
@@ -373,7 +377,7 @@ func _step_walk(delta: float) -> void:
 	fast = run_on and _open and not fetching
 	quick = running and _open and not fetching
 	var calm := _p("sneak") if bent else _p("walk")
-	var want := (D22Parkour.speed() if quick else _p("sprint")) if running else calm
+	var want := (D22Parkour.speed() * D35Moves.f("open") if quick else _p("sprint")) if running else calm
 	if running:
 		want *= lift
 	if _by_stick and D28Stick.on():     # Draft 28: so far pushed, so quick ([d28_stick])
@@ -397,7 +401,7 @@ func _step_walk(delta: float) -> void:
 	if way.length() > 0.12:
 		var k := 1.0 - exp(-(9.0 if running else 11.0) * delta)
 		facing = Vector3.FORWARD.rotated(Vector3.UP, lerp_angle(atan2(-facing.x, -facing.z), atan2(-way.x, -way.z), k))
-		clip = ("pk/sprint" if fast or _speed > 6.0 else "hg/run") if running else "pal/creep" if bent else "walk"
+		clip = ("pk/sprint" if fast or _speed > 6.0 else D35Moves.jog()) if running else "pal/creep" if bent else "walk"
 	elif D28Posture.on() and ground and _speed > 0.3 and not fighting:      # Draft 28: he needs a step to stop
 		_speed = move_toward(_speed, 0.0, delta * maxf(D28Posture.f("stop"), _speed / 0.16))
 		brakes = true
@@ -463,7 +467,7 @@ func _step_walk(delta: float) -> void:
 			rig.play(clip)
 		elif rig.anim.assigned_animation != clip:  # (it plays once and stays)
 			rig.play(clip, 1.0, 0.3)
-	var pace: float = {"pk/sprint": 5.6, "hg/run": D21Moves.PACE["run"], "pal/creep": D22Moves.PACE["creep"], "walk": 1.4, "rush/fight_go": D22Rush.PACE["fight_go"], "rush/rush": D22Rush.PACE["rush"]}.get(clip, 0.0)
+	var pace: float = {"pk/sprint": D35Moves.f("sprint_pace"), D35Moves.jog(): D35Moves.jog_pace(), "pal/creep": D22Moves.PACE["creep"], "walk": 1.4, "rush/fight_go": D22Rush.PACE["fight_go"], "rush/rush": D22Rush.PACE["rush"]}.get(clip, 0.0)
 	rig.anim.speed_scale = maxf(_speed / pace, 0.4) if pace > 0.0 else 1.0
 	rig.position = at + Vector3.UP * _lifted
 	rig.rotation.y = atan2(-facing.x, -facing.z)
@@ -990,7 +994,7 @@ func _process(delta: float) -> void:
 	_up = lerpf(_up, cover.eye() if cover.on else _c("up_bent") if bent and not running and not busy else _c("up"), 1.0 - exp(-5.0 * delta))
 	var turn := Basis(Vector3.UP, yaw)
 	var up := lerpf(_up, gun.up(), aim) if gun else _up
-	_pivot = _pivot.lerp(at + Vector3.UP * up, 1.0 - exp(-_c("soft") * delta))
+	_pivot = _pivot.lerp(at + Vector3.UP * up, 1.0 - exp(-_c("soft") * (4.0 if super_ and super_.on else 1.0) * delta))
 	if aim > 0.0:  # (in slow motion too he is there in a third of a second)
 		_pivot.y = lerpf(_pivot.y, at.y + up, aim)
 	# From inside his own body outwards, so that it never starts behind a wall.
@@ -1038,7 +1042,7 @@ func _process(delta: float) -> void:
 		_fov = lerpf(_fov, _c("fast_fov") if flying else _c("fov") + D28View.fov_add(clampf(_speed / 6.5, 0.0, 1.0) if running else 0.0, bent or _speed > 0.3 and not running), 1.0 - exp(-D28View.f("fov_quick") * delta))
 	else:
 		_fov = lerpf(_fov, _c("fast_fov") if far or flying else _c("fov") + (_c("run_fov") if running else 0.0), 1.0 - exp(-4.0 * delta))
-	cam.fov = _fov - _pinch
+	cam.fov = _fov - _pinch + (super_.flash._k * D35Sprint.f("wide") if super_ else 0.0)
 	if aim > 0.0:
 		cam.fov = rad_to_deg(2.0 * atan(lerpf(tan(deg_to_rad(_fov / 2.0)), tan(deg_to_rad(gun.fov() / 2.0)), aim)))
 	_lights += delta

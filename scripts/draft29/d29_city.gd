@@ -984,6 +984,7 @@ func _near(c_: Dictionary) -> Dictionary:
 	var key: Vector2i = c_["key"]
 	var backs: Array = []
 	var g := {}
+	var juts: Array = []      # Draft 35: the balconies, [middle, along, out, half as wide]: D35Sprint runs up beside them
 	var signs := D29Shapes.new().paints({"kerb": Color(0.62, 0.61, 0.58, D24Boxes.ROOF), "pole": Color(0.5, 0.49, 0.46, D24Boxes.ROOF), "wire": Color(0.03, 0.03, 0.03, D24Boxes.PLAIN),
 		"box": Color(0.3, 0.33, 0.33, D24Boxes.TIN), "board": Color(0.12, 0.11, 0.1, D24Boxes.PLAIN), "roof": Color(0.5, 0.49, 0.46, D24Boxes.ROOF), "cloth": Color(0.8, 0.78, 0.7, D24Boxes.PLAIN)})
 	var add := func(piece: String, a: Vector3, way: Vector3, out: Vector3, y: float, along: float, up: float, deep: float, tint: Color) -> void:
@@ -1023,6 +1024,8 @@ func _near(c_: Dictionary) -> Dictionary:
 			var shops: bool = front and (h["k"] in ["shop", "glass"] or h["real"])
 			var mine: bool = h["k"] == "glass" or h["k"] == "flats" and front
 			var balcony := own.randi() % bays if front and own.randf() < 0.75 else -1
+			if balcony >= 0 and not mine:
+				juts.append([a + way * (balcony + 0.5) * w, way, out, w / 2])
 			for i in bays:
 				var c := a + way * i * w
 				if front and l > 2.0:
@@ -1049,7 +1052,7 @@ func _near(c_: Dictionary) -> Dictionary:
 	_street(signs, key, c_["rect"])
 	if sides:
 		sides.draw(signs, key)
-	return {"backs": _shell(backs)[0] if not backs.is_empty() else null, "kit": g, "signs": signs, "shade": _blocks(c_["houses"]) if D29Look.on() and pair("shadow") > 0.0 else null}
+	return {"backs": _shell(backs)[0] if not backs.is_empty() else null, "kit": g, "juts": juts, "signs": signs, "shade": _blocks(c_["houses"]) if D29Look.on() and pair("shadow") > 0.0 else null}
 
 
 ## Draft 29.6: what throws the shadow of the houses: plain blocks, a little smaller than they are (the walls of the kit have no
@@ -1297,6 +1300,7 @@ func _show(_k: Vector2i, c: Dictionary) -> void:
 	h.add_child((c["got"]["signs"] as D29Shapes).node(0.0, false))
 	if c["got"]["backs"]:
 		h.add_child(_far_mesh(c["got"]["backs"]))
+	c["juts"] = c["got"]["juts"]
 	c["got"] = {}
 	c["near"] = h
 	c["state"] = 2

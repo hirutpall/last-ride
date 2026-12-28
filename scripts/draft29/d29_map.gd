@@ -61,7 +61,7 @@ func begin(w: D22Walk, g: D24Garage) -> void:
 	add_child(_draw_on)
 	_font = _draw_on.get_theme_default_font()
 	_draw_on.draw.connect(_draw_small)
-	_round = ColorRect.new()
+	_round = D35Icon.Map.new()
 	_round.material = _mat
 	_round.show_behind_parent = true
 	_round.size = Vector2.ONE * _m("size")

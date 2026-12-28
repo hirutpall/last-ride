@@ -35,7 +35,7 @@ func make(what: String, c: Color) -> void:
 	colour = c
 	var own: Dictionary = Config.value("d29_drive", "kinds")
 	var kinds: Dictionary = Config.value("d24_car", "kinds")
-	spec = (kinds[SPARE.get(what, what)] as Dictionary).duplicate()
+	spec = D35Car.spec() if what == "super" else (kinds[SPARE.get(what, what)] as Dictionary).duplicate()
 	if own.has(what):
 		spec.merge(own[what], true)
 	name = what.capitalize()
@@ -47,6 +47,8 @@ func make(what: String, c: Color) -> void:
 	wall_min_slide_angle = 0.05
 	var size: Vector3 = spec["size"]
 	match what:
+		"super":      # Draft 35
+			_view = D35CarView.create()
 		"erick":
 			_view = MeshInstance3D.new()
 			_view.mesh = tomtom()
@@ -205,9 +207,11 @@ static func tomtom() -> Mesh:
 static var _rick := {}
 
 
-static func rickshaw(n: int) -> Mesh:
-	if _rick.has(n):
-		return _rick[n]
+## `whole` = false: without the cranks, they turn by themselves (Draft 35, D35Pedal).
+static func rickshaw(n: int, whole := true) -> Mesh:
+	var key := n if whole else n + 10
+	if _rick.has(key):
+		return _rick[key]
 	var cloth: Array = [[Color(0.16, 0.15, 0.42, 1), Color(0.75, 0.74, 0.7, 1)], [Color(0.1, 0.3, 0.52, 1), Color(0.82, 0.62, 0.14, 1)], [Color(0.68, 0.26, 0.08, 1), Color(0.12, 0.36, 0.2, 1)]][n]
 	var g := D29Shapes.new().paints({"red": Color(0.62, 0.06, 0.05, 1), "tube": Color(0.6, 0.05, 0.05, 1), "roof": cloth[0], "hem": cloth[1], "yellow": Color(0.88, 0.66, 0.1, 1), "green": Color(0.1, 0.4, 0.24, 1), "seat": Color(0.2, 0.06, 0.12, 1),
 		"tyre": Color(0.04, 0.04, 0.042, 1), "steel": Color(0.6, 0.62, 0.64, 1), "black": Color(0.05, 0.05, 0.06, 1), "wood": Color(0.36, 0.24, 0.15, 0.55)})
@@ -284,11 +288,17 @@ static func rickshaw(n: int) -> Mesh:
 		g.bar("steel", head + Vector3(s * 0.05, -0.1, -0.02), Vector3(s * 0.05, 0.34, -1.13), 0.025)
 		g.bar("steel", head + Vector3(0, 0.17, 0.03), head + Vector3(s * 0.24, 0.2, 0.06), 0.028)
 		g.bar("black", head + Vector3(s * 0.2, 0.2, 0.05), head + Vector3(s * 0.31, 0.19, 0.13), 0.036)
-		g.bar("steel", crank + Vector3(s * 0.06, 0, 0), crank + Vector3(s * 0.08, -0.15 * s, 0.05 * s), 0.02)
-		g.block("black", Vector3(0.1, 0.025, 0.09), crank + Vector3(s * 0.13, -0.15 * s, 0.05 * s))
+		if whole:
+			g.bar("steel", crank + Vector3(s * 0.06, 0, 0), crank + Vector3(s * 0.08, -0.15 * s, 0.05 * s), 0.02)
+			g.block("black", Vector3(0.1, 0.025, 0.09), crank + Vector3(s * 0.13, -0.15 * s, 0.05 * s))
 	g.block("black", Vector3(0.17, 0.06, 0.25), post + Vector3(0, 0.03, 0.01))
 	g.quad("steel", crank + Vector3(0.05, 0.09, -0.02), Vector3(0.05, 0.4, 0.78), Vector3(0.05, 0.38, 0.78), crank + Vector3(0.05, 0.07, -0.02), true)
 	g.quad("steel", crank + Vector3(0.05, -0.09, -0.02), Vector3(0.05, 0.31, 0.78), Vector3(0.05, 0.29, 0.78), crank + Vector3(0.05, -0.11, -0.02), true)
+	_rick[key] = _dressed(g)
+	return _rick[key]
+
+
+static func _dressed(g: D29Shapes) -> Mesh:
 	var m := g.node().mesh as ArrayMesh
 	var mat := ShaderMaterial.new()
 	if D29Look.town():
@@ -297,5 +307,15 @@ static func rickshaw(n: int) -> Mesh:
 		D27Place.dress(mat, "d24_town")
 	mat.set_shader_parameter("local", 1.0)
 	m.surface_set_material(0, mat)
-	_rick[n] = m
 	return m
+
+
+## Draft 35: the two cranks with their pedals, round their axle.
+static func cranks() -> Mesh:
+	if not _rick.has("cranks"):
+		var g := D29Shapes.new().paints({"steel": Color(0.6, 0.62, 0.64, 1), "black": Color(0.05, 0.05, 0.06, 1)})
+		for s: float in [-1.0, 1.0]:
+			g.bar("steel", Vector3(s * 0.06, 0, 0), Vector3(s * 0.08, -0.158 * s, 0), 0.02)
+			g.block("black", Vector3(0.1, 0.025, 0.09), Vector3(s * 0.13, -0.158 * s, 0))
+		_rick["cranks"] = _dressed(g)
+	return _rick["cranks"]

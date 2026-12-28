@@ -22,6 +22,9 @@ static func forget() -> void:
 		D22Tokens.add(D24Robotics.price(k))
 	if bool(value("katana", false)):
 		D22Tokens.add(D24Robotics.price("katana"))
+	for k: String in ["super_sprint", "super_car"]:      # Draft 35
+		if bool(value(k, false)):
+			D22Tokens.add(D24Robotics.price(k))
 	if FileAccess.file_exists(file):
 		DirAccess.remove_absolute(file)
 	var worth := D24Treasure.all_ids()

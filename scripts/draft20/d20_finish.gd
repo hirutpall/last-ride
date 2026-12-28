@@ -609,7 +609,6 @@ func fall_off(d: D4Driver, speed: Vector3) -> void:
 	var spot := d.rig.find_child("Blob", true, false) as Node3D
 	if spot:
 		spot.visible = false
-	AudioCues.play("driver_death", 0.9)
 
 
 ## Thrown off the roof with all his strength (D20Hurl): `speed` = (along `way`, up) in m/s when

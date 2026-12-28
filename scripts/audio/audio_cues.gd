@@ -102,6 +102,13 @@ const CUE_NAMES := [
 	"stick_swing_3", "stick_swing_4", "stick_swing_5", "stick_swing_6", "stick_swing_7", "stick_swing_8", "stick_swing_9", "strike_heavy_2",
 	"strike_heavy_3", "strike_heavy_4", "strike_heavy_5", "strike_heavy_6", "strike_light_2", "strike_light_3", "strike_light_4", "strike_light_5",
 	"strike_light_6", "wood_break_2", "wood_break_light",
+	# Draft 35: six more of each footstep.
+	"step_road_left_7", "step_road_left_8", "step_road_left_9", "step_road_left_10", "step_road_left_11", "step_road_left_12", "step_road_right_7", "step_road_right_8",
+	"step_road_right_9", "step_road_right_10", "step_road_right_11", "step_road_right_12", "step_concrete_left_7", "step_concrete_left_8", "step_concrete_left_9", "step_concrete_left_10",
+	"step_concrete_left_11", "step_concrete_left_12", "step_concrete_right_7", "step_concrete_right_8", "step_concrete_right_9", "step_concrete_right_10", "step_concrete_right_11", "step_concrete_right_12",
+	"step_wood_left_7", "step_wood_left_8", "step_wood_left_9", "step_wood_left_10", "step_wood_left_11", "step_wood_left_12", "step_wood_right_7", "step_wood_right_8",
+	"step_wood_right_9", "step_wood_right_10", "step_wood_right_11", "step_wood_right_12", "step_gravel_left_7", "step_gravel_left_8", "step_gravel_left_9", "step_gravel_left_10",
+	"step_gravel_left_11", "step_gravel_left_12", "step_gravel_right_7", "step_gravel_right_8", "step_gravel_right_9", "step_gravel_right_10", "step_gravel_right_11", "step_gravel_right_12",
 ]
 ## Draft 34: cues with several versions (name, name_2, name_3 ...): play and stream_of take one at random, never the same twice in
 ## a row. Only what stands here: other names that end in a number are cues of their own.
@@ -110,9 +117,9 @@ const GROUPS := {
 	"heavy_swing": 6, "strike_light": 6, "strike_heavy": 6, "npc_hit": 6, "player_hit": 6,
 	"heavy_hit": 6, "knockdown": 6, "blade_swing": 4, "katana_swing": 4, "wood_break": 2,
 	"blade_spin": 3, "player_hurt": 12, "player_death": 3, "driver_hurt": 12, "enemy_down_groan": 8,
-	"driver_death": 8, "grab_grunt": 6, "driver_yell": 4, "step_road_left": 6, "step_road_right": 6,
-	"step_concrete_left": 6, "step_concrete_right": 6, "step_wood_left": 6, "step_wood_right": 6, "step_gravel_left": 6,
-	"step_gravel_right": 6, "step_scuff_concrete": 4, "step_scuff_wood": 4, "step_scuff_gravel": 4, "step_land_gravel": 4,
+	"driver_death": 8, "grab_grunt": 6, "driver_yell": 4, "step_road_left": 12, "step_road_right": 12,
+	"step_concrete_left": 12, "step_concrete_right": 12, "step_wood_left": 12, "step_wood_right": 12, "step_gravel_left": 12,
+	"step_gravel_right": 12, "step_scuff_concrete": 4, "step_scuff_wood": 4, "step_scuff_gravel": 4, "step_land_gravel": 4,
 }
 ## Cues that repeat until stopped.
 const LOOPING_CUES := ["engine_rev", "sc_loop", "sc_eng_low", "sc_eng_mid", "sc_eng_high", "sc_eng_off", "sc_turbo", "sc_wind", "sc_road", "sc_skid", "sc_scrape", "sc_nitro_loop", "sc_gust", "player_low_health", "police_siren", "rain_loop", "intro_drone", "intro_heartbeat",
@@ -133,7 +140,7 @@ var quiet_text := ""      # this one makes no sound (the name of a room)
 var pinged := 0           # tests
 var _gore_at := -1000000
 var popped := 0           # tests
-var _picked := {}          # group -> the number of the version played last
+var _picked := {}          # group -> the numbers of the versions played last
 var _db := {}              # cue -> its volume from set_volume_db
 var _ducked := 0.0         # dB the SFX bus is down now
 var heard := {}            # tests: file -> how often
@@ -215,15 +222,27 @@ func _duck(delta: float) -> void:
 	_ducked = now
 
 
-## One version of the cue: at random, not the one of last time.
+## Draft 35: the voices of hurt men never sound lower than they were recorded, whoever asks for it.
+const NOT_LOWER := ["driver_hurt", "enemy_down_groan"]
+
+
+func lowest(cue_name: String) -> float:
+	return 1.0 if NOT_LOWER.has(cue_name) else 0.0
+
+
+## One version of the cue: at random, none of the last three (small groups: not the one of last time).
 func _version(cue_name: String) -> String:
 	if not GROUPS.has(cue_name):
 		return cue_name
 	var n: int = GROUPS[cue_name]
 	var i := randi_range(1, n)
-	if n > 1 and i == int(_picked.get(cue_name, 0)):
-		i = wrapi(i + randi_range(1, n - 1), 1, n + 1)
-	_picked[cue_name] = i
+	var last: Array = _picked.get(cue_name, [])
+	while n > 1 and last.has(i):
+		i = wrapi(i + 1, 1, n + 1) if randf() < 0.5 else randi_range(1, n)
+	last.append(i)
+	if last.size() > (3 if n > 5 else 1):
+		last.pop_front()
+	_picked[cue_name] = last
 	return cue_name if i == 1 else "%s_%d" % [cue_name, i]
 
 
@@ -264,7 +283,7 @@ func play(cue_name: String, pitch: float = 1.0, db: float = 0.0) -> void:
 		return
 	heard[file] = int(heard.get(file, 0)) + 1
 	player.volume_db = float(_db.get(cue_name, 0.0)) + trim_of(cue_name) + db
-	player.pitch_scale = pitch
+	player.pitch_scale = maxf(pitch, lowest(cue_name))
 	player.play()
 
 

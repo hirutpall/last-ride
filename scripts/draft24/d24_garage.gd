@@ -16,6 +16,7 @@ var people: D24People
 var cars: Array[D24Car] = []
 var town: Array[D24Car] = []      # driven by townspeople
 var driving: D24Car = null
+var super_: D35Car                # Draft 35: the SUPER CAR of JETPACK ROBOTICS (null = not sold here)
 var stick := Vector2.ZERO         # tests
 var hand := false                 # tests
 var ui: CanvasLayer
@@ -348,7 +349,7 @@ func _motor(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if walk == null or walk.ui == null:
 		return
-	_step_town(delta)
+	_step_town(delta * D35Sprint.world)
 	_motor(delta)
 	if driving == null:
 		return
@@ -364,6 +365,9 @@ func _physics_process(delta: float) -> void:
 		gas = 1.0
 	if _brake.held:
 		gas = -1.0
+	gas = _own_gas(c, gas, delta)
+	if super_:      # Draft 35: the nitro of the SUPER CAR
+		gas = super_.step(c, gas, delta)
 	c.drive(delta, gas, clampf(v.x * 1.15, -1.0, 1.0), brake)
 	walk.at = c.position
 	walk._fall_from = -INF
@@ -377,6 +381,11 @@ func _physics_process(delta: float) -> void:
 			AudioCues.set_volume_db("sc_skid", -10.0)
 	elif AudioCues.is_playing("sc_skid"):
 		AudioCues.stop("sc_skid")
+
+
+## Draft 35: a vehicle that is not driven with gas (D29Drive: the cycle rickshaw).
+func _own_gas(_c: D24Car, gas: float, _delta: float) -> float:
+	return gas
 
 
 func _seat_all(c: D24Car) -> void:

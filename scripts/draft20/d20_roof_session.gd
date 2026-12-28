@@ -14,6 +14,7 @@ var help: D28RoofHelp     # Draft 28: a friend on his knee who waits for Player 
 var rage: D20Rage
 var team: D20Team
 var gags: D20Taunt
+var flurry: D35Flurry      # Draft 35 (null: he does not own SUPER SPRINT)
 
 
 func start_roof(r: D20Roof, player_at: Vector3, look_at_: Vector3) -> void:
@@ -109,6 +110,10 @@ func start_roof(r: D20Roof, player_at: Vector3, look_at_: Vector3) -> void:
 		gags = D20Taunt.new()
 		add_child(gags)
 		gags.watch(self)
+	if D35Flurry.on(roof):      # Draft 35: the quick punches of SUPER SPRINT
+		flurry = D35Flurry.new()
+		add_child(flurry)
+		flurry.watch(self)
 	player.watch_near = D20Roof._f("watch_near")
 	running = true
 
