@@ -40,6 +40,15 @@ func shape_light(who: Node) -> void:
 	_rig = who
 
 
+## Draft 34 (D34Steps): floors and the paved yard; the boards of the stage and the balcony stairs; the field; earth round it.
+func ground_kind(p: Vector3) -> String:
+	if p.z < -66.0 and p.z > -84.0 and (p.x < -45.9 and p.x > -55.0 and p.y > 0.12 or p.z < -82.3 and p.x < -27.0 and p.x > -33.3 and p.y > 0.12):
+		return "wood"
+	if is_in(p) or p.y > 0.3 or p.x > -29.0 and p.x < 30.0 and p.z > 0.0 and p.z < 13.0 or p.x > -16.0 and p.x < 18.0 and p.z < -20.9 and p.z > -24.0:
+		return "concrete"
+	return "grass" if p.x > -97.0 and p.x < -37.0 and p.z < -8.0 and p.z > -62.0 else "gravel"
+
+
 ## He is under a roof, between walls: the sun lets go of him, the lamps take him.
 static func is_in(p: Vector3) -> bool:
 	if p.x < -19.0 and p.x > -55.0 and p.z < -66.0 and p.z > -84.0:

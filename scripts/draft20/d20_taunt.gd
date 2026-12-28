@@ -288,9 +288,11 @@ func _physics_process(delta: float) -> void:
 		mid.origin += mid.basis.z * 0.3
 		_swish.draw(mid, 0.8, delta)
 	_whir -= delta
-	if _whir <= 0.0:
+	if _whir <= 0.0 and _is_stick:
 		_whir = 0.12
-		AudioCues.play("stick_swing" if _is_stick else "blade_swing", randf_range(1.15, 1.35))
+		AudioCues.play("stick_swing", randf_range(1.15, 1.35))
+	elif not _is_stick and not AudioCues.is_playing("blade_spin"):      # Draft 34: the turning machete, as in D20Throw
+		AudioCues.play("blade_spin")
 	if not _hand_up and (player.rig.current() == "" or _clock > (1.0 if _is_stick else 0.7)):
 		player._play_loop("fight_idle")
 	if k >= 1.0:
@@ -360,6 +362,8 @@ func _caught() -> void:
 
 
 func _gone() -> void:
+	if not _is_stick:
+		AudioCues.stop("blade_spin")
 	for n: Node in [_model, _swish]:
 		if is_instance_valid(n):
 			n.queue_free()

@@ -263,6 +263,8 @@ func _build_ui() -> void:
 		items.append([str(D27Graphics.c("button")), _open_settings])  # Draft 27: graphics (the street lights too), cheats
 	elif D18StreetLights.on():
 		items.append([D18StreetLights.button_text(), D18StreetLights.next_level])  # Draft 18
+	if D34Credits.on():
+		items.append([str(Config.value("d34_credits", "title")), _open_credits])  # Draft 34
 	if not items.is_empty():
 		var half := minf(160.0 + 45.0 * items.size(), 520.0)
 		_pause_panel.offset_left = -260.0  # (offsets: it is already on screen)
@@ -333,6 +335,9 @@ func toggle_pause() -> void:
 		return
 	if is_instance_valid(_settings):  # Draft 27: and the SETTINGS page
 		_close_settings()
+		return
+	if is_instance_valid(_credits):  # Draft 34: and the CREDITS page
+		_close_credits()
 		return
 	if is_instance_valid(_gore):  # Draft 15: and the GORE page
 		_close_gore()
@@ -485,6 +490,29 @@ func _close_gore() -> void:
 var _settings: D27Settings
 
 ## Draft 27: graphics and cheats.
+func _open_credits() -> void:
+	if is_instance_valid(_credits):
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 110
+	layer.name = "CreditsLayer"
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	_credits = D34Credits.new()
+	layer.add_child(_credits)
+	_pause_panel.visible = false
+	_credits.back_pressed.connect(_close_credits)
+
+
+func _close_credits() -> void:
+	_credits.get_parent().queue_free()
+	_credits = null
+	_pause_panel.visible = get_tree().paused
+
+
+var _credits: D34Credits
+
+
 func _open_settings() -> void:
 	if is_instance_valid(_settings):
 		return

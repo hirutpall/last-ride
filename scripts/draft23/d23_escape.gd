@@ -613,7 +613,7 @@ func _felt(kind: String, power: float) -> void:
 		"cloth":
 			bump(power, here, 0.9)
 			AudioCues.play("cloth_change", 0.6)
-			AudioCues.play("wood_break", 0.8)
+			AudioCues.play("wood_break_light", 0.8)
 			AudioCues.play("hit_cloth", 0.7)
 			rush.chips(here, "wood", 0.7)
 		"kick":
@@ -642,7 +642,7 @@ func _felt(kind: String, power: float) -> void:
 func _crash_door() -> void:
 	bump(1.1, at("p") + v(0, 0.4, -1.4), 1.0)
 	AudioCues.play("door_slam", 0.7)
-	AudioCues.play("wood_break", 0.85)
+	AudioCues.play("door_break", 0.85)
 	rush.chips(at("p") + v(0, 1.2, -1.6), "wood", 1.0)
 
 
@@ -1172,7 +1172,7 @@ func _beats() -> Array:
 			[ta + 0.74, "", [v(5.6, YL + 0.5, -530.4), v(0.2, YL + 4.4, -524.2), 74, 6], [v(4.9, YL + 0.6, -531.0), v(0.2, YL + 0.5, -526.6), 62, 0]]],
 		"fx": [[ta, ta + 1.4, 0.8, 0.9]],
 		"slow": [[ta + 0.12, ta + 0.6, 0.3], [ta + 0.92, ta + 1.1, 0.35]],
-		"do": [[0.4, cue("grab_grunt", 0.75)], [1.3, cue("grab_grunt", 0.65)], [HURT, line("shoot")], [ta + 0.36, cue("fin_punch_crunch", 0.8)], [ta + 0.42, cue("wood_break", 0.9)], [ta + 1.48, _down("g1", "knockdown")], [ta + 1.54, _down("g3", "knockdown")]],
+		"do": [[0.4, cue("grab_grunt", 0.75)], [1.3, cue("grab_grunt", 0.65)], [HURT, line("shoot")], [ta + 0.36, cue("fin_punch_crunch", 0.8)], [ta + 0.42, cue("wood_break_light", 0.9)], [ta + 1.48, _down("g1", "knockdown")], [ta + 1.54, _down("g3", "knockdown")]],
 		"each": func(t_: float) -> void:  # each of them hangs over the shoulder of him who has him round the chest
 			for i in 4:
 				var c_: float = ta + 0.36 + [0.3, 0.12, 0.0, 0.22][i] * 0.5

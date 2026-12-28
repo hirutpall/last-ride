@@ -53,6 +53,13 @@ func outside(p: Vector3) -> bool:
 	return true
 
 
+## Draft 34 (D34Steps): what one walks on at `p` (wooden things say so themselves).
+func ground_kind(p: Vector3) -> String:
+	if p.y > 0.4 or D22Plan.AREA.has_point(Vector2(p.x, p.z)):
+		return "concrete"
+	return "grass" if Vector2(p.x / 138.0, p.z / 116.0).length() < 0.92 else "gravel"
+
+
 ## Where he comes in: no guard stands near it (D22Watch._add).
 func start() -> Vector3:
 	return D22Plan.START
@@ -171,6 +178,8 @@ func _box(mat: String, a: Vector3, b: Vector3, show := "in", hard := true, basis
 	s.size = size
 	c.shape = s
 	c.transform = Transform3D(basis, mid)
+	if mat.begins_with("wood") or mat.begins_with("crate"):
+		c.set_meta("wood", true)      # Draft 34 (D34Steps)
 	_body.add_child(c)
 	if basis != Basis():
 		return
@@ -328,6 +337,8 @@ func _break(kind: String, at: Vector3, s: Vector3) -> void:
 	b.size = s
 	c.shape = b
 	c.position = at + Vector3.UP * s.y / 2
+	if kind == "crate":
+		c.set_meta("wood", true)
 	_loose.add_child(c)
 	boxes += 1
 	breaks.append({"kind": kind, "at": at, "size": s, "level": D22Routes.level_of(at.y + 0.3), "shape": c, "hits": 0, "whole": true, "n": 0})

@@ -353,8 +353,8 @@ func start() -> void:
 		D24Save.put("jets_tried", had)
 	_keep_finger.call_deferred()
 	_play("rise" if running else "load", 1.0)
-	AudioCues.play("sc_nitro_start", 0.8 if kind == "advanced" else 1.05)
-	AudioCues.play("sc_nitro_loop", 0.7)
+	AudioCues.play("jet_start", 0.8 if kind == "advanced" else 1.05)
+	AudioCues.play("jet_loop", 0.7)
 	AudioCues.play("sc_wind", 0.6)
 	_sound()
 	if running:                      # out of the run: straight up and ahead
@@ -503,7 +503,7 @@ func _stop(p: Vector3) -> void:
 	ui.visible = false
 	_end_show()
 	D17GameSpeed.clear("d24_jet")
-	for cue: String in ["sc_nitro_loop", "sc_wind", "sc_eng_low"]:
+	for cue: String in ["jet_loop", "sc_wind", "sc_eng_low"]:
 		AudioCues.stop(cue)
 	walk.ui.visible = true
 	walk.filmed = false
@@ -610,7 +610,7 @@ func _fly(delta: float) -> void:
 	if boosting and not _was_boost:
 		_begin_boost()
 	elif not boosting and _was_boost and v.length() > f("hover") * 1.3:
-		AudioCues.play("sc_nitro_end", 0.9)
+		AudioCues.play("jet_end", 0.9)
 		_shake = 0.7
 	_was_boost = boosting
 	if trick != "":
@@ -668,7 +668,7 @@ func _begin_boost() -> void:
 		rush.wave(_middle(), 5.0)
 	v += dir * f("top") * f("shove")
 	_shake = 1.0
-	AudioCues.play("sc_nitro_start", 0.75 if kind == "advanced" else 1.0)
+	AudioCues.play("jet_start", 0.75 if kind == "advanced" else 1.0)
 	AudioCues.play("dash_whoosh", 0.6)
 
 
@@ -857,6 +857,8 @@ func _touch_down(hard: bool) -> void:
 	v = Vector3.ZERO
 	dir = Basis(Vector3.UP, walk.yaw) * Vector3.FORWARD
 	_q = Quaternion(Basis(Vector3.UP, walk.yaw))
+	AudioCues.play("jet_end")      # Draft 34: the engines go out
+	D34Steps.land(walk.at, 12.0 if hard else 0.0)
 	if not hard:
 		_play("load", -1.0)
 		walk.rig.anim.play("jet/load", 0.12, 1.4)
@@ -982,7 +984,7 @@ func _start_trick(what: String, secs: float) -> void:
 	fire.ring(_middle(), dir if boosting else Vector3.UP, f("ring") * 0.8, 0.4)
 	rush.hit(0.45)
 	AudioCues.play("dash_whoosh", 0.8)
-	AudioCues.play("sc_nitro_start", 1.2)
+	AudioCues.play("jet_start", 1.2)
 	var side := Basis(Vector3.UP, walk.yaw).x
 	match what:
 		"barrel_r", "barrel_l":
@@ -1197,8 +1199,8 @@ func _dust(delta: float) -> void:
 
 func _sound() -> void:
 	var fast := clampf(v.length() / f("top"), 0.0, 1.2)
-	AudioCues.set_pitch("sc_nitro_loop", (0.55 if kind == "advanced" else 0.85) + 0.35 * _thrust + 0.25 * fast)
-	AudioCues.set_volume_db("sc_nitro_loop", lerpf(-16.0, -5.0, clampf(_thrust, 0.0, 1.0)))
+	AudioCues.set_pitch("jet_loop", (0.55 if kind == "advanced" else 0.85) + 0.35 * _thrust + 0.25 * fast)
+	AudioCues.set_volume_db("jet_loop", lerpf(-16.0, -5.0, clampf(_thrust, 0.0, 1.0)))
 	AudioCues.set_pitch("sc_wind", 0.5 + 0.8 * fast)
 	AudioCues.set_volume_db("sc_wind", lerpf(-26.0, -4.0, minf(fast, 1.0)))
 
@@ -1349,7 +1351,7 @@ func _splat(at: Vector3, n: Vector3) -> void:
 	_end_show()
 	ui.visible = false
 	_alarm.visible = false
-	for cue: String in ["sc_nitro_loop", "sc_wind"]:
+	for cue: String in ["jet_loop", "sc_wind"]:
 		AudioCues.stop(cue)
 	print("[D24Jet] head first into the ground at %d km/h (d24_jet.gd _splat; [d24_jet] deadly_speed, deadly_nose)" % roundi(speed * 3.6))
 	AudioCues.play("car_crash_1", 0.8)
@@ -1635,7 +1637,7 @@ func _step_trial(delta: float) -> void:
 		var name_ := D24Robotics._s("name_" + trial)
 		var cost := D24Robotics.price(trial)
 		wear("")
-		AudioCues.play("sc_nitro_end", 0.7)
+		AudioCues.play("jet_end", 0.7)
 		watch.sniper.say(str(Config.value("d28_jet", "trial_over")) % [name_, cost])
 		print("[D24Jet] the trial is over (d24_jet.gd _step_trial; [d28_jet])")
 		return
@@ -1704,5 +1706,5 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _exit_tree() -> void:
 	D17GameSpeed.clear("d24_jet")
-	for cue: String in ["sc_nitro_loop", "sc_wind"]:
+	for cue: String in ["jet_loop", "sc_wind"]:
 		AudioCues.stop(cue)

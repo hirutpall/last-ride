@@ -461,7 +461,9 @@ func loop_for(clip: String) -> String:
 
 
 func _swing() -> void:
-	if armed():
+	if armed() and katana:      # Draft 34
+		AudioCues.play("katana_swing", randf_range(0.95, 1.05) * (0.92 if player._heavy else 1.0))
+	elif armed():
 		AudioCues.play("blade_swing" if kind == "machete" else "stick_swing", randf_range(0.85, 1.2) * (0.8 if player._heavy else 1.0))
 
 

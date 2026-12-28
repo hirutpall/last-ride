@@ -78,6 +78,8 @@ var _fov := 50.0
 var _fall_from := -INF  # height where he left the ground
 var _air := 0.0
 var _noise := 0.0
+var feet := D34Steps.Feet.new()      # Draft 34: when one of his feet comes down
+var _scuffed := 0.0
 var _untouched := 9.0
 var _look_for := 0.0
 var _straight := 0.0    # seconds he runs straight on at full speed
@@ -149,6 +151,8 @@ func begin(p: D22Palace, start: Vector3, look_yaw: float) -> void:
 	cover = D22Cover.new()
 	add_child(cover)
 	cover.begin(self)
+	D34Steps.ground = palace
+	D34Steps.walker = self
 	if palace.lake:
 		dive = D22Dive.new()
 		add_child(dive)
@@ -384,6 +388,11 @@ func _step_walk(delta: float) -> void:
 	else:
 		_speed = move_toward(_speed, goal, delta * (16.0 if quick else 14.0))
 	var brakes := false
+	_scuffed -= delta
+	var sharp := ground and _speed > 3.0 and _air == 0.0 and (way.length() < 0.12 or way.normalized().dot(facing) < -0.2)
+	if sharp and _scuffed <= 0.0 and D34Steps.on():      # Draft 34: a sharp stop or turn
+		_scuffed = 0.9
+		D34Steps.scuff(at)
 	var clip := "pal/low" if bent else "idle"
 	if way.length() > 0.12:
 		var k := 1.0 - exp(-(9.0 if running else 11.0) * delta)
@@ -438,8 +447,13 @@ func _step_walk(delta: float) -> void:
 		facing = Vector3.FORWARD.rotated(Vector3.UP, gun.blind_yaw())
 	if _air > 0.15:
 		clip = "pk/leap"
-	_noise -= Vector2(at.x - before.x, at.z - before.z).length()
-	if not bent and _noise <= 0.0 and _air == 0.0 and _speed > 0.5:
+	var went := Vector2(at.x - before.x, at.z - before.z).length()
+	_noise -= went
+	if D34Steps.on():
+		var side := feet.seen(rig, went, delta) if _speed > 0.4 and _air == 0.0 else -1
+		if side >= 0 and not bent:
+			D34Steps.step(D34Steps.under(at), side, running)
+	elif not bent and _noise <= 0.0 and _air == 0.0 and _speed > 0.5:
 		_noise = 1.9 if quick else 1.15 if running else 0.78
 		step_sound(1.12 if quick else 1.0)
 	if fighting and gun and gun.rush and not gun.bare():
@@ -489,6 +503,9 @@ func _mind_the_edge(go: Vector3) -> Vector3:
 
 ## Low and dull ([d22_walk] step_pitch: lower = deeper).
 static func step_sound(more := 1.0) -> void:
+	if D34Steps.on():
+		D34Steps.any(Vector3.INF, 1.0, more > 1.05)
+		return
 	AudioCues.play("footstep", _w("step_pitch") * more * randf_range(0.94, 1.06))
 
 
@@ -499,6 +516,7 @@ func _land(fallen: float) -> void:
 	_punch.hit(1.0 if hard else 0.6)
 	rig.anim.speed_scale = 1.0
 	AudioCues.play("pk_land_heavy" if hard else "pk_roll", randf_range(0.93, 1.06))
+	D34Steps.land(at, sqrt(2.0 * GRAVITY * fallen))
 	noise.emit(at, _w("land_heard") * (1.6 if hard else 1.0))
 	rig.play("pk/roll", 1.15, 0.0)
 	await _glide(at + facing * _room(at, facing, 2.6), 0.75, 0.0)
@@ -725,6 +743,7 @@ static func _airborne(a: Vector3, b: Vector3) -> float:
 func touch_down(speed: float) -> void:
 	D22Legs.of(self).take(speed)
 	jolt(clampf(speed * 0.02, 0.0, 0.16))
+	D34Steps.land(at, speed)
 
 
 # --- the moves ----------------------------------------------------------------------------------------------------

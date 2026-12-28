@@ -71,6 +71,7 @@ var _ring: Ring
 var _gap: Label
 var _hint: Label
 var _step_way := 0.0
+var _feet := D34Steps.Feet.new()
 var _edge_s := 0.0  # where he missed the jump
 var _idle := 0.0  # seconds without RUN
 var _yell := 4.0
@@ -618,7 +619,12 @@ func _step_play(delta: float) -> void:
 		return
 	if player.v > 2.0 and not player.busy():
 		_step_way += player.v * delta
-		if _step_way > 1.5:
+		if D34Steps.on():      # Draft 34: when a foot comes down
+			_step_way = 0.0
+			var side := _feet.seen(player.rig, player.v * delta, delta)
+			if side >= 0:
+				D34Steps.step(_surface(), side, true, 1.0, D34Steps.f("roof_db"))
+		elif _step_way > 1.5:
 			_step_way = 0.0
 			AudioCues.play("footstep", randf_range(0.9, 1.1))
 	if running:
@@ -977,7 +983,14 @@ func _player_phase(m: Dictionary) -> void:
 		_set_state("missed")
 
 
+## Draft 34: what he runs on.
+func _surface() -> String:
+	return {"scaffold": "wood", "alley": "road", "site": "gravel", "yard": "gravel"}.get(str(D19Course.floor_of(player.p).get("name", "")), "concrete")
+
+
 func _player_landed(hard: bool) -> void:
+	if hard and D34Steps.on() and _surface() == "gravel":
+		AudioCues.play("step_land_gravel", 1.0, D34Steps.f("land_db"))
 	if _run_cam:
 		_run_cam.landed(hard)
 	_hit = 1.0 if hard else 0.55

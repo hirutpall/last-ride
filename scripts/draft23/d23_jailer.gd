@@ -509,7 +509,7 @@ func _beats() -> Array:
 			[2.74, "p", [v(0.5, 1.2, 2.9), v(0, 0.7, -5), 68, 4], [v(0.2, 1.3, 2.9), v(0, 0.7, -5), 70, 0]]],
 		"slow": [[0.6, 0.82, 0.35], [2.44, 2.64, 0.45]],
 		"do": [[0.05, line("guards")], [0.1, _burst("g1", 0.3)], [0.25, _burst("g2", 0.1)], [0.38, func() -> void: bump(0.5, at("p"), 0.8); AudioCues.play("dash_whoosh"); rush.chips(at("p"), "stone", 0.7)], [0.55, _burst("g1", 0.5)], [0.85, _burst("g2", 0.9)], [1.1, func() -> void: bump(1.4, v(0.1, 0, edge), 0.9); AudioCues.play("pk_catch"); AudioCues.play("pk_land_heavy", 0.9); AudioCues.play("grab_grunt", 0.85); rush.chips(v(0.1, -0.1, edge + 0.2), "stone", 0.8, true)],
-			[1.3, _burst("g2", 0.2)], [1.6, _burst("g1", 0.4)], [1.95, land(0.6, "pk_land")], [2.1, _burst("g1", 0.6)], [2.36, cue("heavy_swing")], [2.5, cue("pk_roll")], [2.66, func() -> void: bump(1.0, v(1.3, 1.2, -76.6), 0.7); AudioCues.play("wood_break"); rush.chips(v(1.2, 1.3, -76.6), "wood", 1.0)]],
+			[1.3, _burst("g2", 0.2)], [1.6, _burst("g1", 0.4)], [1.95, land(0.6, "pk_land")], [2.1, _burst("g1", 0.6)], [2.36, cue("heavy_swing")], [2.5, cue("pk_roll")], [2.66, func() -> void: bump(1.0, v(1.3, 1.2, -76.6), 0.7); AudioCues.play("wood_break_light"); rush.chips(v(1.2, 1.3, -76.6), "wood", 1.0)]],
 		"ask": [0.15, "JUMP", 2.0]})
 
 	# 6. The second gate comes down link by link: SLIDE, low on the floor. Behind him it falls.
@@ -538,7 +538,7 @@ func _beats() -> Array:
 			[0.44, "p", [v(0.5, 1.6, 2.9), v(0, 0.3, -6), 76, 0], [v(-0.6, 2.0, 2.5), v(0, 0.6, -6), 72, -8]],
 			[0.92, "", [v(-6.4, 2.2, -111.5), v(0, 2.7, -106.5), 62, 4], [v(-6.1, 2.1, -112), v(0, 2.6, -107.2), 54, -2]]],
 		"slow": [[0.66, 0.92, 0.35]],
-		"do": [[0.28, func() -> void: bump(0.5, at("p"), 0.6); AudioCues.play("pk_step", 0.8)], [0.44, func() -> void: bump(0.6, at("p"), 0.7); AudioCues.play("dash_whoosh", 0.8); AudioCues.play("wood_break", 1.5); rush.chips(at("p"), "wood", 0.6)], [1.18, func() -> void: bump(1.2); AudioCues.play("pk_catch"); AudioCues.play("grab_grunt", 0.8)], [1.22, snd("chain", 0.8)]],
+		"do": [[0.28, func() -> void: bump(0.5, at("p"), 0.6); AudioCues.play("pk_step", 0.8)], [0.44, func() -> void: bump(0.6, at("p"), 0.7); AudioCues.play("dash_whoosh", 0.8); AudioCues.play("wood_break_light", 1.5); rush.chips(at("p"), "wood", 0.6)], [1.18, func() -> void: bump(1.2); AudioCues.play("pk_catch"); AudioCues.play("grab_grunt", 0.8)], [1.22, snd("chain", 0.8)]],
 		"each": func(t_: float) -> void:
 			if t_ > 1.22:
 				_on_chandelier(t_ - 1.22),
@@ -554,7 +554,7 @@ func _beats() -> Array:
 			[2.1, "p", [v(0.9, 1.9, -2.2), v(0, 1.0, 2.5), 56], [v(0.7, 1.75, -2.0), v(0, 0.8, 4), 52]]],
 		"fx": [[0.0, 0.85, 0.7, 0.8]],
 		"slow": [[0.98, 1.24, 0.35]],
-		"do": [[0.1, snd("chain", 0.8)], [0.87, func() -> void: bump(0.4); AudioCues.play("dash_whoosh"); AudioCues.play("heavy_swing", 0.6)], [1.6, func() -> void: bump(1.3, v(0, beam, -118.0), 0.8); AudioCues.play("pk_land_heavy"); AudioCues.play("wood_break", 0.8); rush.chips(v(0, beam - 0.2, -118), "wood", 0.5, true)], [2.2, cue("spark_zap", 1.6)]],
+		"do": [[0.1, snd("chain", 0.8)], [0.87, func() -> void: bump(0.4); AudioCues.play("dash_whoosh"); AudioCues.play("heavy_swing", 0.6)], [1.6, func() -> void: bump(1.3, v(0, beam, -118.0), 0.8); AudioCues.play("pk_land_heavy"); AudioCues.play("wood_break_light", 0.8); rush.chips(v(0, beam - 0.2, -118), "wood", 0.5, true)], [2.2, cue("spark_zap", 1.6)]],
 		"each": func(t_: float) -> void:
 			if t_ < 0.85:
 				_on_chandelier(t_ + 0.4)
@@ -609,7 +609,7 @@ func _beats() -> Array:
 			[0.93, "", [v(0.95, LOW + 0.75, -142.2), v(0, LOW + 1.15, -137), 60], [v(0.9, LOW + 0.7, -142.4), v(0, LOW + 1.15, -137), 54]],
 			[1.75, "p", [v(-0.75, 1.75, 2.0), v(0, 1.1, -6), 54], [v(-0.6, 1.7, 1.6), v(0, 1.15, -6), 48]]],
 		"slow": [[0.8, 1.2, 0.4]],
-		"do": [[0.92, func() -> void: bump(1.7, v(0, LOW + 0.9, -137.2), 1.3, 3.0); AudioCues.play("wood_break", 0.8); AudioCues.play("heavy_hit", 0.8); AudioCues.play("door_slam", 0.6); rush.chips(v(0, LOW + 1.2, -137.2), "wood", 1.3)], [1.5, func() -> void: bump(1.0, v(0.5, LOW, -140.4), 1.3); AudioCues.play("door_slam", 0.7)], [2.0, func() -> void: sounds.play("keys", 0.8); AudioCues.play("intro_heartbeat")]],
+		"do": [[0.92, func() -> void: bump(1.7, v(0, LOW + 0.9, -137.2), 1.3, 3.0); AudioCues.play("door_break", 0.8); AudioCues.play("heavy_hit", 0.8); AudioCues.play("door_slam", 0.6); rush.chips(v(0, LOW + 1.2, -137.2), "wood", 1.3)], [1.5, func() -> void: bump(1.0, v(0.5, LOW, -140.4), 1.3); AudioCues.play("door_slam", 0.7)], [2.0, func() -> void: sounds.play("keys", 0.8); AudioCues.play("intro_heartbeat")]],
 		"each": func(t_: float) -> void:
 			place.door(clampf((t_ - 0.9) / 0.6, 0, 1))
 			_choke(),

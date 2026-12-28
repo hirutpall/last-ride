@@ -386,7 +386,7 @@ func slash() -> void:
 			walk.rig.play(clip, pace, 0.0)
 		if n < blows.size() and started and t > lands - 0.09 and not swung:
 			swung = true
-			AudioCues.play("blade_swing", 1.25 + 0.12 * n)
+			AudioCues.play("katana_swing", 0.98 + 0.03 * n)
 		if n == 0:
 			walk.at = from.lerp(there, smoothstep(0.0, 1.0, clampf(t / dash, 0.0, 1.0)))
 			walk.rig.position = walk.at

@@ -32,7 +32,7 @@ var _way := Vector3.ZERO
 var _end := Vector3.ZERO
 var _left := 0.0
 var _turn := 0.0
-var _whir := 0.0
+var _spins := false
 
 
 static func _f(key: String) -> float:
@@ -144,8 +144,8 @@ func _let_fly() -> void:
 		_left = _f("throw_empty")
 	_left = minf(_left, _free(from, _way))
 	_turn = -TAU * maxf(1.0, roundf(_f("throw_turns") * _left / _f("throw_speed")))
-	_whir = 0.0
 	AudioCues.play("blade_throw")
+	_spin(true)
 
 
 ## How far it can fly before a wall.
@@ -189,10 +189,22 @@ func _place(delta: float, turn := true) -> void:
 	var mid := _model.global_transform
 	mid.origin += mid.basis.z * 0.3
 	_swish.draw(mid, 0.8, delta)
-	_whir -= delta
-	if _whir <= 0.0:
-		_whir = 0.13
-		AudioCues.play("blade_swing", randf_range(1.15, 1.35))
+	if not _spins:
+		_spin(true)      # (pulled out of him: on its way back)
+
+
+## Draft 34: the sound of the turning blade, as long as it flies.
+func _spin(yes: bool) -> void:
+	_spins = yes
+	if yes:
+		AudioCues.play("blade_spin")
+	else:
+		AudioCues.stop("blade_spin")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and _spins:
+		_spin(false)      # (goes on by itself with the next metre it flies)
 
 
 func _fly_out(delta: float) -> void:
@@ -263,6 +275,7 @@ func _bleed(at: Vector3, sprays: int) -> void:
 func _strike(d: D4Driver) -> void:
 	counts.hit += 1
 	_phase = "stuck"
+	_spin(false)
 	_t = 0.0
 	_off = _model.global_position - _joint()
 	off_by = (_model.global_position + _model.global_basis.z * (D20Machete.LENGTH - _deep())).distance_to(_joint())
@@ -314,11 +327,14 @@ func _fly_back(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if _spins:
+		_spin(false)
 	D17GameSpeed.clear("d20_throw")
 
 
 func _gone() -> void:
 	_phase = ""
+	_spin(false)
 	for n: Node in [_model, _swish]:
 		if is_instance_valid(n):
 			n.queue_free()

@@ -6682,3 +6682,26 @@ Groups at the roadside: new `scripts/draft29/d29_gangs.gd` (`D29Gangs`), `[d31_g
 **Legal list (2026-12-28):** everything to be checked before release now stands in `LEGAL_CHECKS_BEFORE_RELEASE.md`; new points are added there. Found while making it: no Godot licence page in the game, source of `audio/rain_loop.ogg` not written down.
 
 **Gamosa instead of the national flag (2026-12-28, not committed):** on the mast of Sarania Hill (`scripts/draft29/d29_views.gd _mast`, new `shaders/d29_gamosa.gdshader`; `[d29_views] flag` on/off, `flag_size` now 42 x 21 m). White cotton, red borders, woven diamonds and flowers, fringe: own pattern, same number of triangles as before. The old `shaders/d29_flag.gdshader` is no longer used. Too bright or pale -> `white`, `red` in the shader. Checked: compile, pictures from near, below and 450 m. Not checked: a phone.
+
+## Draft 34 (2026-12-29): the new sounds (THE_LAST_RIDE_Sound_Install_Brief.md; not committed, not in APK 278)
+
+Restore point before it: commit 43e7fe0. The 48 old files that were replaced: `C:\game DeV\LAST RIDE\old sounds backup` (nothing deleted).
+
+**What is new**
+- 259 wav files in `audio/`. Names, loops and the list of versions (`GROUPS`): `scripts/audio/audio_cues.gd`. `play("x")` and `stream_of("x")` take x, x_2, x_3 ... at random, never the same twice in a row (`_version`).
+- Loudness: `[d34_sounds] trim` (dB per cue, against the old files); the files are untouched. `snap_scream`: no trim, straight to the Master bus, everything else 14 dB down meanwhile (`_duck`, `[d34_sounds] duck_db, duck_in, duck_out`). It also sounds in two parkour scenes (`d19_highrise.gd`, `d19_mafia.gd`).
+- Steps by surface, left and right: `scripts/draft34/d34_steps.gd` (`D34Steps`), `[d34_steps]`. Player: when his foot bone comes down (`D34Steps.Feet`). Others: left and right in turn. Every `play("footstep")` goes there too; `enabled = false` brings the old `footstep.wav` back. Surface: `ground_kind(p)` in `d22_palace.gd`, `d24_island.gd`, `d29_city.gd`, `d33_school.gd`; wooden boxes by the meta "wood" (`D22Palace._box`); fights `D4Audio._ground_at`; parkour `D19Parkour._surface`.
+- Sharp stop or turn: `step_scuff_*` (`D22Walk`, not on grass); hard landing on loose ground: `step_land_gravel` (`D34Steps.land`, `D19Parkour._player_landed`, jetpack).
+- Groans of those who lie knocked down: `scripts/draft34/d34_groans.gd`, `[d34_groans]`; at most 2 at once, stop at a finisher, when he gets up or dies.
+- `door_break`: Jailer door kick (`d23_jailer.gd` "kick"), Great Escape doors (`d23_escape.gd _crash_door`). `wood_break_light`: stop boards (`wood_cue`), awning, fence, chips of wood. `wood_break` stays for shed roof, rocket, truck.
+- `katana_swing`: `d28_katana.gd`, `D20Weapon._swing`. Thrown machete: `blade_spin` turns on and off with the flight (`d20_throw.gd _spin`, machete toss of `d20_taunt.gd`). Jetpack: `jet_start`, `jet_loop`, `jet_end` (`d24_jet.gd`); supercar unchanged.
+- `[d17_low_hits] cues`: only `fin_punch_crunch`, `finisher` left.
+- CREDITS button in the pause menu with the ZapSplat line: `scripts/draft34/d34_credits.gd`, `[d34_credits]`.
+
+**Checked (tests on the PC, without listening):** all 410 cues load; 966 calls in the code name existing cues; 200 plays of each group without a repeat; scream and duck, also in the real ride; steps in school, city, island, palace, yard, roof fight, parkour; scuffs; hard landing; groans in stick arena, roof and yard; machete throw; jetpack up and down; both doors; city fight; CREDITS picture.
+**Not checked:** by ear; on a phone; katana swing, awning and fence only by reading the code; a groan while a real finisher plays (its signal was sent by hand).
+**Not possible or different:** no women or children fight in the game, so that rule only stands ready (meta "woman" / "child"). `player_hurt` etc. of a real play-through not counted one by one.
+**If something looks wrong:** sound too loud or soft -> `[d34_sounds] trim`; steps not in time -> `D34Steps.Feet.seen`; wrong ground -> `ground_kind` of that place; groans too loud -> `[d34_groans] volume_db`; everything stays quiet -> `AudioCues._duck`.
+**Phone knobs:** `[d34_groans] most`; `[d34_steps] enabled`.
+
+**Build (2026-12-29):** APK 279 "Draft 34" (`build/last_ride_road_phone.apk`), with Draft 33 and the new sounds; the one before is `last_ride_road_phone_278.apk`.

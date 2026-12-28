@@ -402,6 +402,27 @@ func _look(p: Vector3) -> Color:
 	return _img.get_pixel(x, y).lerp(_img.get_pixel(x + 1, y), u - x).lerp(_img.get_pixel(x, y + 1).lerp(_img.get_pixel(x + 1, y + 1), u - x), v - y)
 
 
+## Draft 34 (D34Steps): asphalt, footpath, the grass of parks and fields, else earth; above the ground: flyover, stage or roof.
+func ground_kind(p: Vector3) -> String:
+	var hill := D29Plan.hill_at(p.x, p.z)
+	if p.y > hill + 0.45:
+		if places and p.y < D29Stage.UP + 0.6 and Vector2(p.x - places.stage.origin.x, p.z - places.stage.origin.z).length() < 17.0:
+			return "wood"
+		var r := D29Plan.near(p)
+		return "road" if r.has("edge") and D29Plan.edges[r["edge"]]["deck"] and r["off"] < 9.0 else "concrete"
+	if on_road(p) > 0.0:
+		return "road"
+	if hill > 0.3:
+		return "grass"
+	if on_path(p) > 0.0:
+		return "concrete"
+	var v := Vector2(p.x, p.z)
+	for a: Array in D29Plan.polys():
+		if (a[2] as Rect2).has_point(v) and a[0] in ["field", "park", "stadium", "platform"] and Geometry2D.is_point_in_polygon(v, a[1]):
+			return "concrete" if a[0] == "platform" else "grass"
+	return "gravel"
+
+
 ## The river's edge as points; the land lies south of it.
 static var _banks := PackedVector2Array()
 

@@ -45,6 +45,7 @@ Search each on Google Maps and in the Indian trade mark register. YOU.
 
 ## 4. Sounds, moves, pictures, fonts, software
 
+- [ ] **ZapSplat sounds** (YOU): 259 files in `audio/`, supplied by you 2026-12-28/29. Read the licence of your ZapSplat account (free or paid, use in a sold game), save a dated copy and the list of downloads. The free licence asks for the line "Sound effects obtained from https://www.zapsplat.com": it stands under CREDITS in the pause menu (`[d34_credits]`), do not remove it; put it in the store description too if the licence asks for it.
 - [ ] **Two Mixkit sounds** (YOU): `audio/tutorial_hint.wav` (no. 265), `audio/gore_pop.wav` (no. 2363). Read the licence on mixkit.co/license and save a dated copy.
 - [ ] **`audio/rain_loop.ogg`** (YOU or CLAUDE): the project does not say where this recording comes from. Find its source, or have it replaced.
 - [ ] **`audio/taunt_laugh`** (YOU): your recording. Note whose voice it is; if not yours, get written consent.
@@ -82,3 +83,4 @@ Search each on Google Maps and in the Indian trade mark register. YOU.
 
 - 2026-12-28: started, collected from `DEVELOPMENT_LOG.md`, `realism_assets/LICENCES.md` and a look through signs, map names, sounds and fonts.
 - 2026-12-28: national flag replaced by a gamosa: point closed, one new point for the gamosa.
+- 2026-12-29: ZapSplat sounds and their credit line added.

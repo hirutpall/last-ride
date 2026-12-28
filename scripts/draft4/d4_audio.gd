@@ -39,6 +39,8 @@ var _voices: Array[AudioStreamPlayer] = []
 var _kicks: Array = []
 ## Footsteps: per body, its 3D player and the distance since its last step.
 var _steps := {}
+var groans: D34Groans          # Draft 34: those who lie on the ground
+var _feet: D34Steps.Feet
 
 
 func _ready() -> void:
@@ -62,6 +64,11 @@ func watch(f: D4Fight, e: D4Ending, r: D4Reinforcements = null) -> void:
 	fight = f
 	ending = e
 	_cue("fight_start")
+	if D34Groans.on():
+		groans = D34Groans.new()
+		groans.name = "Groans"
+		add_child(groans)
+		groans.watch(f)
 	f.strike_landed.connect(func(_d: Node3D, heavy: bool) -> void:
 		# The finisher's blows are all heavy hits (designer change: massive).
 		_cue("strike_heavy" if heavy or f.finisher_running else "strike_light")
@@ -107,6 +114,8 @@ func watch(f: D4Fight, e: D4Ending, r: D4Reinforcements = null) -> void:
 		D17SlowSound.tune(["finisher_slowmo_out"], float(Config.value("d4_finisher", "slow_motion"))))
 	f.driver_out.connect(func(d: Node3D) -> void:
 		_cue("driver_out")
+		if groans:
+			groans.hush(d)
 		_voice("driver_death", d))
 	f.player_health_changed.connect(_on_health)
 	f.fight_over.connect(func() -> void: _stop("player_low_health"))
@@ -141,6 +150,7 @@ func _swing(cue: String) -> void:
 	for p in _pool:
 		if not p.playing:
 			p.stream = stream
+			p.volume_db = AudioCues.trim_of(cue)
 			p.play()
 			return
 
@@ -202,6 +212,7 @@ func _voice(cue: String, d: Node3D) -> void:
 			pick = v
 			break
 	pick.stream = stream
+	pick.volume_db = AudioCues.trim_of(cue)
 	pick.pitch_scale = pitch
 	pick.play()
 
@@ -244,12 +255,15 @@ func _footsteps(delta: float) -> void:
 			p3.volume_db = float(Config.value("d4_audio", "footstep_volume_db"))
 			p3.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
 			b.add_child(p3)
-			_steps[b] = [p3, 0.0]
+			_steps[b] = [p3, 0.0, 0]
 		var v: Vector3 = b.velocity
 		var speed := Vector2(v.x, v.z).length()
 		if speed < min_speed:
 			continue
 		var entry: Array = _steps[b]
+		if D34Steps.on():
+			_step(b, entry, speed, delta, run if speed >= run_speed else walk, speed >= run_speed)
+			continue
 		entry[1] = float(entry[1]) + speed * delta
 		if float(entry[1]) >= (run if speed >= run_speed else walk):
 			entry[1] = 0.0
@@ -261,3 +275,41 @@ func _footsteps(delta: float) -> void:
 	for b in _steps.keys():
 		if not is_instance_valid(b):
 			_steps.erase(b)
+
+
+## Draft 34: a step on what is under him, left and right; Player 1's when his foot comes down (D34Steps.Feet).
+func _step(b: Node3D, entry: Array, speed: float, delta: float, stride: float, running: bool) -> void:
+	var side := -1
+	if b == fight.player and fight.player.rig:
+		if _feet == null:
+			_feet = D34Steps.Feet.new()
+		side = _feet.seen(fight.player.rig, speed * delta, delta)
+	else:
+		entry[1] = float(entry[1]) + speed * delta
+		if float(entry[1]) >= stride:
+			entry[1] = 0.0
+			entry[2] = 1 - int(entry[2])
+			side = entry[2]
+	if side < 0:
+		return
+	var surface := _ground_at(b.global_position)
+	var p3: AudioStreamPlayer3D = entry[0]
+	p3.stream = AudioCues.stream_of(D34Steps.cue(surface, side))
+	p3.volume_db = float(Config.value("d4_audio", "footstep_volume_db")) + D34Steps.f("fight_db") + (D34Steps.f("run_db") if running else 0.0)
+	p3.pitch_scale = randf_range(0.95, 1.05) * (D34Steps.f("run_pitch") if running else 1.0)
+	p3.play()
+	played["footstep"] = played.get("footstep", 0) + 1
+	D34Steps.played[surface] = D34Steps.played.get(surface, 0) + 1
+
+
+## The city, the island, the palace know their ground; else: a rooftop, the main road, or the yard (loose ground).
+func _ground_at(p: Vector3) -> String:
+	if is_instance_valid(D34Steps.ground) and D34Steps.ground.is_inside_tree():
+		var n := get_parent()
+		while n and not n.has_method("high"):
+			n = n.get_parent()
+		return D34Steps.under(n.call("high", p) if n else p)      # (D29Brawl: the city is moved under the fight)
+	if get_parent() is D20RoofSession:
+		return "concrete"
+	var c: Variant = get_tree().current_scene.get("confrontation") if get_tree().current_scene else null
+	return "road" if c != null and not c.in_yard else "gravel"

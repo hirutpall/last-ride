@@ -204,6 +204,17 @@ func out_there(x: float, z: float) -> float:
 	return share(x, z)
 
 
+## Draft 34 (D34Steps): asphalt, the concrete of the port and of the houses, else dry earth and sand.
+func ground_kind(p: Vector3) -> String:
+	if p.y > 0.4:
+		return "concrete"
+	if p.z > D24Plan.PORT.end.y and p.x > -2.2 and p.x < 14.2:
+		return "wood"      # the jetty
+	if D24Plan.on_road(p):
+		return "road"
+	return "concrete" if D24Plan.PORT.has_point(Vector2(p.x, p.z)) else "gravel"
+
+
 func middle() -> Vector3:
 	return Vector3.ZERO
 
