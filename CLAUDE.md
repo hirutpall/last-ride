@@ -10,7 +10,7 @@ Godot 4.8, GDScript only (no C#, no add-ons), Mobile renderer. Main scene: `scen
 - Never say a test passed unless it was run. The designer judges look, sound and feel.
 
 ## Safety
-- Commit and push only when the designer asks. The exception: a restore-point commit before a big change.
+- Commit and push only when the designer asks; typing `/finish-draft` counts as asking for both. The exception: a restore-point commit before a big change.
 - Never delete or rename old sounds, models or systems. New versions go behind a switch (`enabled` in their config section), so there is a way back.
 - `project.godot`: keep `[layer_names]` and `reflection_count`. Leave the `[editor] movie_writer` lines out of commits.
 - Leave the designer's open Godot editor alone. Do not edit project files while a test runs.
@@ -44,6 +44,8 @@ Godot 4.8, GDScript only (no C#, no add-ons), Mobile renderer. Main scene: `scen
 - `/quick-test` runs nine short checks (about 4 minutes); `/quick-test gauhati` runs one. They are in `tests/checks/`.
 - Tests of earlier drafts are in `tests/old/` (see its `README.md`). New tests go into `tests/`, never into `scripts/`.
 - At the end of a turn `.claude/hooks/check_game.ps1` checks by itself that the game compiles (not the shaders).
+- `/finish-draft 36 "short title"`: test, log, commit, push, phone app. Only the designer starts it.
+- `/phone-test`: the newest APK on the designer's phone, with numbers and errors. Only the designer starts it.
 - Always start tests with `tests/run.sh`: it gives them a save folder of their own.
 
 ## Where things are
@@ -86,14 +88,10 @@ bash tests/run.sh compile settings
 bash tests/run.sh old h_fight roof_arena
 ```
 
-Phone app, only when asked:
-1. In `export_presets.cfg`, preset "Android Road Phone": raise `version/code` by one and set `version/name`.
-2. Rename `build/last_ride_road_phone.apk` so that it carries its old number.
-3. Run it in the background (it takes minutes):
+Phone app, only when asked. It takes minutes, so run it in the background. The script raises the number, builds beside the last good APK, checks the new one and only then changes places (preset "Android Road Phone"):
 
 ```bash
-export JAVA_HOME="C:/Program Files/Eclipse Adoptium/jdk-17.0.21.10002-hotspot"
-"$G" --headless --path . --export-debug "Android Road Phone" build/last_ride_road_phone.apk </dev/null
+bash .claude/skills/finish-draft/finish.sh build "Draft 36"
 ```
 
 ## The log

@@ -6740,3 +6740,18 @@ Nothing in the game changed (look, sound, numbers).
 Error check, called by hand as Claude Code calls it: no change 0.7 s; a mistake blocks once; removed = passes; two at once = the second does nothing; too slow or no Godot = only a message.
 **Not checked:** the error check at the real end of a turn; mistakes inside shaders (they are not found: Godot without a window does not build them); a new APK; most of the copied old tests (only `h_unit` was started from the new place).
 **If something looks wrong:** a check says "stuck" -> `LIMITS` in `tests/quick_test.gd`, `.godot/quick_test/<name>.log`; a class is "not declared" although it exists -> `_new_class`, or the import command in `CLAUDE.md`.
+
+## /finish-draft and /phone-test (2026-12-29; THE_LAST_RIDE_Finish_Draft_Phone_Test_Brief.md; restore point 452ea84)
+
+Nothing in the game changed (look, sound, numbers). Both start only when the designer types them (`disable-model-invocation: true`).
+
+- **`/finish-draft 36 "short title" [no-app]`:** `.claude/skills/finish-draft/SKILL.md` (order of the steps) and `finish.sh` (`look`, `test`, `commit`, `push`, `compare`, `build`, `size`, `old-apks`; `DRY=1` = rehearsal). `commit` refuses when the game files are not exactly the ones that passed the quick test (`.godot/finish_draft/passed`), when something looks like a secret, or when a file is over 50 MB (`BIG_OK=1` after a yes); names with UNFINISHED go without a test. The `movie_writer` lines of `project.godot` stay out (`clean_project`). `push` never forces.
+- **Phone app:** `finish.sh build` exports to `build/new_not_checked.apk`, checks signature (the same as before), number, `data/draft4.cfg`, no tests inside; only then the old APK gets its number as a name. A fault: the old app and the old number stay. Over 10 MB more: the five folders that grew most.
+- **`/phone-test`:** `.claude/skills/phone-test/SKILL.md` and `phone.sh` (`find`, `look`, `install`, `start`, `watch`, `stop`), `com.lastride.road` only, `D:\androidsdk\platform-tools\adb.exe`. Installs over the old app, compares the save files before and after; numbers in `.godot/phone_test/`.
+- **`CLAUDE.md`:** typing `/finish-draft` counts as asking for commit and push; one line for each new skill; the phone app command is the script now.
+
+**Checked (PC):** rehearsal of all steps in the project (9 of 9 PASS, nothing committed, pushed or built). In throwaway copies with a pretend GitHub: a failing test stops the commit; "UNFINISHED" goes through; a password line and a 57 MB file are stopped; a script changed after the test is stopped; push, and push refused when GitHub has more; a build with a forced fault keeps the old app and number; a good build.
+`/phone-test` without a phone: says so. On the emulator (Pixel 9a, not a phone): first install, start, memory and temperature each minute, a crash on purpose is found, install over the old app keeps the save, a lower number is refused.
+**Not checked:** a real phone; the real push (Claude Code is not signed in to GitHub on this laptop: `finish.sh push` then says SIGN-IN NEEDED and the designer clicks "Push origin" in GitHub Desktop); script errors with file and line in a phone's log; another signature.
+**If something looks wrong:** last test `.godot/finish_draft/test.txt`, last build `.godot/finish_draft/build.txt`, last phone log `.godot/phone_test/log.txt`; a false alarm for secrets -> `safety` in `finish.sh`; new Android SDK -> `TOOLS` in `finish.sh`, `ADB` and `AAPT` in `phone.sh`.
+**Phone size:** 278 to 280 grew by 22.8 MB: 12.4 MB moves and bodies of the school's people (`assets/models/people/`), 8.0 MB their pictures (`assets/textures/people/`), 1.9 MB sounds.
