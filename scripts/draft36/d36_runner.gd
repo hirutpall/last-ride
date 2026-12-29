@@ -338,7 +338,15 @@ func _plan(a: Vector3, b: Vector3) -> Dictionary:
 				p = over
 				continue
 			if not walk._ray(foot + Vector3.UP * 0.5, Vector3(foot.x, y + 1.2, foot.z)).is_empty():      # (something sticks out above him)
-				return none
+				var aside := Vector3.INF
+				for u: float in [0.9, -0.9, 1.6, -1.6, 2.3, -2.3]:      # (up beside it)
+					var c := foot + n.cross(Vector3.UP) * u
+					if walk._ray(c + Vector3.UP * 0.5, Vector3(c.x, y + 1.2, c.z)).is_empty() and walk._ray(foot + Vector3.UP * 0.6, c + Vector3.UP * 0.6).is_empty() and walk._fits(c + Vector3.UP * 0.05) and absf(top(c - n * 0.62) - y) < 0.1:
+						aside = c
+						break
+				if aside == Vector3.INF:
+					return none
+				foot = aside
 			var up := foot - n * 1.0
 			up.y = y
 			var y3 := top(up)

@@ -57,6 +57,11 @@ static func next_level() -> void:
 	set_level(LEVELS[(LEVELS.find(level()) + 1) % LEVELS.size()])
 
 
+## Does one see the light in the air under a lamp (a cone)? The designer wants only the lit ground: [d37_light] cones = false.
+static func cones() -> bool:
+	return not Config.has_value("d37_light", "cones") or bool(Config.value("d37_light", "cones"))
+
+
 static func button_text() -> String:
 	return "%s: %s" % [str(_c("button")), level().to_upper()]
 
@@ -128,13 +133,13 @@ func _build() -> void:
 			_many(plain, spots, Vector3.ZERO, near, 0.0)
 			_many(halo, spots, head + Vector3(0, -0.1, 0), 0.0, 0.0)
 		_many(pool, spots, Vector3(-2.9, 0.045, 0), 0.0, 420.0)
-		if _shown == "high":
+		if _shown == "high" and cones():
 			_many(cone, spots, Vector3(head.x, head.y / 2.0, 0), 0.0, 220.0, Vector3(1, head.y, 1))
 		row += 4
 	for i in int(_value("real_lights")):
 		var l := SpotLight3D.new()
 		l.light_color = color
-		l.spot_range = 11.0
+		l.spot_range = float(_c("light_range"))
 		l.spot_angle = float(_c("light_angle"))
 		l.spot_attenuation = 0.8
 		l.rotation.x = -PI / 2.0

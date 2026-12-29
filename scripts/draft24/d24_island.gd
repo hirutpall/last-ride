@@ -82,18 +82,32 @@ func build() -> void:
 	_street_lamps()
 	await get_tree().process_frame
 	_start()
+	kit = D37Kit.start(self, 24)
+	if kit:
+		_block_mat = _kit_mat
 	_port()
+	if kit:
+		kit.finish()
+		kit = null
 	_end("port")
 	_start()
 	_closed_palace()
 	_end("palace")
 	_start()
+	kit = D37Kit.start(self, 25)
+	if kit:
+		_block_mat = _kit_mat
 	_edge_of_town()
+	if kit:
+		kit.finish()
+		kit = null
 	if D24Robotics.allowed():
 		D24Robotics.build(self)
 	if D27Cosmetics.allowed():
 		D27Cosmetics.build(self)
 	_end("edge")
+	if get_node_or_null("D37Near"):
+		D37Near.of(self).begin()
 	_air_shapes()
 	_plant_palms()
 	_sea()
@@ -417,6 +431,11 @@ var _air_list: Array = []     # [size, middle], noted while it is built (_port)
 
 func _block(i: int) -> void:
 	var r := D24Plan.block(i)
+	kit = D37Kit.start(self, i)
+	if kit:
+		if _kit_mat == null:
+			_kit_mat = D37Kit.material()
+		_block_mat = _kit_mat
 	if D28World.on("trims"):      # Draft 28: a curb along the road
 		for e: Array in _sides(r.grow(D24Plan.SETBACK - 0.08)):
 			_at("concrete", e[0], e[1], 0.16, e[2] * 2, 0.1, "in", false)
@@ -431,14 +450,12 @@ func _block(i: int) -> void:
 			_temple(r)
 		"mafia":
 			_mafia_yard(i, r)
+	if kit:
+		kit.finish()
+		kit = null
 
 
 func _homes(i: int) -> void:
-	kit = D37Kit.start(self, i)
-	if kit:
-		if _kit_mat == null:
-			_kit_mat = D37Kit.material()
-		_block_mat = _kit_mat
 	var market := D24Plan.kind(i) == "market"
 	for c in 3:
 		for r in 3:
@@ -451,9 +468,6 @@ func _homes(i: int) -> void:
 	_court(i)
 	if i == D24Plan.SAFE:
 		_safe_place(D24Plan.plot(i, 0, 2))
-	if kit:
-		kit.finish()
-		kit = null
 
 
 ## One house. Two storeys: the upper one covers only a part, so that from the terrace (4.4 m) one gets on (2.2 m) and up.
@@ -570,20 +584,27 @@ func _shop_front(m: Vector3, out: Vector3, half: float, i: int) -> void:
 	while u < half - 1.4:
 		var p := m + s * u
 		var open_ := _rng.randf() < 0.5
+		var back := Vector3.ZERO
+		if kit:      # (a recess in the wall, or a real shutter; the board and the roof over it are pieces)
+			kit.opening("open" if open_ else "roller", p, out, open_, true)
+			back = -out * (D37Kit.SHOP_DEEP - 0.12)
 		if open_:
-			_at("inside", p + Vector3.UP * 0.75, out, 0.1, 2.3, 1.45, "out", false)
+			_at("inside", p + back + Vector3.UP * (0.0 if kit else 0.75), out, 0.1, 2.3, 2.2 if kit else 1.45, "out", false)
 			_at("litc" if _rng.randf() < 0.4 else "lit", p + Vector3.UP * 2.08, out, 0.16, 1.5, 0.06, "out", false)
 			for h: float in [1.05, 1.5]:
-				_at("wood2", p + Vector3.UP * h, out, 0.3, 2.2, 0.04, "in", false)
+				_at("wood2", p + back * 0.7 + Vector3.UP * h, out, 0.3, 2.2, 0.04, "in", false)
 				for k in 8:
-					_at(["cloth1", "cloth2", "cloth3", "ting", "cloth4", "boxr"][_rng.randi_range(0, 5)], p + s * (-0.95 + k * 0.27) + Vector3.UP * (h + 0.04), out, 0.24, 0.19, _rng.randf_range(0.12, 0.3), "in", false)
+					_at(["cloth1", "cloth2", "cloth3", "ting", "cloth4", "boxr"][_rng.randi_range(0, 5)], p + back * 0.7 + s * (-0.95 + k * 0.27) + Vector3.UP * (h + 0.04), out, 0.24, 0.19, _rng.randf_range(0.12, 0.3), "in", false)
 			_at("wood", p + out * 0.3, out, 0.6, 2.4, 0.8, "out")
 			for k in 6:
 				_at(["cloth1", "cloth2", "cloth3", "ting", "cloth4"][_rng.randi_range(0, 4)], p + out * 0.3 + s * (-1.0 + k * 0.4) + Vector3.UP * 0.8, out, 0.34, 0.3, _rng.randf_range(0.12, 0.34), "in", false)
-		else:
+		elif not kit:
 			_at("tin", p, out, 0.12, 2.4, 2.4, "out", false)
-		_at(["ad1", "ad2", "boxr", "boxb", "boxg"][_rng.randi_range(0, 4)], p + Vector3.UP * 2.75, out, 0.18, 2.7, 0.75, "out", false)
-		_out.box(["cloth1", "cloth2", "cloth3", "tarp"][_rng.randi_range(0, 3)], s.abs() * 2.6 + out.abs() * 1.1 + Vector3.UP * 0.03, p + out * 0.55 + Vector3.UP * 2.6, Basis(s, 0.25))
+		var board: String = ["ad1", "ad2", "boxr", "boxb", "boxg"][_rng.randi_range(0, 4)]
+		var cloth: String = ["cloth1", "cloth2", "cloth3", "tarp"][_rng.randi_range(0, 3)]
+		if not kit:
+			_at(board, p + Vector3.UP * 2.75, out, 0.18, 2.7, 0.75, "out", false)
+			_out.box(cloth, s.abs() * 2.6 + out.abs() * 1.1 + Vector3.UP * 0.03, p + out * 0.55 + Vector3.UP * 2.6, Basis(s, 0.25))
 		juts.append({"p": p, "out": out, "half": 1.35, "low": 0.0, "high": 3.5, "deep": 1.12, "step": true})
 		if open_ and _rng.randf() < 0.7:
 			_lamp(p + out * 1.0 + Vector3.UP * 2.35, 1.9, 0, _rng.randf() < 0.5)
@@ -726,8 +747,11 @@ func _slum(i: int) -> void:
 					_box("tin" if _rng.randf() < 0.6 else "tarp", _c3(q.position - Vector2.ONE * 0.18, h - 0.06), _c3(q.end + Vector2.ONE * 0.18, h), "out", false)
 					drawn[0]["walls"].append([q, false])
 					var s: Array = _sides(q)[(x + z * 2) % 4]
-					_at("door", s[0], s[1], 0.08, 0.8, 1.75, "in", false)
-					if _rng.randf() < 0.4:
+					if kit:
+						kit.hut(q, h, (x + z * 2) % 4)
+					else:
+						_at("door", s[0], s[1], 0.08, 0.8, 1.75, "in", false)
+					if _rng.randf() < 0.4 and not kit:
 						_at("lit", s[0] + s[1].cross(Vector3.UP) * 1.1 + Vector3.UP * 1.1, s[1], 0.08, 0.5, 0.5, "out", false)
 					for k in 3:  # stones and tyres hold the roof down
 						_out.box("rubbish", Vector3(0.3, 0.14, 0.24), _c3(q.position + Vector2(_rng.randf() * q.size.x, _rng.randf() * q.size.y), h + 0.05), Basis(Vector3.UP, k))
@@ -752,6 +776,10 @@ func _site(i: int) -> void:
 				for q in 4:
 					_out.box("rust", Vector3(0.02, 0.9, 0.02), a + Vector3(0.12 * (1 if q % 2 else -1), 2 * H + 0.45, 0.12 * (1 if q > 1 else -1)))
 		_sheds.append(p)
+		if kit:      # bricks beside the pillars
+			for q: Array in [[Vector2(1.1, 0.35), Vector3.BACK], [Vector2(p.size.x - 0.35, p.size.y - 1.2), Vector3.LEFT], [Vector2(p.size.x / 2 - 0.9, p.size.y - 0.35), Vector3.FORWARD]]:
+				for l in 2:
+					kit.put("bricks", _c3(p.position + q[0], l * H), q[1])
 		_crates(_c3(p.get_center() + Vector2(1.4, 1.4)), 2, 1.0, "x", "out")
 		# Up inside: two blocks on the first floor, 2.2 m high each time.
 		var b := _c3(p.position + Vector2(p.size.x + 0.9, 2.0) if e[0] == 0 else p.position + Vector2(-0.9, 2.0))
@@ -762,6 +790,7 @@ func _site(i: int) -> void:
 		_lamp(_c3(p.get_center(), H - 0.7), 3.0, 0, true)
 
 
+const WALL_STONE := Color(0.5, 0.46, 0.4)
 var holy := Rect2()      # Draft 35: nobody runs up its walls
 
 
@@ -783,10 +812,23 @@ func _temple(r: Rect2) -> void:
 		var b := y + 3.35 + k * 1.05
 		_box(["wall3", "wall5", "wall1"][k % 3], c + Vector3(-w, b, -w - 1), c + Vector3(w, b + 1.05, w - 1), "out", k < 2)
 		_air_list.append([Vector3(w * 2, 1.05, w * 2), c + Vector3(0, b + 0.52, -1)])
+		if kit:      # little houses with pillars all round, as on real towers of temples
+			var n := maxi(2, roundi(w * 2 / 1.0))
+			for e: Array in _sides(Rect2(c.x - w, c.z - w - 1, w * 2, w * 2)):
+				for q in n:
+					kit.put("shrine", e[0] + Vector3.UP * b + Vector3.UP.cross(e[1]) * ((q + 0.5) * w * 2 / n - w) - e[1] * 0.04, e[1], kit._paints[(q + k) % kit._paints.size()], w * 2 / n / 0.94, 0.98 if q % 2 else 0.9)
+			continue
 		for q in 7 - k:
 			var u := lerpf(-w + 0.3, w - 0.3, q / maxf(6.0 - k, 1.0))
 			_out.box(["cloth1", "cloth2", "cloth3", "ting"][(q + k) % 4], Vector3(0.34, 0.75, 0.2), c + Vector3(u, b + 0.5, w - 0.95))
-	_out.ball("cloth3", 0.4, c + Vector3(0, y + 10.1, -1))
+	if kit:
+		kit.put("shala", c + Vector3(0, y + 3.35 + 6 * 1.05, -1), Vector3.BACK, kit._paints[0])
+		kit.belt("cornice", Rect2(c.x - 5.8, c.z - 5.8, 11.6, 11.6), y + 3.35)
+		for x: float in [-5.0, 5.0]:
+			for z: float in [-5.0, -1.7, 1.7, 5.0]:
+				kit.put("capital", c + Vector3(x, y + 3.0, z), Vector3(signf(x), 0, 0), WALL_STONE)
+	else:
+		_out.ball("cloth3", 0.4, c + Vector3(0, y + 10.1, -1))
 	_box("door", c + Vector3(-0.8, y, 1.95), c + Vector3(0.8, y + 2.2, 2.05), "out", false)
 	for x: float in [-1.6, 1.6]:
 		_out.box("lit", Vector3(0.14, 0.2, 0.14), c + Vector3(x, y + 1.2, 2.2))
@@ -798,6 +840,12 @@ func _temple(r: Rect2) -> void:
 	for s: Array in _sides(r):
 		for q: float in [-1.0, 1.0]:
 			_at("wall3", s[0] + s[1].cross(Vector3.UP) * q * (s[2] / 2 + 1.4), s[1], 0.3, s[2] - 2.8, 1.0)
+			if kit:      # its cap and its pillars
+				_at("trim", s[0] + s[1].cross(Vector3.UP) * q * (s[2] / 2 + 1.4) + Vector3.UP, s[1], 0.42, s[2] - 2.7, 0.07, "out", false)
+				for v in 5:
+					var c2: Vector3 = s[0] + s[1].cross(Vector3.UP) * q * (3.0 + (s[2] - 3.2) * v / 4)
+					_at("wall1", c2, s[1], 0.4, 0.44, 1.1, "out", false)
+					_at("trim", c2 + Vector3.UP * 1.1, s[1], 0.5, 0.54, 0.09, "out", false)
 	hides.append(c + Vector3(12, 0, -12))
 	hides.append(c + Vector3(-4, 1.4, 4))
 
@@ -818,6 +866,12 @@ func _mafia_yard(i: int, r: Rect2) -> void:
 			var mid := m + side * q * (a + half) / 2
 			_at("brick", mid - out * 0.15, out, 0.3, half - a, 2.3)
 			_at("trim", mid - out * 0.15 + Vector3.UP * 2.3, out, 0.4, half - a, 0.08, "in", false)
+			if kit:      # pillars in the wall
+				var n := maxi(2, roundi((half - a) / 3.2))
+				for v2 in n:
+					var c2 := m - out * 0.15 + side * q * (a + 0.3 + (half - a - 0.6) * v2 / (n - 1))
+					_at("brick", c2, out, 0.42, 0.5, 2.36, "out", false)
+					_at("trim", c2 + Vector3.UP * 2.36, out, 0.5, 0.58, 0.1, "out", false)
 			var v := a + 0.5
 			while v < half:
 				_at("iron", m - out * 0.15 + side * q * v + Vector3.UP * 2.3, out, 0.05, 0.05, 0.45, "in", false)
@@ -827,6 +881,8 @@ func _mafia_yard(i: int, r: Rect2) -> void:
 				_out.box("red", Vector3.ONE * 0.22, m - out * 0.15 + side * q * (gate + 0.3) + Vector3.UP * 3.1)
 	var at_w := i % 6 > 2
 	var house := Rect2(r.position + Vector2(0.4 if at_w else r.size.x - 13.4, 0.4), Vector2(13, 9))
+	if kit:
+		kit.plain_top = true
 	_body_of(house, 0.0, "wall7", "roof", 1)
 	drawn[0]["walls"].append([house, true])
 	var hs := _sides(house)
@@ -834,6 +890,8 @@ func _mafia_yard(i: int, r: Rect2) -> void:
 		_front(hs[k][0], hs[k][1], hs[k][2], 0.0, k == 2, false, i)
 	for k: int in [2, 1 if at_w else 3]:  # the edge of its roof is cover
 		_at("wall7", hs[k][0] + Vector3.UP * H - hs[k][1] * 0.1, hs[k][1], 0.2, hs[k][2] * 2 - 2.4, 0.95)
+		if kit:
+			_at("trim", hs[k][0] + Vector3.UP * (H + 0.95) - hs[k][1] * 0.1, hs[k][1], 0.28, hs[k][2] * 2 - 2.32, 0.07, "out", false)
 	var foot: Vector3 = hs[2][0] + Vector3.RIGHT * (5.0 if at_w else -5.0)
 	_ladder(foot, Vector3.BACK, 0.0, H, "ladder")
 	_crates(_c3(house.get_center(), H), 2, 1.0, "x", "out")
@@ -903,10 +961,18 @@ func _crossing(k: int) -> void:
 		"wall":  # a hoarding beside the way: he runs along it
 			var w := mid + s * 1.05
 			_at("ad1" if k % 2 else "ad2", w - Vector3.UP * 0.5, d, far + 1.6, 0.16, 3.6)
+			if D37Kit.on():      # a painted advertisement: a frame, a field, big letters on both sides
+				var ads: Array = Config.value("d37_kit", "ads")
+				for e2: float in [-0.5, 3.0]:
+					_at("wood2", w + Vector3.UP * e2, d, far + 1.7, 0.22, 0.1, "out", false)
+				for q: float in [-1.0, 1.0]:
+					_at("wood2", w - Vector3.UP * 0.5 + d * q * (far / 2 + 0.8), d, 0.1, 0.22, 3.6, "out", false)
+					_at("cloth4", w + s * q * 0.09 + Vector3.UP * 0.55, d, far + 0.6, 0.02, 1.7, "out", false)
+					D37Kit.words(self, w + s * q * 0.11 + Vector3.UP * 1.4, s * q, ads[k % ads.size()], 3.0 * (far + 0.2) / 7.0, Color(0.5, 0.09, 0.06))
 			_at("wood2", w + Vector3.UP * 3.1, d, far + 1.8, 0.24, 0.12, "in", false)
 			for q: float in [-1.0, 1.0]:
 				_box("iron", w + d * q * (far / 2 - 0.5) + s * 0.2 - Vector3(0.08, H, 0.08), w + d * q * (far / 2 - 0.5) + s * 0.2 + Vector3(0.08, 3.0, 0.08), "out")
-			for q in 5:
+			for q in (0 if D37Kit.on() else 5):
 				_at("cloth%d" % (1 + (q + k) % 4), w - s * 0.09 + d * (q * 1.5 - 3.0) + Vector3.UP * (0.5 + 0.5 * (q % 2)), d, 1.0, 0.03, 1.2, "in", false)
 			spots.append({"kind": "wall", "a": a - d * 0.4, "b": b + d * 0.9, "d": d, "s": s})
 			spots.append({"kind": "wall", "a": b + d * 0.4, "b": a - d * 0.9, "d": -d, "s": s})
@@ -1001,13 +1067,28 @@ func _port() -> void:
 	for e: Array in [[-38, 100, 2], [-38, 104, 1], [-24, 97, 1], [-26, 108, 2], [-14, 103, 1], [-12, 111, 2], [22, 98, 2], [24, 106, 1], [36, 101, 1], [38, 109, 2], [50, 97, 1], [52, 104, 2], [64, 108, 1], [62, 99, 1]]:
 		for l: int in e[2]:
 			n += 1
-			_box(["boxr", "boxb", "boxg", "boxy"][n % 4], Vector3(e[0] - 3.0, l * 2.5, e[1] - 1.2), Vector3(e[0] + 3.0, l * 2.5 + 2.45, e[1] + 1.2), "out")
+			var paint: String = ["boxr", "boxb", "boxg", "boxy"][n % 4]
+			_box(paint, Vector3(e[0] - 3.0, l * 2.5, e[1] - 1.2), Vector3(e[0] + 3.0, l * 2.5 + 2.45, e[1] + 1.2), "" if kit else "out")
+			if kit:
+				kit.put("container", Vector3(e[0], l * 2.5, e[1]), Vector3.BACK if n % 3 else Vector3.FORWARD, _all_paints[paint], 0.5)
+				continue
 			_box("black", Vector3(e[0] + 2.98, l * 2.5 + 0.1, e[1] - 0.02), Vector3(e[0] + 3.02, l * 2.5 + 2.3, e[1] + 0.02), "in", false)
 		drawn[0]["walls"].append([Rect2(e[0] - 3, e[1] - 1.2, 6, 2.4), true])
 	for e: Array in [[-32, 94], [-6, 96], [14, 96], [30, 93], [44, 112], [58, 112], [4, 106], [-20, 114]]:
 		_crates(Vector3(e[0], 0, e[1]), 2, 1.05, "x", "out")
 	for e: Array in [[-30, 101], [-6, 107], [14, 104], [30, 112], [46, 100], [60, 94]]:
 		_lamp_post(Vector3(e[0], 0, e[1]), 5.4, 4.4, true)
+	if kit:      # pillars and wire on its walls, doors of the guards' huts
+		for e: Array in [[r.position.x, g.x - 4.0], [g.x + 4.0, r.end.x]]:
+			var m := maxi(2, roundi((e[1] - e[0]) / 3.0))
+			for k in m:
+				kit.put("pier", Vector3(lerpf(e[0], e[1], (k + 0.5) / m), 0, r.position.y - 0.2), Vector3.FORWARD, Color.WHITE, 0.8, 0.385)
+				kit.put("fence", Vector3(lerpf(e[0], e[1], (k + 0.5) / m), 3.4, r.position.y), Vector3.FORWARD, Color.WHITE, (e[1] - e[0]) / m / 3.0)
+		for q: float in [-1.0, 1.0]:
+			var p := g + Vector3(q * 5.4, 0, 1.6)
+			kit.put("hutdoor", p + Vector3(-q * 1.2, 0, 0.1), Vector3(-q, 0, 0), kit._doors[2])
+			kit.belt("cornice", Rect2(p.x - 1.2, p.z - 1.2, 2.4, 2.4), 2.6)
+			kit.put("antenna", p + Vector3(0.8, 2.7, 0.8), Vector3.BACK, Color.WHITE, 0.8, 0.8)
 	# The jetty and the boat.
 	_box("wood", Vector3(-2, -0.5, r.end.y), Vector3(14, 0.05, 134), "out", false)
 	for k in 6:
@@ -1083,8 +1164,11 @@ func _edge_of_town() -> void:
 		var out := Vector3.BACK.rotated(Vector3.UP, e[2] * PI / 2).round()
 		_at("wood" if int(e[0]) % 2 else "ting", p, out, 4.2, 5.2, 2.3)
 		_out.box("tinr", out.abs() * 4.9 + out.cross(Vector3.UP).abs() * 6.0 + Vector3.UP * 0.06, p + Vector3.UP * 2.42)
-		_at("door", p + out * 2.1, out, 0.1, 0.9, 1.8, "in", false)
-		_at("lit", p + out * 2.1 + out.cross(Vector3.UP) * 1.4 + Vector3.UP * 1.0, out, 0.1, 0.6, 0.6, "out", false)
+		if kit:
+			kit.hut(Rect2(p.x - out.abs().dot(Vector3(2.1, 0, 2.6)), p.z - out.abs().dot(Vector3(2.6, 0, 2.1)), out.abs().dot(Vector3(4.2, 0, 5.2)), out.abs().dot(Vector3(5.2, 0, 4.2))), 2.45, [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT].find(out))
+		else:
+			_at("door", p + out * 2.1, out, 0.1, 0.9, 1.8, "in", false)
+			_at("lit", p + out * 2.1 + out.cross(Vector3.UP) * 1.4 + Vector3.UP * 1.0, out, 0.1, 0.6, 0.6, "out", false)
 		_wall_lamp(p + out * 2.1 + Vector3.UP * 2.6, out, 2.0)
 		drawn[0]["walls"].append([Rect2(p.x - 2.4, p.z - 2.4, 4.8, 4.8), true])
 	for e: Array in Config.value("d24_island", "boats"):  # [x, z, yaw]

@@ -1064,9 +1064,13 @@ func _soft() -> bool:
 	return town and Config.has_value("d37_light", "enabled") and bool(Config.value("d37_light", "enabled"))
 
 
+## How much wider than its circle (`r`) lamp `l` shines. On a roof less, else its painted light would hang in the air beside the house.
+func _wide(l: Dictionary) -> float:
+	return 1.0 if not _soft() else float(Config.value("d37_light", "wide" if l["level"] == 0 else "wide_roof"))
+
+
 func _lamp_pictures() -> void:
 	var soft := _soft()
-	var wide := float(Config.value("d37_light", "wide")) if soft else 1.0
 	var disc := PlaneMesh.new()
 	disc.size = Vector2(2, 2)
 	var mat := ShaderMaterial.new()
@@ -1097,11 +1101,13 @@ func _lamp_pictures() -> void:
 	beam.set_shader_parameter("thin", 1.0 if soft else 0.0)
 	cone.surface_set_material(0, beam)
 	_cones = _many(cone)
+	_cones.visible = D18StreetLights.cones()
 	_glow.resize(lamps.size())
 	for i in lamps.size():
 		var l: Dictionary = lamps[i]
 		var floor_: float = l["level"] * H
 		var high: float = l["at"].y - floor_
+		var wide := _wide(l)
 		_pools.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(l["r"] * wide, 1, l["r"] * wide)), Vector3(l["at"].x, floor_ + 0.035, l["at"].z)))
 		_cones.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(l["r"], high - 0.06, l["r"])), Vector3(l["at"].x, floor_ + 0.03, l["at"].z)))
 		_paint(i, 1.0)
@@ -1109,7 +1115,7 @@ func _lamp_pictures() -> void:
 	for i in int(_f("lights_low" if low else "lights")):
 		var s := SpotLight3D.new()
 		s.rotation_degrees.x = -90
-		s.spot_attenuation = 0.6
+		s.spot_attenuation = float(Config.value("d37_light", "fall")) if soft else 0.6
 		s.spot_angle_attenuation = float(Config.value("d37_light", "edge")) if soft else 9.0
 		s.shadow_enabled = false
 		s.light_energy = 0.0
@@ -1177,8 +1183,8 @@ func step_lights(p: Vector3, delta: float) -> void:
 			var l: Dictionary = lamps[i]
 			var high: float = l["at"].y - l["level"] * H
 			light.position = l["at"]
-			light.spot_angle = rad_to_deg(atan(l["r"] * (float(Config.value("d37_light", "wide")) if _soft() else 1.0) / high))
-			light.spot_range = high * 1.7 + 1.0
+			light.spot_angle = rad_to_deg(atan(l["r"] * _wide(l) / high))
+			light.spot_range = maxf(high * 1.7 + 1.0, Vector2(high, l["r"] * _wide(l)).length() * float(Config.value("d37_light", "range")) if _soft() else 0.0)
 			light.light_color = l["color"]
 
 

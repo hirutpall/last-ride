@@ -6913,3 +6913,40 @@ Results are in the report of the day; a real phone and playing by hand were not 
 
 **If something looks wrong:** plain port: `[d37_port] enabled = false`; the old behaviour at roof walls: `[d37_rim] enabled = false`.
 **Phone knobs:** `[d37_kit] near` (small things at the houses), `[d37_port] enabled`.
+
+## Buildings upgrade, step 3: the rest of the island (2026-12-29)
+
+The designer approved the port with the kit. Step 3 of the brief: all of the island. `[d37_kit] blocks` = 0 .. 23, 24 = the port of the island, 25 = the huts
+at the beach (`D24Island._block`, `_port`, `_edge_of_town` begin and end a `D37Kit`).
+
+**New to see:** homes as in block 21; markets with a deep recess for the goods, shutters, boards (`_shop_front`, kind "open"); slum and beach huts with
+doors of planks and windows with a flap (`D37Kit.hut`); bricks at the building site; pillars and caps on the walls of the mafia yards; containers, pillars and
+barbed wire in the port; the temple's tower with little pillared houses and a rounded roof (still shut, nobody climbs it: `holy`); the hoardings over
+the roads are advertisements with made-up words (`[d37_kit] ads`). Five new pieces in `../blender_buildings/kit37.py`: hutdoor, hutwindow, shrine, shala, capital.
+The front of the closed palace stays plain until step 5 (palace).
+
+**Cheap enough for a phone:** `scripts/draft37/d37_near.gd` (class `D37Near`). Pieces with all they have only round the camera (`mid`), one MultiMesh for each
+kind on the whole island, filled again when another part of a block comes near; farther off one plain mesh for each quarter of a block (pieces `*_far`
+from `tools/make_kit37.gd`), worked out by other threads while the island begins; beyond `far` walls and windows only. First try with a MultiMesh for
+each block and kind: 2,455 of them, 64 KB each, and 8 s of loading; do not go back to that.
+
+**Rebels:** where an awning or a balcony is above him, he runs up beside it (`D36Runner._plan`, up to 2.3 m aside).
+
+**Measured on the PC, before -> after (19 places):** HIGH most triangles 526,000 -> about 980,000, graphics at most 2.2 -> 3.1 ms, memory +61 MB. LOW most triangles 161,000 ->
+275,000, graphics at most 0.7 -> 1.0 ms, memory +59 MB. Loading of the island 0.7 -> 0.9 s. `i_walls` (all blocks but the temple): no token box
+inside something, a few places fewer where one can run up. `r_rims`, `p_roofs walk`, the ten quick checks: passed. Not checked: a real phone, playing by hand, the
+size of the app.
+
+**If something looks wrong:** plain houses everywhere: `[d37_kit] enabled = false`; only some blocks plain: take their numbers out of `blocks`.
+**Phone knobs:** `[d37_kit] mid` (first), `far`, `words`.
+
+**No cones of light (designer, same day):** "not light as cones, light up a small area without the cones". `[d37_light] cones = false`: no visible cone in the air
+under any fixed lamp: `D22Palace._lamp_pictures` (palace, island, port, Gauhati), `D22Hall._shaft`, `D18StreetLights` (road of the supercar drive and the race). What the lamps light up
+on the ground and the walls is as before, also where guards see one. Torches of guards, the snipers' beam, the stage and the ship keep theirs: they show who looks where, or are a show.
+Looked at: island, port, one room of the palace. Not looked at: the hall, Gauhati at night. Back: `cones = true`.
+
+**Lamps light up more (designer, same day):** island and port `[d37_light] wide` 1.6 -> 3.8, `edge` 3.0 -> 2.4, new `range` 1.9 and `fall` 0.3 (`D22Palace.step_lights`: the
+real lights reach farther and stay brighter to their edge), `wide_roof` 1.6 for lamps on roofs (`_wide`). Supercar drive and race: `[d18_street_lights] light_angle` 34 -> 50,
+new `light_range` 16 (was 11), `pool_size` 7 x 9 -> 12 x 15 m. The palace is as before: there the sharp edge shows where guards see one. On the island and in the port guards still see
+one only in the middle of the light (`light_at`, circle `r`), not in all of the lit ground. Checked on the PC: ten quick checks, pictures HIGH and LOW (island), HIGH (port, drive: `tests/old/k_drive.gd`);
+graphics time the same within 0.1 ms. Not checked: a phone, the race. Too much light: `wide` down; phone too slow: `range` down.

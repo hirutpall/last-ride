@@ -490,6 +490,8 @@ func _sconce(at: Vector3, way: Vector3) -> void:
 
 ## Haze under a lamp: an open cone that is only a little light added.
 func _shaft(from: Vector3, to: Vector3, r0: float, r1: float, color: Color, strength: float) -> void:
+	if not D18StreetLights.cones():
+		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := 32
