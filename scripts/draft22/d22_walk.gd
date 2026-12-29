@@ -327,7 +327,7 @@ func _automatic(delta: float) -> Dictionary:
 	var t := _thing()
 	if t.get("kind", "") == "climb" and (t["dir"] as Vector3).dot(facing) > 0.9 and at.distance_to(t["wall"]) < 0.85 and parkour.outside(t["to"]):
 		return t
-	return {}
+	return D37Rim.offer(self)
 
 
 ## Bent low only while a guard is close (and until he is a bit further away again).
@@ -625,6 +625,8 @@ func _find_action() -> Dictionary:
 		a = _thing()
 	if a.is_empty():
 		a = _gap()
+	if a.is_empty():      # the low wall of a roof with a deep drop behind it
+		a = D37Rim.offer(self)
 	if a.is_empty() and quick:
 		a = parkour.hop()
 	return a
@@ -672,6 +674,8 @@ func _thing(ahead := facing) -> Dictionary:
 			var y := _floor(over, 0.5, _w("deepest"))
 			if y == -INF:
 				continue
+			if y < at.y - 0.3 and D37Rim.on(self) and not parkour._wide(Vector3(over.x, y, over.z), d):      # (not down on a thin beam)
+				continue
 			if y < top - 0.25 and _fits(Vector3(over.x, maxf(y, at.y), over.z)) and _ray(Vector3(wall.x, top + 0.35, wall.z) - d * 0.3, Vector3(over.x, top + 0.35, over.z)).is_empty():
 				return {"kind": "vault", "text": str(Config.value("d22_walk", "text_over")), "to": Vector3(over.x, maxf(y, at.y), over.z), "top": top, "dir": d, "wall": wall}
 	var on := Vector3(wall.x, top, wall.z) + d * 0.42
@@ -708,7 +712,7 @@ func _gap() -> Dictionary:
 				continue
 			var to := Vector3(p.x, y, p.z) + d * 0.45
 			var v := (y - at.y) * 2.0 - i * 0.25 * 0.6 - absf(turn) * 3.0
-			if v > worth and y > at.y - 4.9 and _floor(to, 0.3, 0.3) > -INF and _fits(to) and _clear_arc(at, to):
+			if v > worth and y > at.y - 4.9 and _floor(to, 0.3, 0.3) > -INF and _fits(to) and _clear_arc(at, to) and (not D37Rim.on(self) or parkour._wide(to, d)):      # (not on a thin beam)
 				worth = v
 				best = {"kind": "jump", "text": str(Config.value("d22_walk", "text_jump")), "to": to, "flat": false}
 	if not best.is_empty() and (running or at.y - (best["to"] as Vector3).y < 2.0):

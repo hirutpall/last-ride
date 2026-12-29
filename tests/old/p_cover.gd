@@ -42,7 +42,7 @@ func _initialize() -> void:
 	var last := ""
 	var worst := 0
 	var hold := 1.0
-	while mission.step != "done" and t < 420.0 and not ("only" in words and (mission.roof > from or mission.step == "done")):
+	while not mission.step in ["down", "done"] and t < 420.0 and not ("only" in words and (mission.roof > from or mission.step == "done")):
 		await process_frame
 		var d := root.get_process_delta_time()
 		t += d

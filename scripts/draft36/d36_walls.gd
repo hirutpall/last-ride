@@ -84,8 +84,11 @@ static func house(p: D36Port, mat: String, r: Rect2, high: float, taken: Array, 
 			for l in floors:
 				var y := at + Vector3.UP * (l * H)
 				if l == 0:
-					if not tall and _free(at, taken, 1.9) and _rng.randf() < 0.7:
-						_window(p, y + Vector3.UP * 1.5, out, true)
+					if not tall and _free(at, taken, 1.9):
+						if _rng.randf() < 0.7:
+							_window(p, y + Vector3.UP * 1.5, out, true)
+						else:
+							p.blank.append([y, out])
 				elif (k + l * (2 if tall else 0) + int(absf(mid.x))) % 3 == 1 and l < floors - (1 if tall else 0) and _free(at, taken, 1.6):
 					_balcony(p, y, out, not tall)
 				else:

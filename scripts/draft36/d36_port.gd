@@ -4,6 +4,9 @@ extends D24Island
 ## here as there. Full detail and solids only where one can go; the city behind, the cranes far off, the sea and the ship are
 ## simple shapes (_far, _ship). Numbers: [d36_port].
 
+var blank: Array = []   # [place, out]: ground floor walls without a window (D36Walls.house, D37Port)
+var barriers: Array = []  # [place, size]
+var stack: Array = []   # [place, along z, paint] of every container
 var triangles := 0      # of the whole port
 
 
@@ -65,7 +68,7 @@ func build() -> void:
 	_loose.collision_mask = 0
 	add_child(_loose)
 	routes.open(0, Rect2(-SIDE_, D36Plan.QUAY, SIDE_ * 2, D36Plan.STREET.y - D36Plan.QUAY))
-	for part: Array in [["ground", _earth], ["start", _highrises], ["yard", _outer_yard], ["gate", _gate_wall], ["houses", _houses], ["boxes", _containers], ["hangar", _hangar], ["quay", _quay], ["ship", _ship], ["far", _far]]:
+	for part: Array in [["ground", _earth], ["start", _highrises], ["yard", _outer_yard], ["gate", _gate_wall], ["houses", _houses], ["boxes", _containers], ["hangar", _hangar], ["kit", _kit], ["quay", _quay], ["ship", _ship], ["far", _far]]:
 		_start()
 		(part[1] as Callable).call()
 		_end(part[0])
@@ -88,6 +91,11 @@ func build() -> void:
 	for m: Node in find_children("*", "MeshInstance3D", false, false):
 		triangles += (m as MeshInstance3D).mesh.get_faces().size() / 3
 	print("[D36Port] ready after %d ms: %d triangles, %d solid boxes, %d lamps, %d ladders, %d doors (d36_port.gd, d36_plan.gd; [d36_port])" % [Time.get_ticks_msec() - t0, triangles, boxes, lamps.size(), ladders.size(), D36Plan.doors().size()])
+
+
+func _kit() -> void:
+	if D37Port.on():
+		D37Port.dress(self)
 
 
 const SIDE_ := D36Plan.SIDE
@@ -191,9 +199,14 @@ func _outer_yard() -> void:
 	for t: Vector2 in D36Plan.TOWERS:
 		_tower(t)
 	for e: Array in [[-70, 76], [-48, 70], [-10, 78], [12, 70], [56, 74], [66, 104], [-20, 106], [30, 108]]:
-		_block_("g3", Rect2(e[0] - 1.6, e[1] - 0.8, 3.2, 1.6), 0, 1.15)      # cover
+		_cover(e, Vector2(3.2, 1.6))
 	for e: Array in [[-44, 78, 0], [18, 76, 1], [64, 78, 0], [-90, 78, 1]]:
 		_container(Vector3(e[0], 0, e[1]), bool(e[2]), 1)
+
+
+func _cover(e: Array, s: Vector2) -> void:
+	_block_("g3", Rect2(Vector2(e[0], e[1]) - s / 2, s), 0, 1.15, true, "" if D37Port.on() else "out")
+	barriers.append([Vector3(e[0], 0, e[1]), s])
 
 
 func _tower(t: Vector2) -> void:
@@ -235,14 +248,17 @@ func _houses() -> void:
 			D36Walls.door(self, e[0], e[1])
 		else:
 			_at("dim", (e[0] as Vector3), e[1], 0.1, 1.5, 2.3, "out", false)
-		_at("g3", (e[0] as Vector3) + Vector3.UP * 2.6, e[1], 1.6, 2.4, 0.15, "out", false)
+		if not D37Port.on():      # (there it is a roof of tin)
+			_at("g3", (e[0] as Vector3) + Vector3.UP * 2.6, e[1], 1.6, 2.4, 0.15, "out", false)
 
 
 func _container(at: Vector3, along_z: bool, high: int) -> void:
 	var s := Vector3(2.5, 2.5, 12) if along_z else Vector3(12, 2.5, 2.5)
 	for l in high:
 		var a := at + Vector3(-s.x / 2, l * 2.5, -s.z / 2)
-		_box(["boxr", "boxb", "boxg", "boxy", "g3"][_rng.randi() % 5], a, a + s - Vector3.UP * 0.05, "out")
+		var paint: String = ["boxr", "boxb", "boxg", "boxy", "g3"][_rng.randi() % 5]
+		_box(paint, a, a + s - Vector3.UP * 0.05, "" if D37Port.on() else "out")
+		stack.append([at + Vector3.UP * l * 2.5, along_z, _all_paints[paint]])
 
 
 ## Two fields of containers with lanes between them, and some on the open place.
@@ -256,7 +272,7 @@ func _containers() -> void:
 	for e: Array in [[-32, -20, 1, 1], [-34, -56, 1, 2], [32, -8, 0, 1], [30, -62, 0, 1], [-18, -4, 0, 1], [-96, -56, 0, 2], [-74, -58, 0, 1], [104, -30, 1, 2]]:
 		_container(Vector3(e[0], 0, e[1]), bool(e[2]), e[3])
 	for e: Array in [[-6, 30], [6, 18], [-5, 4], [7, 42], [-26, -40], [27, -36], [-24, -66], [22, -20]]:
-		_block_("g3", Rect2(e[0] - 1.5, e[1] - 0.7, 3.0, 1.4), 0, 1.15)
+		_cover(e, Vector2(3.0, 1.4))
 
 
 ## One can go in: a wide door to the open place, a small one at the back; the table with the keys.

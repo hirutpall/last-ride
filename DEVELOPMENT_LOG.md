@@ -6890,3 +6890,26 @@ block: 118 of 238 places before, 114 now; rebels 30 of 32 ways to its roofs, bef
 **If something looks wrong:** plain houses back: `[d37_kit] enabled = false`; old light: `[d37_light] enabled = false`. A wall that cannot be climbed:
 `isle.juts` in `D37Kit._dress`. **Phone knobs:** `[d37_kit] near`, `far` (first number LOW, second HIGH). With the kit on every block LOW comes close
 to its 350,000 triangles: shorten `near`, and make plain far houses, before step 3.
+
+## Buildings upgrade, step 2: the port; over the walls of roofs (2026-12-29)
+
+The designer approved the houses of island block 21. Step 2 of the brief: the port. (Its house fronts were made earlier, `D36Walls`.)
+
+**The port with the kit.** Seven more pieces in `../blender_buildings/kit37.py` (container, barrier, sawroof, pier, fence, brace, vent), 39 in all.
+`scripts/draft37/d37_port.gd` (class `D37Port`, `dress`): containers with frames and doors, barriers of concrete instead of blocks, a saw-tooth roof on the
+hangar, pillars and barbed wire on the long walls (none where one climbs over), crosses in the watchtowers, roofs of tin over the doors, boards, and
+in the back corners of the roofs houses of stairs, tanks, ventilators, antennas. `D36Port` keeps its solid things and tells what stands where (`stack`,
+`barriers`, `blank`); new solid things only in those corners and on the hangar. Section `[d37_port]`: enabled, boards. `D37Kit.ever`: big pieces are
+seen from everywhere. A big wall is no longer darkened by its corners (kit37.py, ambient occlusion).
+
+**Over the wall of a roof** (designer: "the walls on top of buildings are not vaultable and players get stuck in them"). Cause: `D22Walk._thing` and `_gap`
+knew no way when it went deeper than `[d22_walk] deepest` (5.2 m) behind the wall. New: `scripts/draft37/d37_rim.gd` (class `D37Rim`): a hand on
+the wall and over, he hangs at its edge, slides down the front, rolls; by himself at RUN, else with the button (OVER, DROP). Called last in
+`D22Walk._find_action` and `_automatic`; only in the towns, not in the palace. Also there: no landing on thin beams (`_gap`, `_thing`, `D22Parkour._wide`).
+Section `[d37_rim]`: enabled, near, high, most, speed, let_go, camera. Deeper than `most` (15 m; the high-rises, 38 m) he stays up: the fall kills.
+
+**Tests:** `tests/old/r_rims.gd` (against every roof wall, walking and at RUN; port 0..4 or island), `p_look.gd` words kit and boxes (pictures, costs).
+Results are in the report of the day; a real phone and playing by hand were not checked.
+
+**If something looks wrong:** plain port: `[d37_port] enabled = false`; the old behaviour at roof walls: `[d37_rim] enabled = false`.
+**Phone knobs:** `[d37_kit] near` (small things at the houses), `[d37_port] enabled`.

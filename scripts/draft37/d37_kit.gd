@@ -9,7 +9,8 @@ extends RefCounted
 const H := D24Plan.H
 const WHITE := Color(0.6, 0.58, 0.52, D24Boxes.PLASTER)
 const PANE_SIZE := Vector2(1.0, 1.3)
-const BIG := ["stairroom", "steproom", "tank", "cornice", "eave", "eave_wide", "balcony", "quoin", "plinth", "band", "door", "window", "roller", "awning", "canopy", "board", "antenna", "wallcap", "stump", "shutters", "shutters_half", "shade"]
+const BIG := ["stairroom", "steproom", "tank", "cornice", "eave", "eave_wide", "balcony", "quoin", "plinth", "band", "door", "window", "roller", "awning", "canopy", "board", "antenna", "wallcap", "stump", "shutters", "shutters_half", "shade", "container", "barrier", "sawroof", "pier", "brace", "vent", "fence"]
+const SHADOWS := ["stairroom", "steproom", "tank", "eave", "balcony", "awning", "canopy", "container", "barrier", "sawroof"]
 const HIGH_ONLY := ["lattice", "meters", "posters", "bricks", "pots", "grille"]
 
 static var _pieces := {}
@@ -19,6 +20,7 @@ var number := 0
 var _rng := RandomNumberGenerator.new()
 var _houses: Array = []      # [rect, y, paint, level, doors and windows, road sides]
 var _set := {}               # piece -> [[Transform3D, Color]]
+var ever := false            # the big pieces are seen from everywhere (the port)
 var _rims: Array = []        # where a low wall stands at the edge of a roof
 var _paints: Array
 var _doors: Array
@@ -214,8 +216,7 @@ func _dress(o: Dictionary, at: Vector3, out: Vector3, road: bool, ground: bool, 
 			put("lamp", at, out)
 
 
-func _word(at: Vector3, out: Vector3) -> void:
-	var words: Array = Config.value("d37_kit", "boards")
+func _word(at: Vector3, out: Vector3, words: Array = Config.value("d37_kit", "boards")) -> void:
 	var l := Label3D.new()
 	l.text = words[_rng.randi() % words.size()]
 	l.font_size = 64
@@ -326,8 +327,8 @@ func _show() -> void:
 		n.name = "kit%02d_%s" % [number, name_]
 		n.material_override = isle._block_mat
 		n.layers = 1 | 4
-		n.visibility_range_end = two("far" if name_ in BIG else "near")
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if name_ in ["stairroom", "steproom", "tank", "eave", "balcony", "awning", "canopy"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.visibility_range_end = (0.0 if ever else two("far")) if name_ in BIG else two("near")
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if name_ in SHADOWS else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		isle.add_child(n)
 		tris += list.size() * mm.mesh.get_faces().size() / 3
 	print("[D37Kit] block %d: %d houses, %d kinds of pieces, %d triangles when near (d37_kit.gd; [d37_kit])" % [number, _houses.size(), _set.size(), tris])

@@ -76,6 +76,7 @@ The folders in `scripts/` are named after the draft that brought them. Class nam
 | Finale: Jailer's film, 100 guards (M5) | `draft36/d36_hundred.gd` |
 | Look of the port: ground, light, fronts of houses | `draft36/d36_look.gd`, `draft36/d36_walls.gd`, `shaders/d36_town.gdshader` |
 | Houses with the kit of pieces (buildings upgrade) | `draft37/d37_kit.gd`, `shaders/d37_house.gdshader`, `[d37_kit]` |
+| Port with the kit; over the walls of roofs and down the front | `draft37/d37_port.gd`; `draft37/d37_rim.gd` |
 | Friends in stealth, Arjun decides, their steps | `draft36/d36_stealth.gd`, `draft36/d36_steps.gd` |
 | Saving | `draft24/d24_save.gd`, `draft29/d29_save.gd`, `draft28/d28_checkpoint.gd`, `draft22/d22_tokens.gd` |
 | Graphics settings | `draft18/d18_street_lights.gd` (level), `draft19/d19_detail.gd`, `draft27/d27_graphics.gd` |
