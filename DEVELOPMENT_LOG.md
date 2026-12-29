@@ -6864,3 +6864,29 @@ Graphics chip of the PC, HIGH: grey blocks 1.7 to 2.4 ms, now 2.5 to 3.0 ms; LOW
 **If something looks wrong:** black or striped ground: `d36_town.gdshader`, the ground; a window with no room: `d36_walls.gd pane` (its four colours); somebody hangs at a balcony: `_balcony`, the invisible box; the counter stands still: `d36_hundred.gd _come_out`.
 
 **Phone knobs:** `[d36_look] lamps, sheets, drift, probes` (LOW, HIGH), `wet = 0` (no puddles); `[d36_walls] enabled`, `every` (fewer windows); `[d36_hundred] alive, alive_low, lies`.
+
+## Buildings upgrade, step 1: the kit on one island block; soft circles of light (2026-12-29)
+
+Brief: `THE_LAST_RIDE_Buildings_Upgrade_Brief.md`. Only block 21 of the island (homes, before the gate of the port). Waiting for the designer's
+approval and the phone test before the next area. `THE_LAST_RIDE_World_Upgrade_Brief.md` comes after that approval, as it says itself.
+
+**The kit.** 32 pieces from Blender (`../blender_buildings/kit37.py` -> `export/kit37.json` -> `scripts/tools/make_kit37.gd` ->
+`assets/models/kit37.res`, 135 KB; no pictures of its own). `scripts/draft37/d37_kit.gd` (class `D37Kit`) draws the houses: walls with real openings
+(`_side`), rooms behind the panes (`D36Walls.pane`), windows, shutters, grilles, doors, shop shutters with boards (`_shop`), eaves, balconies, pipes,
+meters, low roof walls, tanks, antennas (`_on_top`). Equal pieces of a block = one MultiMesh. Material `shaders/d37_house.gdshader`.
+`D24Island` keeps its solid things, lamps, routes and hiding places and only tells the kit what stands where (`_homes`, `_home`, `_body_of`, `_front`,
+`_on_the_roof`: `if kit:`). New solid things: balconies, tanks, stumps and low roof walls of corner houses.
+Section `[d37_kit]`: enabled, blocks, walls, doors, boards, shops, near, far.
+
+**Soft circles of light** (island and port). `D22Palace._soft`, `_lamp_pictures`, `step_lights`; shaders `d22_pool` (fade), `d22_shaft` and
+`d36_shaft` (thin). Section `[d37_light]`: enabled, wide, edge. The palace keeps its sharp edge: there it shows where the guards see one. On the island
+and in the port `light_at` is unchanged: the light looks wider than the place where guards see one better.
+
+**Checked on the PC** (tests/old/i_houses.gd: pictures and costs; i_walls.gd: ways up). Graphics chip HIGH 1.2-1.9 ms before, 1.7-2.4 now; LOW
+0.36-0.57 before, 0.55-0.71 now. Most triangles HIGH 449,000 -> 553,000; LOW 136,000 -> 195,000. Memory for pictures about +10 MB. Ways up the walls of the
+block: 118 of 238 places before, 114 now; rebels 30 of 32 ways to its roofs, before and now; no token place blocked.
+**Not checked:** a real phone, by hand; the size of the app (no APK made).
+
+**If something looks wrong:** plain houses back: `[d37_kit] enabled = false`; old light: `[d37_light] enabled = false`. A wall that cannot be climbed:
+`isle.juts` in `D37Kit._dress`. **Phone knobs:** `[d37_kit] near`, `far` (first number LOW, second HIGH). With the kit on every block LOW comes close
+to its 350,000 triangles: shorten `near`, and make plain far houses, before step 3.

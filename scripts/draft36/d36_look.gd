@@ -50,6 +50,7 @@ func begin(p: D36Port) -> void:
 	beam.set_shader_parameter("pb", pb)
 	beam.set_shader_parameter("strength", float(old.get_shader_parameter("strength")) * l_("beams"))
 	beam.set_shader_parameter("soft", 1.8)
+	beam.set_shader_parameter("thin", 1.0 if p._soft() else 0.0)
 	p._cones.multimesh.mesh.surface_set_material(0, beam)
 	for z: float in Config.value("d36_look", "mist_at"):
 		var q := QuadMesh.new()

@@ -1059,11 +1059,19 @@ func _island() -> void:
 # --- light ------------------------------------------------------------------------------------------------------------
 
 ## Every lamp has a painted pool on the floor and a beam; the nearest ones are real lights.
+## The circles of light in the streets (island, port) fade out to their edge ([d37_light]); in the palace the sharp edge shows where one is seen.
+func _soft() -> bool:
+	return town and Config.has_value("d37_light", "enabled") and bool(Config.value("d37_light", "enabled"))
+
+
 func _lamp_pictures() -> void:
+	var soft := _soft()
+	var wide := float(Config.value("d37_light", "wide")) if soft else 1.0
 	var disc := PlaneMesh.new()
 	disc.size = Vector2(2, 2)
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/d22_pool.gdshader")
+	mat.set_shader_parameter("fade", 1.0 if soft else 0.0)
 	disc.material = mat
 	_pools = _many(disc)
 	var st := SurfaceTool.new()
@@ -1086,6 +1094,7 @@ func _lamp_pictures() -> void:
 	beam.set_shader_parameter("strength", _f("haze"))
 	beam.set_shader_parameter("soft", 1.8)
 	beam.set_shader_parameter("tinted", 1.0)
+	beam.set_shader_parameter("thin", 1.0 if soft else 0.0)
 	cone.surface_set_material(0, beam)
 	_cones = _many(cone)
 	_glow.resize(lamps.size())
@@ -1093,7 +1102,7 @@ func _lamp_pictures() -> void:
 		var l: Dictionary = lamps[i]
 		var floor_: float = l["level"] * H
 		var high: float = l["at"].y - floor_
-		_pools.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(l["r"], 1, l["r"])), Vector3(l["at"].x, floor_ + 0.035, l["at"].z)))
+		_pools.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(l["r"] * wide, 1, l["r"] * wide)), Vector3(l["at"].x, floor_ + 0.035, l["at"].z)))
 		_cones.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(l["r"], high - 0.06, l["r"])), Vector3(l["at"].x, floor_ + 0.03, l["at"].z)))
 		_paint(i, 1.0)
 	var low := D19Detail.low()
@@ -1101,7 +1110,7 @@ func _lamp_pictures() -> void:
 		var s := SpotLight3D.new()
 		s.rotation_degrees.x = -90
 		s.spot_attenuation = 0.6
-		s.spot_angle_attenuation = 9.0
+		s.spot_angle_attenuation = float(Config.value("d37_light", "edge")) if soft else 9.0
 		s.shadow_enabled = false
 		s.light_energy = 0.0
 		add_child(s)
@@ -1168,7 +1177,7 @@ func step_lights(p: Vector3, delta: float) -> void:
 			var l: Dictionary = lamps[i]
 			var high: float = l["at"].y - l["level"] * H
 			light.position = l["at"]
-			light.spot_angle = rad_to_deg(atan(l["r"] / high))
+			light.spot_angle = rad_to_deg(atan(l["r"] * (float(Config.value("d37_light", "wide")) if _soft() else 1.0) / high))
 			light.spot_range = high * 1.7 + 1.0
 			light.light_color = l["color"]
 

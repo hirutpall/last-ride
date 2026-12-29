@@ -141,7 +141,13 @@ func _new_boxes() -> D24Boxes:
 	return b
 
 
+var kit: D37Kit                  # the buildings upgrade: draws the houses of this block
+var _block_mat: ShaderMaterial        # its material, else _town
+var _kit_mat: ShaderMaterial
+
+
 func _start() -> void:
+	_block_mat = null
 	_in = _new_boxes()
 	_out = _new_boxes()
 	_body = StaticBody3D.new()
@@ -155,7 +161,7 @@ func _end(named: String, _y := -1) -> void:
 		if (e[0] as D24Boxes).empty():
 			continue
 		var m := MeshInstance3D.new()
-		m.mesh = (e[0] as D24Boxes).mesh({"town": _town})
+		m.mesh = (e[0] as D24Boxes).mesh({"town": _block_mat if _block_mat else _town})
 		m.name = named + "_" + e[1]
 		m.layers = 1 | 4
 		if e[1] == "small":
@@ -428,6 +434,11 @@ func _block(i: int) -> void:
 
 
 func _homes(i: int) -> void:
+	kit = D37Kit.start(self, i)
+	if kit:
+		if _kit_mat == null:
+			_kit_mat = D37Kit.material()
+		_block_mat = _kit_mat
 	var market := D24Plan.kind(i) == "market"
 	for c in 3:
 		for r in 3:
@@ -440,6 +451,9 @@ func _homes(i: int) -> void:
 	_court(i)
 	if i == D24Plan.SAFE:
 		_safe_place(D24Plan.plot(i, 0, 2))
+	if kit:
+		kit.finish()
+		kit = null
 
 
 ## One house. Two storeys: the upper one covers only a part, so that from the terrace (4.4 m) one gets on (2.2 m) and up.
@@ -458,6 +472,8 @@ func _home(i: int, c: int, r: int, floors: int, market := false) -> void:
 		_front(m, out, sides[k][2], 0.0, road, market and road, i)
 		if not (c == 1 or r == 1) and _rng.randf() < 0.3 and road:
 			_at(col, m + Vector3.UP * H - out * 0.09, out, 0.18, sides[k][2] * 2, 0.42, "out")
+			if kit:
+				kit.rim(m, out, sides[k][2])
 	if floors == 2:
 		var up := p
 		var big := 0.58
@@ -477,7 +493,9 @@ func _home(i: int, c: int, r: int, floors: int, market := false) -> void:
 		# The step up: a small room for the water tank.
 		var face: Array = us[1] if up.size.x < p.size.x and c != 2 else us[3] if up.size.x < p.size.x else us[2] if r != 2 else us[0]
 		var a: Vector3 = face[0] + face[1] * 0.85 + Vector3.UP * H + face[1].cross(Vector3.UP) * (face[2] - 1.3)
-		_at("block", a, face[1], 1.7, 2.0, 2.2)
+		_at("block", a, face[1], 1.7, 2.0, 2.2, "" if kit else "out")
+		if kit:
+			kit.put("steproom", a, face[1], kit._paints[i % kit._paints.size()])
 		_at("arrow", a + Vector3.UP * 2.2, face[1], 1.72, 0.25, 0.012, "in", false)
 		if _rng.randf() < 0.5:
 			hides.append(_c3(up.get_center(), H * 2))
@@ -488,7 +506,10 @@ func _home(i: int, c: int, r: int, floors: int, market := false) -> void:
 ## Its walls and its flat roof.
 func _body_of(p: Rect2, y: float, col: String, roof: String, level: int) -> void:
 	_box("", _c3(p.position, y), _c3(p.end, y + H), "")
-	_box(col, _c3(p.position, y), _c3(p.end, y + H - 0.14), "out", false)
+	if kit:
+		kit.body(p, y, col, level)
+	else:
+		_box(col, _c3(p.position, y), _c3(p.end, y + H - 0.14), "out", false)
 	_box(roof, _c3(p.position - Vector2.ONE * 0.1, y + H - 0.14), _c3(p.end + Vector2.ONE * 0.1, y + H), "out", false)
 	routes.open(level, p)
 	drawn[level]["floors"].append(p)
@@ -503,9 +524,15 @@ func _front(m: Vector3, out: Vector3, half: float, y: float, road: bool, shop: b
 	if shop:
 		_shop_front(m, out, half, i)
 		return
+	var keep := [_in, _out]
+	if kit:      # (the same numbers are drawn, but the pictures come from the kit)
+		_in = _new_boxes()
+		_out = _new_boxes()
 	while u < half - 0.8:
 		var p := m + s * u
 		if door and n == 1:
+			if kit:
+				kit.opening("door", p, out, false, road)
 			_at(["door", "doorb", "doorg"][_rng.randi_range(0, 2)], p, out, 0.14, 1.0, 2.1, "out", false)
 			_at("trim", p + Vector3.UP * 2.1, out, 0.2, 1.3, 0.12, "in", false)
 			if D28World.on("trims"):
@@ -514,11 +541,17 @@ func _front(m: Vector3, out: Vector3, half: float, y: float, road: bool, shop: b
 			if _rng.randf() < 0.6:
 				_out.box(["tin", "tinb", "tinr"][_rng.randi_range(0, 2)], s.abs() * 2.2 + out.abs() * 0.95 + Vector3.UP * 0.04, p + out * 0.45 + Vector3.UP * 2.62, Basis(s, 0.22 * (1.0 if true else 0.0)))
 				juts.append({"p": p, "out": out, "half": 1.1, "low": 2.45, "high": 2.8, "deep": 0.95, "step": true})
+				if kit:
+					kit._houses[-1][4][-1]["awning"] = true
 			if _rng.randf() < n_("door_lamps"):
 				_wall_lamp(p + Vector3.UP * 2.95 + s * 0.9, out, 2.1, _rng.randf() < 0.35)
+				if kit:
+					kit.put("lamp", p + Vector3.UP * 2.95 + s * 0.9, out)
 		elif _rng.randf() < (0.8 if road else 0.45):
 			var lit := _rng.randf() < n_("lit_windows")
 			var w := _rng.randf_range(0.8, 1.15)
+			if kit:
+				kit.opening("window", p, out, lit, road)
 			_at("trim", p + Vector3.UP * 1.35, out, 0.12, w + 0.2, 1.25, "in", false)
 			_at(("lit" if _rng.randf() < 0.75 else "litc") if lit else "pane", p + Vector3.UP * 1.45, out, 0.16, w, 1.05, "out" if lit else "in", false)
 			_at("iron", p + Vector3.UP * 1.95, out, 0.2, w, 0.04, "in", false)
@@ -526,6 +559,8 @@ func _front(m: Vector3, out: Vector3, half: float, y: float, road: bool, shop: b
 				_at("iron", p + Vector3.UP * 1.45 + s * q * w, out, 0.2, 0.03, 1.05, "in", false)
 		u += _rng.randf_range(1.8, 2.5)
 		n += 1
+	_in = keep[0]
+	_out = keep[1]
 
 
 ## An open shop: shutter up, goods, a board above. The real ones are in D24Shops.
@@ -569,10 +604,13 @@ func _on_the_roof(p: Rect2, bare: bool, i: int) -> void:
 		return
 	if k < 0.4:  # a black water tank
 		var a := _c3(p.position + Vector2(1.1, 1.1), H)
-		_out.cyl("black", 0.6, 1.3, a + Vector3.UP * 0.75, "y", 12)
-		_out.cyl("black", 0.3, 0.2, a + Vector3.UP * 1.45, "y", 10)
+		if kit:
+			kit.put("tank", a, Vector3.BACK)
+		else:
+			_out.cyl("black", 0.6, 1.3, a + Vector3.UP * 0.75, "y", 12)
+			_out.cyl("black", 0.3, 0.2, a + Vector3.UP * 1.45, "y", 10)
 		_box("", a - Vector3(0.6, 0, 0.6), a + Vector3(0.6, 1.4, 0.6), "")
-		_at("brick", a, Vector3.RIGHT, 1.3, 1.3, 0.12, "out", false)
+		_at("brick", a, Vector3.RIGHT, 1.3, 1.3, 0.12, "" if kit else "out", false)
 	elif k < 0.75:  # washing
 		var y := H + 1.9
 		var x0 := p.position.x + 1.0
