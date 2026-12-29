@@ -16,6 +16,7 @@ var shops: D24Shops
 var treasure: D24Treasure
 var robotics: D24Robotics      # (null = no such store)
 var cosmetics: D27Cosmetics    # (Draft 27; null = no such store)
+var finale: D36Finale          # (Draft 36; null = off)
 var target := Vector3.INF      # his own mark
 var hidden := false            # scenes
 var zoom := D29Zoom.new()      # Draft 30
@@ -210,6 +211,8 @@ func _icons() -> Array:
 		if not b["open"] and (b["at"] as Vector3).distance_to(walk.at) < _m("boxes_from"):
 			out.append([b["at"], "red" if b["red"] else "box", false])
 	out.append([watch.island.safe_roof, "home", false])
+	if finale and finale.open:
+		out.append([finale.at, "finale", true])
 	return out
 
 
@@ -251,7 +254,7 @@ func _draw_small() -> void:
 	_draw_on.draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -15), mid + Vector2(10, 11), mid + Vector2(0, 5), mid + Vector2(-10, 11)]), Color.WHITE)
 	var foot := _round.position + Vector2(0, _round.size.y + 34 + _down())
 	var task := quests.line()
-	_text(_draw_on, foot, task if task != "" else _s("free") % quests.open_().size() if not quests.open_().is_empty() else _s("all"), 27, GOLD)
+	_text(_draw_on, foot, task if task != "" else _s("free") % quests.open_().size() if not quests.open_().is_empty() else str(D36Finale.t_("line")) if finale and finale.open else _s("all"), 27, GOLD)
 	_text(_draw_on, foot + Vector2(0, 34), _s("tokens") % D22Tokens.total(), 25, Color(1, 0.93, 0.7))
 	if walk.health < 0.995:
 		var r := Rect2(foot + Vector2(200, 52), Vector2(230, 20))
@@ -318,6 +321,11 @@ func _icon(on: Control, p: Vector2, kind: String, k: float) -> void:
 		"red":     # Draft 28: a big one in a hideout
 			on.draw_rect(Rect2(p - Vector2(10, 6) * k, Vector2(20, 14) * k), Color(0.95, 0.08, 0.05))
 			on.draw_line(p + Vector2(-10, -1) * k, p + Vector2(10, -1) * k, GOLD, 2.4 * k)
+		"finale":     # Draft 36: a star
+			var star := PackedVector2Array()
+			for i in 10:
+				star.append(p + Vector2(0, -14.0 if i % 2 == 0 else -6.0).rotated(i * PI / 5) * k)
+			on.draw_colored_polygon(star, GOLD)
 		"home":
 			on.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -9) * k, p + Vector2(9, 0) * k, p + Vector2(6, 0) * k, p + Vector2(6, 8) * k, p + Vector2(-6, 8) * k, p + Vector2(-6, 0) * k, p + Vector2(-9, 0) * k]), Color(0.9, 0.9, 0.95))
 
@@ -420,6 +428,10 @@ func _draw_big() -> void:
 	if cosmetics:
 		_icon(_big_draw, Vector2(60, y), "dress", 1.4)
 		_text(_big_draw, Vector2(92, y + 9), D27Cosmetics._s("sign"), 25, Color.WHITE)
+		y += 52.0
+	if finale and finale.open:
+		_icon(_big_draw, Vector2(60, y), "finale", 1.4)
+		_text(_big_draw, Vector2(92, y + 9), str(D36Finale.t_("title")), 25, Color.WHITE)
 		y += 52.0
 	_big_draw.draw_circle(Vector2(60, y), 7.0, Color(0.45, 0.75, 1.0))
 	_text(_big_draw, Vector2(92, y + 9), str((Config.value("d24_map", "words") as Array)[5]), 25, Color.WHITE)

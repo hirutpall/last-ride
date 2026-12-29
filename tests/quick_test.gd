@@ -5,9 +5,9 @@ extends SceneTree
 ## Result: a line "RESULT|name|PASS or FAIL|seconds|reason" for each, and "NEW ERROR|..." / "KNOWN ERROR|...".
 ## tests/known_errors.txt: old errors that do not count. Exit code: 0 = all passed, 1 = something failed, 3 = could not start.
 
-const LIMITS := {"compile": 85, "settings": 30, "ride": 90, "yard": 120, "rooftop": 90, "palace": 120, "island": 120, "gauhati": 120, "save": 40}
+const LIMITS := {"compile": 85, "settings": 30, "ride": 90, "yard": 120, "rooftop": 90, "palace": 120, "island": 120, "gauhati": 120, "port": 90, "save": 40}
 const TITLES := {"compile": "Compile", "settings": "Settings file", "ride": "Ride", "yard": "Yard fight", "rooftop": "Rooftop fight",
-	"palace": "Palace", "island": "Island", "gauhati": "Gauhati", "save": "Save"}
+	"palace": "Palace", "island": "Island", "gauhati": "Gauhati", "port": "Port", "save": "Save"}
 
 var _known: PackedStringArray = []
 var _tests := ""

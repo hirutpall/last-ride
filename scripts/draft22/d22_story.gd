@@ -449,6 +449,10 @@ func _physics_process(delta: float) -> void:
 		if _jump >= base and _jump < base + frames.size() and m.follows and clock - _jump_t > late(m.number) + 0.5 and (m.scripted or m.cur < _jump or not m._path.is_empty()):
 			m.jump_after(_jump)
 		m.step(delta)
+		if D36Steps.on() and m.follows and not m._copying and not walk.flying:
+			if m.steps == null:
+				m.steps = D36Steps.new(str(m.name))
+			m.steps.hear(m.rig, m.position, p, delta)
 	_with_the_gun(delta)
 
 

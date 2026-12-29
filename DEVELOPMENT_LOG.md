@@ -6755,3 +6755,112 @@ Nothing in the game changed (look, sound, numbers). Both start only when the des
 **Not checked:** a real phone; the real push (Claude Code is not signed in to GitHub on this laptop: `finish.sh push` then says SIGN-IN NEEDED and the designer clicks "Push origin" in GitHub Desktop); script errors with file and line in a phone's log; another signature.
 **If something looks wrong:** last test `.godot/finish_draft/test.txt`, last build `.godot/finish_draft/build.txt`, last phone log `.godot/phone_test/log.txt`; a false alarm for secrets -> `safety` in `finish.sh`; new Android SDK -> `TOOLS` in `finish.sh`, `ADB` and `AAPT` in `phone.sh`.
 **Phone size:** 278 to 280 grew by 22.8 MB: 12.4 MB moves and bodies of the school's people (`assets/models/people/`), 8.0 MB their pictures (`assets/textures/people/`), 1.9 MB sounds.
+
+## Draft 36, step 1 (2026-12-29): the port in grey blocks and the 50 men test (THE_LAST_RIDE_Draft36_Port_Finale_Brief.md; restore point f0e3790; not committed yet)
+
+Build order of the brief: M2 in grey blocks plus the phone test of M8, then M1, M3 to M9, each after the designer's yes.
+
+- **Scene:** `scenes/port.tscn`, `scripts/draft36/d36_scene.gd`; from the pause menu PORT (TEST) (`personality.gd _port`, `[d36_port] button`). RESTART loads the port again; SKIP AREA = next place. Off: `[d36_port] enabled = false`.
+- **Places:** `d36_plan.gd`: high-rises (roof 38 m) at z 138 to 162, street, outer yard with 6 houses and 4 watchtowers, wall and huge gate at z 60, main port with 4 houses (10 doors), 2 fields of containers, hangar with the table, open place (middle 0, -38), quay at z -84, ship with a locked door.
+- **Building:** `d36_port.gd` (a D24Island; `_highrises`, `_outer_yard`, `_gate_wall`, `_houses`, `_containers`, `_hangar`, `_quay`, `_ship`, `_far`, `_flood_lights`, `_signs`), ways `d36_routes.gd`, `[d36_port]`. City behind, far cranes, sea and ship are simple shapes and not solid.
+- **50 men:** `d36_crowd.gd`, `[d36_crowd]`: light figures (those of Gauhati), real guards, or the nearest real and the rest light; 16 more on the roofs. `d36_test.gd`, `[d36_test]`: buttons NEXT PLACE and 50 MEN TEST; its numbers also go into the log as `T36`.
+- **Quick test:** new check `port` (`tests/checks/port.gd`), ten checks now. Old tests: `p_port` (look, crowd, climb, low), `p_menu`.
+
+**Checked (PC, GTX 1650):** port 71 000 to 105 000 triangles on HIGH, 21 000 to 35 000 on LOW. 50 men, HIGH: all light 111 000 triangles, 12 real 190 000, all real 439 000; LOW: 89 000, 99 000, 146 000. Time of the scripts: 6.5 ms, 6.5 ms, 8.9 ms (HIGH), 2.4, 3.3, 8.1 ms (LOW): 50 real men cost the processor, not the graphics chip. Heads at least 80 pixels apart, all 50 in the picture. All 14 ladders, boxes over the wall, planks, small door, hangar, gangway; pause menu there, again and back. Compile, settings, port, ride: PASS.
+**Not checked:** a real phone (that is what the test is for); APK size; blood, explosions and ragdolls with 50 men; the other quick checks.
+**Decided in between:** no arrow at the edge of the picture for a guard who is about to see a rebel (the brief proposes one, the designer had such signs removed). Triangles: the brief's 1,000,000 on HIGH counts for the port.
+**If something looks wrong:** place or size of a building -> `d36_plan.gd`; too dark -> `[d36_port] dark`; names over the blocks -> `signs`; falls out of the world -> `D36Scene.go_to`, `_process`.
+**Phone knobs:** `[d36_port] far, far_low, far_houses`; `[d36_crowd] real, on_each_roof`.
+
+## Draft 36, M1 (2026-12-29): the beginning of the finale on the island (not committed yet)
+
+- **When:** once all four rebels have joined (`d24_quests.gd open_` is empty). Then a message, a gold star on both maps (`d24_map.gd _icons, _icon`), a gold ring on the safe roof (`d36_finale.gd _make_ring`, `[d36_finale] place`) and the button FINALE (key as for TALK).
+- **The talk:** `d36_finale.gd ask, _say, _choose`; words `[d36_finale] first, question, before, chats`. BEGIN THE FINALE / NOT YET. After NOT YET everything goes on; he can come back at any time.
+- **Ramanna:** the driver of the island tells his name in the first talk; from then on `D24Story._name` shows it (`[d36_finale] driver_name`, saved as `ramanna` in island.cfg).
+- **Kiran's hand:** after BEGIN Doctor Nagu says the line, the bandage comes off and stays off (`d24_story.gd heal_hand`).
+- **Saving:** island.cfg `finale`, the place on the island (D24Auto), and a new last checkpoint `port` (`d28_checkpoint.gd STAGES, resume`): the start card says CONTINUE: THE PORT; ISLAND is beside it.
+- **Loading picture:** `d36_loading.gd`, drawn (ship, cranes, moon), no file. Words `[d36_port] title, title_small`.
+- **For testing:** cheat code ALLFOUR (`d27_cheats.gd`): all four rebels, and Player 1 to the ring. It stays saved.
+- **Off:** `[d36_finale] enabled = false`: the island as before.
+
+**Checked (PC):** `p_finale` on HIGH with pictures, on LOW and switched off: three rebels = nothing, four = open; NOT YET, BEGIN, saves, CONTINUE, back on the island. Compile, settings, island, port, save: PASS.
+**Not checked:** a real phone; the four side quests played through to the finale (the rebels were put into the test's save or came by the code); the buttons touched by hand.
+**If something looks wrong:** ring in the wrong place -> `[d36_finale] place`; face too dark or too bright -> `light`; camera in the talk -> `d24_crew.gd _face_of`.
+
+## Draft 36, M3 (2026-12-29): scouting and sniper cover from the high-rise (not committed yet)
+
+- **Order:** `d36_mission.gd` (`run`, `STEPS` scout, cover, done; people on the high-rise `_cast`), `[d36_mission]`. Off: `enabled = false` = only the port to walk in.
+- **Scouting:** `d36_scout.gd`, `[d36_scout]`: two lines, then binoculars (`shaders/d36_glass.gdshader`): hold the picture on the man in the tower, the Mafia Boss (golden suit, two men, up the gangway and in), the locked entrance, until each gold ring is full. Then Basava gives the silenced rifle.
+- **Cover:** `d36_cover.gd`, `[d36_cover]`: six rooftops, rebels two and two. `ACTS` = who stands where, in which order they turn round, seconds of their rings. The rebels wait until everybody with a ring is down; then up the wall, over the edge, arm round the neck, body laid down, hand signal, next roof (down and across, or a leap). Moves of the people: `d36_man.gd`.
+- **View and buttons:** `d36_eye.gd`, `[d36_eye]`: tap = zoom there, drag = aim, FIRE, ZOOM; laptop: mouse or W A S D, SPACE = zoom, F = fire. Slight aim help `help, pull, slow_near`. No ammunition to count. No signs for guards outside the picture: the view glides to them by itself.
+- **Seen:** ring full = that rooftop begins again (`_was_seen`). Checkpoint at the start, at the rifle and at every rooftop (`D36Mission.keep`, checkpoint `port` with `step` and `roof`; written into the file only when he came from the story or from CONTINUE). SKIP AREA = next step.
+- **Quick check `port`** now starts behind M3 (there he cannot walk yet). Old test `p_cover` (scout, roof N, only, seen, skip, low, look).
+
+**Checked (PC, GTX 1650):** scouting and all six rooftops played through by a test that aims by itself (78 s for the roofs, nobody seen), each rooftop also with pictures, being seen twice and going on, skipping to the end, checkpoint. Most triangles: HIGH 268 000 (the talk on the high-rise), 85 000 to 108 000 on the rooftops; LOW 48 000 (rooftops 4 to 6). 145 to 165 pictures a second on HIGH, 60 on LOW (limit).
+**Not checked:** a real phone; aiming with a finger or the mouse (the test turns the view itself); whether the rings are too fast or too slow for a person; real fps on LOW hardware.
+**If something looks wrong:** too hard or too easy -> `[d36_cover] patience` (1.5 = easier); aim too quick -> `[d36_eye] drag, slow_near`; too dark -> `bright, bright_wide`; a rebel in the wrong place -> `d36_cover.gd ACTS, _foot, _edge`.
+**Phone knobs:** all 26 guards stand there all the time but do not move until it is their turn (`D36Man.rest`); `[d36_port] far, far_low`.
+
+## Draft 36, the rebels of the island over the roofs (2026-12-29; wish of the designer during M3; not committed yet)
+
+- **What:** the rebels no longer walk close behind Player 1. Each keeps 8 to 21 m away and about 10 m from the others, mostly on roofs also when he is in the street; they run up walls, leap over alleys and roads, jump down. Two keep to the roof edges before him, where one sees them.
+- **Fight:** they shoot from the roofs as before; one or two at a time come down, take a guard by hand (`D22Story.choke`) and run up again. Not at the temple (`top` = no way there), nobody indoors.
+- **Files:** `d36_runner.gd` (`_find` a place, `_plan` the way as legs run, climb, leap, vault, `_go`), asked by `d24_rebel.gd step`; `d24_crew.gd place_mates, _shoot` (nobody is put beside him for a shot any more). All numbers `[d36_runners]`.
+- **Off:** `[d36_runners] enabled = false` = as before.
+- **Left behind** (Player 1 runs fast): farther than `lost` he comes out somewhere nearer, only where nobody can see it.
+- Old tests `p_roofs` (walk, run, fight, low, off, look), `p_downed`; `jet` waits 4 s longer.
+
+**Checked (PC):** Player 1 walks 60 m: on roofs 86 to 89 % of the time, nearer than 4 m 1 to 4 %, two rebels within 3 m 0 to 1 %, in a wall 0 %. He runs 298 m: farther than 30 m 4 % of the time. A fight against 3 to 6: 6 to 8 times down and up again. Switched off: as before. Jetpack, a rebel hit and up again, the start of the finale: work. Compile, settings, port, island, save: PASS.
+**Not checked:** a real phone; every corner of the island; vehicles (getting in and out with rebels) were not tried; whether they now help too much in a fight.
+**If something looks wrong:** too far or too near -> `near, best, far`; too much help -> `dive_every` up, `at_once = 1`; too seldom seen -> `in_view, before, unseen_cost`.
+**Phone knobs:** `tries` (places looked at; each costs rays), `enabled`.
+
+## Draft 36, M4 (2026-12-29): down on the wire, through the yard, over the gate (not committed yet)
+
+- **Order:** `d36_mission.gd STEPS` now scout, cover, down, yard, gate, done; everything of M4 is in `d36_sneak.gd` and `[d36_sneak]` (off: `enabled = false` = after the rooftops straight to the end). A checkpoint at the start of each of the three parts; SKIP AREA = next part.
+- **Down:** gold ring at the wire on the high-rise (`d36_port.gd _wire_down`, `d36_plan.gd WIRE_FROM, WIRE_TO`), button SLIDE. Arjun, Vikram, Sameer, Kiran and Ramanna copy it (`d36_company.gd`, `late`).
+- **Yard:** six guards on the ground (`d36_watch.gd`, `[d36_sneak] guards`). The rebels jump down from the roofs and go ahead, each his own way (`rebels_ways`); when Player 1 comes near, Deva and Basava take the two before the gate (`_gate_men`). Being seen = black, back on the first roof (`_was_seen`).
+- **Gate:** short film (`gate, _climb_over`, `camera`): the rebels run up the gate and over; blows behind the wall; Basava opens the small door from inside: "Clear. Come." The huge gate itself stays shut. Behind the door it ends for now (M5 comes next).
+- Old test `p_yard` (down, yard, gate, seen, skip, low, look).
+
+## Draft 36, the friends (2026-12-29; wishes of the designer during M4; not committed yet)
+
+- **Shaking, the reason:** a friend got a new place only every second moment, so he changed between standing and walking up to 60 times a second. Now he goes evenly between the points of the trail and does not change his clip to and fro (`d22_mate.gd step, _show, _step_aside`; `[d36_stealth] steady`).
+- **Stealth:** while guards are within `near`, each friend looks for his own place: apart from the others, behind walls and crates where no guard sees him, and comes after Player 1 from place to place (`d36_stealth.gd _find, _bad, _go, pose`). Over ladders, walls and roofs he follows on the trail as before. For all friends of `D22Mate`: port and palace. The rebels of the island keep their roofs (D36Runner).
+- **Arjun decides:** near a guard, together with Player 1, he watches him for `think` seconds, creeps up from behind and takes him, only if nobody would notice (`why_not`: another guard sees the place or Arjun, is near, or comes by on his round; the guard is alarmed; Player 1 has him; Player 1 runs). If that changes on the way he goes back into cover. Off: `arjun = false`.
+- **Footsteps:** friends and rebels are heard softly (`d36_steps.gd`, `[d36_steps]`): the sounds of Draft 34 by surface, each man his own pitch, never the same version twice running, 15 dB below Player 1's; nothing from farther than 7 m or from another level (roof and street, both ways). Leaps and landings of the rebels follow the same rule. Player 1's own steps are as before.
+- All off: `[d36_stealth] enabled = false, steady = false`, `[d36_steps] enabled = false`.
+- Old tests `p_mates` (calm, stealth, arjun, off, low, look, above), `p_palace` (low, off).
+
+**Checked (PC):** M4 played through by a test with the real keys: from the wire to behind the gate on HIGH, from the yard on LOW with pictures (most triangles 88 654), seen 0 times; being seen twice in a row and going on; the three parts skipped. Friends in the port: changes of the clip in the same walk 6 752 before, 140 to 165 now; somebody nearer than 2 m to another 98 % of the time before, 33 to 42 % now (while he walks almost without a stop); in a wall 0 %. Arjun leaves a guard alone while another looks on, and takes him after about 9 s when nobody would notice. Palace with two friends, over the stairs and in a gun fight: 4 402 changes before, 164 now. Rebels on the island as before, 34 soft steps in 45 s. Compile, settings, port, palace, island, save: PASS.
+**Not checked:** a real phone; triangles and frame rate of M4 on HIGH; how loud the steps are to the ear; palace with all four friends; yard with a person at the buttons (the test waits patiently at the corner); quick checks ride, yard fight, rooftop, Gauhati.
+**If something looks wrong:** yard too hard -> `[d36_sneak] guards` (places, seconds); friends too far or too near -> `[d36_stealth] best, far, apart`; Arjun too eager -> `rest, think` up, `arjun_reach` down; steps too loud or too soft -> `[d36_steps] volume_db`, heard from too far -> `far`.
+**Phone knobs:** `[d36_stealth] look, near` (places looked at cost rays), `enabled`; `[d36_steps] at_once`.
+
+## Draft 36, M5 (2026-12-29): the Jailer is alive, and the 100 guards (not committed yet)
+
+- **Order:** `d36_mission.gd STEPS` now ... gate, boss, hundred, done; everything of M5 is in `d36_hundred.gd` and `[d36_hundred]` (off: `enabled = false` = after the gate straight to the end). SKIP AREA = next part.
+- **Film ("boss"):** the Jailer (figure of `D23Jailer._jailer`) comes out of the ship, locks it with the golden keys (`_golden_keys`), goes down the gangway and into the hangar; then Arjun: "No way. He survived the flood?" (`boss, _shot, _faces`; `camera, words, film_light`). What is said in films is now drawn at the bottom (`d36_sneak.gd say`): in M4's film at the gate it could not be read, because Player 1's screen is hidden there.
+- **100 guards:** twelve bodies are used again and again (`men`, `_off`): who falls lies `lies` seconds, sinks away, and comes out of a door as the next one (`_come_out`): not in the picture, not nearer than `free`. At once at most `alive` (HIGH 12) or `alive_low` (LOW 8). More doors at the sides: `d36_plan.gd BACK_DOORS`.
+- **Quiet:** rounds `rounds`; into the hangar (`goal`) = done, however many are left. **Seen:** the hangar shuts, everybody comes until none is left (`_alarm, _all_come`), then it opens again. The fight is D22Shootout (`fight`; new key `silent`: it does not say "Quiet again" after every small fight). `d36_watch.gd use, fights`.
+- **With him:** four friends with guns, Ramanna without; the rebels are now D24Rebel with D36Runner, over the roofs as on the island (`_with_the_rebels`). They shoot at `friends` speed. When it begins and after every `refill_every` men he gets `spare` bullets.
+- **Checkpoints:** at the start, and in the middle: past the houses (`half_z`) or 50 men down. Shot down = there again, the count as it was then, nobody knows of him (`_set_up`).
+- Old test `p_hundred` (boss, quiet, loud, still, fell, skip, low, look, fast). `p_yard` switches M5 off.
+
+## Draft 36, the look of the port (2026-12-29; wish of the designer during M5; not committed yet)
+
+- **Files:** `d36_look.gd`, `[d36_look]`, `shaders/d36_town`, `d36_shaft`, `d36_mist`. Off: `[d36_look] enabled = false` = the grey blocks as before. No new pictures: the CC0 grain of `assets/textures/real/p_a, p_b`.
+- **Surfaces:** ground of concrete slabs with joints, oil, worn yellow lines and puddles; walls of poured concrete, brick and old plaster (`d36_look.gd paints`; which house gets which: `d36_port.gd _outer_yard, _houses`); containers and hangar of corrugated steel with rust running down; steel plates on the ship; window bars.
+- **Reflections:** the lamps nearest to the camera and the lit decks of the ship are worked out in the shader (`_lamps_to_mirror`, `lamps`); walls through four ReflectionProbes, only on HIGH. People are not mirrored.
+- **Light in the air:** the phone renderer (Mobile) has no real volumetric fog. In its place: mist that drifts through the light cones, sheets of mist at the quay (`mist_at`), four slow beams from the ship into the sky.
+- Old test `p_look` (low, off; with -w): eight pictures and the time of the graphics chip.
+- **Fronts of the houses** (wish: "better textures for windows, balconies and outer decorations"; learned from photos of old brick warehouses in Hamburg and Hakodate, nothing copied): `d36_walls.gd`, `[d36_walls]` (off = plain squares of light). Tall windows with frame, dirty glass, curtains, broken panes and a room behind them that is only worked out from the view (`pane` = ONE square; d36_town kinds .02 and .045); steel doors with a lamp where the guards come out; stone bands, brick pillars, balconies with rails and washing, shutters above each other with a hoist beam, pipes, boxes of air conditioners; a row of windows high in the hangar. Balconies (not those of the high-rises) and hoist beams are solid: the rebels' `_plan` goes round what sticks out.
+
+**Checked (PC):** film with pictures (34 s); all 100 guards: HIGH 305 s, at most 12 at once, LOW 240 s with the balconies, at most 8, none came out before his eyes, hangar opens; sneaking to the hangar 64 s unseen, nobody down; shot down at the start and in the middle (LOW); standing still in the open he is shot down; skip; M4 (`p_yard`) again; quick checks compile, settings, port, palace, island, save.
+Graphics chip of the PC, HIGH: grey blocks 1.7 to 2.4 ms, now 2.5 to 3.0 ms; LOW 0.7 to 0.9 ms. Triangles in the picture: HIGH up to 404,000, LOW up to 122,000 (most in the fight on LOW: 94,000).
+
+**Not checked:** a real phone; by hand; by ear. In the two whole fights the test aims perfectly and is hardly shot at: how hard it is for a person is open (`[d36_hundred] every_loud, tough, friends`).
+
+**If something looks wrong:** black or striped ground: `d36_town.gdshader`, the ground; a window with no room: `d36_walls.gd pane` (its four colours); somebody hangs at a balcony: `_balcony`, the invisible box; the counter stands still: `d36_hundred.gd _come_out`.
+
+**Phone knobs:** `[d36_look] lamps, sheets, drift, probes` (LOW, HIGH), `wet = 0` (no puddles); `[d36_walls] enabled`, `every` (fewer windows); `[d36_hundred] alive, alive_low, lies`.

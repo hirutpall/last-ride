@@ -22,6 +22,7 @@ func _initialize() -> void:
 		if j.kind == "" and j.state == 0: print("T28 trial over after about %.1f s more" % (i * 0.5)); break
 	await secs(1.0); await pic("jet_over")
 	print("T28 at the end kind '%s' state %s busy %s height %.2f mates %s, tried %s, again %s" % [j.kind, j.state, w.busy, w.at.y, s.crew.mates.map(func(m): return [snappedf(m.position.distance_to(w.at), 0.1), snappedf(m.position.y, 0.1)]), j.tried("pack"), s.robotics.try_it("pack")])
+	await secs(4.0)      # (Draft 36: they come down on roofs)
 	# a friend goes down on the island
 	var d = s.crew.get_node("Downed"); d.down(s.crew.mates[0]); await secs(0.5)
 	w.put(s.crew.mates[0].position + Vector3(1.3, 0, 0), PI / 2); await secs(0.5)

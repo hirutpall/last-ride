@@ -1,7 +1,7 @@
 ---
 name: quick-test
 description: Runs the short checks of THE LAST RIDE (compile, settings file, ride, yard fight, rooftop, palace, island, Gauhati, save) and reports PASS or FAIL in simple words. Use when the designer types /quick-test, or asks whether the game still works.
-argument-hint: "[compile|settings|ride|yard|rooftop|palace|island|gauhati|save]"
+argument-hint: "[compile|settings|ride|yard|rooftop|palace|island|gauhati|port|save]"
 ---
 
 Asked for: $ARGUMENTS

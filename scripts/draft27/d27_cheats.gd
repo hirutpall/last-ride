@@ -98,6 +98,19 @@ func _do(what: String) -> String:
 		"rage":
 			Meters.finish_first_shop()
 			Meters.rage.set_value(100.0)
+		"rebels":      # Draft 36: all four at once, and him to the ring of the finale
+			var island := get_tree().current_scene as D24Scene
+			if island == null or not island.ready_ or island.finale == null or walk.busy or walk.filmed or walk.flying or island.garage.driving or island.watch.shootout:
+				return str(c("only_island"))
+			island.quests.stop()
+			var names: Array = []
+			for r in island.quests.rebels:
+				names.append(str(r.name))
+				if not r in island.crew.mates:
+					island.crew.join(r)
+			D24Save.put("rebels", names)
+			walk.put(island.finale.at, 0.0)
+			island.crew.place_mates()
 		"moves":
 			D22First.knows("")
 			for k: String in D22First.OFFERS:

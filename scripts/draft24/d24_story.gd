@@ -143,6 +143,12 @@ func _process(delta: float) -> void:
 
 # --- before and after -------------------------------------------------------------------------------------------------------
 
+## Draft 36: the hand has healed, the cloth comes off.
+func heal_hand() -> void:
+	for h: Node3D in _hands:
+		h.visible = false
+
+
 func _own_player() -> void:
 	if men.has("p"):
 		return
@@ -237,6 +243,8 @@ func _title(s: String) -> void:
 func settle() -> void:
 	var c := island.safe_roof
 	_bandage(true)
+	if D36Finale.allowed() and bool(D24Save.value("finale", false)):      # Draft 36
+		heal_hand()
 	residents = {"k": [c + Vector3(-0.6, 0.06, -2.4), 180.0, "ac/handsit" if D27Acting.on() else "jl/sit"], "n": [c + Vector3(0.75, 0, -1.7), 65.0, "do/smoke"], "a": [c + Vector3(-3.0, 0, 2.6), 200.0, "jl/stand"], "v": [c + Vector3(-1.7, 0, 3.2), 95.0, "do/talk"], "s": [c + Vector3(2.4, 0, -1.2), 150.0, "do/phone"], "d": [c + Vector3(3.6, 0, 0.6), 100.0, "jl/speak"]}
 	for who: String in residents:
 		var m: Man = men[who]
@@ -260,7 +268,7 @@ func _offer() -> Dictionary:
 	for who: String in residents:
 		if (residents[who][0] as Vector3).distance_to(walk.at) < 1.7:
 			return {"kind": "do", "text": _t("text_talk"), "do": func() -> void:
-				var l: Array = (Config.value("d24_story", "chats") as Dictionary)[who]
+				var l: Array = (D36Finale.chats() if (watch.get_parent() as D24Scene).finale and (watch.get_parent() as D24Scene).finale.open else Config.value("d24_story", "chats") as Dictionary)[who]
 				var i := int(men[who].node.get_meta("n", 0))
 				men[who].node.set_meta("n", i + 1)
 				watch.sniper.say("%s:  %s" % [_name(who), l[i % l.size()]])}
@@ -272,6 +280,8 @@ func said_by(m: Man) -> String:
 
 
 static func _name(who: String) -> String:
+	if who == "d" and D36Finale.named():      # Draft 36
+		return str(D36Finale.t_("driver_name"))
 	return str((Config.value("d24_story", "names") as Dictionary).get(who, ""))
 
 

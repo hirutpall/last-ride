@@ -41,7 +41,7 @@ Godot 4.8, GDScript only (no C#, no add-ons), Mobile renderer. Main scene: `scen
 
 ## Tests
 - Run only the must-run tests for what changed. The designer plays the rest.
-- `/quick-test` runs nine short checks (about 4 minutes); `/quick-test gauhati` runs one. They are in `tests/checks/`.
+- `/quick-test` runs ten short checks (about 4 minutes); `/quick-test gauhati` runs one. They are in `tests/checks/`.
 - Tests of earlier drafts are in `tests/old/` (see its `README.md`). New tests go into `tests/`, never into `scripts/`.
 - At the end of a turn `.claude/hooks/check_game.ps1` checks by itself that the game compiles (not the shaders).
 - `/finish-draft 36 "short title"`: test, log, commit, push, phone app. Only the designer starts it.
@@ -70,6 +70,12 @@ The folders in `scripts/` are named after the draft that brought them. Class nam
 | School, rain in fights | `draft33/` |
 | Sound | `audio/audio_cues.gd` (all cues), `draft34/` (steps, groans, credits) |
 | SUPER SPRINT, SUPER CAR, PEDAL | `draft35/` |
+| Finale: the port | `draft36/` (places in `d36_plan.gd`, order of the story in `d36_mission.gd`) |
+| Rebels over the roofs of the island | `draft36/d36_runner.gd` |
+| Finale: wire, yard, gate (M4) | `draft36/d36_sneak.gd`, guards on the ground `d36_watch.gd` |
+| Finale: Jailer's film, 100 guards (M5) | `draft36/d36_hundred.gd` |
+| Look of the port: ground, light, fronts of houses | `draft36/d36_look.gd`, `draft36/d36_walls.gd`, `shaders/d36_town.gdshader` |
+| Friends in stealth, Arjun decides, their steps | `draft36/d36_stealth.gd`, `draft36/d36_steps.gd` |
 | Saving | `draft24/d24_save.gd`, `draft29/d29_save.gd`, `draft28/d28_checkpoint.gd`, `draft22/d22_tokens.gd` |
 | Graphics settings | `draft18/d18_street_lights.gd` (level), `draft19/d19_detail.gd`, `draft27/d27_graphics.gd` |
 | Test arenas | `test/`, scenes in `scenes/test/` |

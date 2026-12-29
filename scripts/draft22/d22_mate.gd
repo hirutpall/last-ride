@@ -27,6 +27,9 @@ var _copying := false
 var _flown := false
 var _script := 0
 var _used := 0
+var hide: D36Stealth        # Draft 36: his own places while there are guards about
+var steps: D36Steps         # Draft 36: one hears him softly
+var _flow := Vector3.ZERO   # Draft 36: how fast he goes, smoothed (_show)
 
 
 func make(s: D22Story, i: int) -> void:
@@ -139,6 +142,11 @@ func _undress() -> void:
 func step(delta: float) -> void:
 	if not follows or scripted or story.frames.is_empty():
 		return
+	if D36Stealth.on():
+		if hide == null:
+			hide = D36Stealth.new(self)
+		if hide.step(delta):
+			return
 	var end := story.base + story.frames.size() - 1
 	cur = clampf(cur, story.base, end)
 	var f: Dictionary = story.frames[int(cur) - story.base]
@@ -185,6 +193,11 @@ func step(delta: float) -> void:
 		cur = int(cur) + 1
 	f = story.frames[int(cur) - story.base]
 	var to: Vector3 = f["p"]
+	if cur < end and D36Stealth.steady():      # (between two points of the trail too, or he goes in jerks)
+		var g: Dictionary = story.frames[int(cur) + 1 - story.base]
+		var long: float = float(g["dist"]) - float(f["dist"])
+		if not g["busy"] and long > 0.001 and long < 1.2:
+			to = to.lerp(g["p"], clampf((_along - float(f["dist"])) / long, 0.0, 1.0))
 	_step_aside(to, delta)
 	var before := position
 	position = position.move_toward(to + _aside, (maxf(_speed, 2.4) + 2.5) * delta)
@@ -317,23 +330,36 @@ func _step_aside(to: Vector3, delta: float) -> void:
 		var next := _aside + push.limit_length(1.0) * delta * 6.0
 		if next.length() < 1.3 and story.free_from(to, to + next):
 			_aside = next
-	elif _speed > 0.5:
+	elif _speed > 0.5 and (not D36Stealth.steady() or story.others(self).all(func(p: Vector3) -> bool: return position.distance_to(p) > 1.05)):
 		_aside = _aside.move_toward(Vector3.ZERO, delta * 1.2)
 
 
 func _show(gone: Vector3, delta: float) -> void:
 	var pace := gone.length() / maxf(delta, 0.001)
 	var w := story.walk
-	var clip := "pal/low" if w.bent or w.cover.on and not w.cover.tall or w.fighting else "idle"
-	var foe: D22Sentry = story.roofs.target(self) if story.roofs and gun and w.fighting and pace <= 0.35 else null
+	var go := 0.35
+	var run := 2.7
+	var sprint := 6.2
+	if D36Stealth.steady():      # Draft 36: no change of clip to and fro ([d36_stealth] steady)
+		_flow = _flow.lerp(gone / maxf(delta, 0.001), 1.0 - exp(-12.0 * delta))
+		gone = _flow
+		pace = _flow.length()
+		var now := rig.current()
+		go = 0.2 if now in ["walk", "hg/run", "pk/sprint", "pal/creep"] else 0.5
+		run = 2.4 if now in ["hg/run", "pk/sprint"] else 3.0
+		sprint = 5.6 if now == "pk/sprint" else 6.6
+	var clip := "pal/low" if w.bent or w.cover.on and not w.cover.tall or w.fighting or hide and hide.active else "idle"
+	var foe: D22Sentry = story.roofs.target(self) if story.roofs and gun and w.fighting and pace <= go else null
 	if foe:
 		clip = "pal/aim2"
 		var to := foe.position - position
 		rig.rotation.y = lerp_angle(rig.rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-9.0 * delta))
-	elif pace > 0.35:
+	elif pace > go:
 		var a := atan2(-gone.x, -gone.z)
-		rig.rotation.y = lerp_angle(rig.rotation.y, a, 1.0 - exp(-12.0 * delta))
-		clip = "pk/sprint" if pace > 6.2 else "hg/run" if pace > 2.7 else "pal/creep" if clip == "pal/low" else "walk"
+		rig.rotation.y = lerp_angle(rig.rotation.y, a, 1.0 - exp(-12.0 * delta * (clampf((pace - go) * 0.9, 0.0, 1.0) if D36Stealth.steady() else 1.0)))
+		clip = "pk/sprint" if pace > sprint else "hg/run" if pace > run else "pal/creep" if clip == "pal/low" else "walk"
+	elif hide and hide.active:
+		clip = hide.pose(delta)
 	elif w.at.distance_to(position) < 6.0:
 		var d := w.facing
 		rig.rotation.y = lerp_angle(rig.rotation.y, atan2(-d.x, -d.z), 1.0 - exp(-2.5 * delta))

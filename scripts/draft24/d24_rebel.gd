@@ -5,6 +5,16 @@ extends D22Mate
 
 var data := {}
 var number_ := 0
+var runner: D36Runner      # Draft 36: over the roofs
+
+
+func step(delta: float) -> void:
+	if follows and not scripted and D36Runner.on() and story.watch is D24Watch:
+		if runner == null:
+			runner = D36Runner.new(self)
+		if runner.step(delta):
+			return
+	super(delta)
 
 
 func dress(s: D22Story, i: int, d: Dictionary) -> void:

@@ -132,7 +132,8 @@ func begin(w: D22Watch, seen_by: D22Sentry) -> void:
 	for g in list:
 		_add(g)
 	AudioCues.play("fight_start")
-	watch.sniper.say(str(Config.value("d22_shootout", "hint_bare" if open() and pistol.bare() else "hint_open" if open() else "hint")))
+	if not more.has("silent"):      # (Draft 36: 100 men, one fight after the other: D36Hundred says it once)
+		watch.sniper.say(str(Config.value("d22_shootout", "hint_bare" if open() and pistol.bare() else "hint_open" if open() else "hint")))
 	print("[D22Shootout] at %s against %d: %s (d22_shootout.gd begin; [d22_shootout] open, men_min, men_max, radius)" % [walk.at.snapped(Vector3.ONE * 0.1), men.size(), ", ".join(men.map(func(m: Man) -> String: return "%s %s" % [m.g.name, m.g.weapon]))])
 
 
@@ -284,7 +285,7 @@ func _end(won: bool) -> void:
 			if won:
 				m.g.hunt(walk.at, D22Watch._f("hunt_seconds"))
 	_left.queue_free()
-	if won and men.is_empty():
+	if won and men.is_empty() and not more.has("silent"):
 		watch.sniper.say(str(Config.value("d22_shootout", "won")))
 	print("[D22Shootout] over, won: %s, health %.2f" % [won, walk.health])
 	finished.emit(won)

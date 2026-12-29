@@ -13,7 +13,8 @@ const MAIN := "res://scenes/main.tscn"
 const STAGES := [["opening", "main", true], ["ride", "main", false], ["snap", "main", true], ["fight", "main", false], ["escape", "main", false],
 	["alley", "main", true], ["race", "main", false], ["crash", "main", true], ["look", "main", true], ["run", "main", false], ["last", "main", true],
 	["rooffight", "main", false], ["duel", "main", true], ["cell", "palace", true], ["palace", "palace", false], ["jailer", "palace", true],
-	["flight", "palace", true], ["roofs", "palace", false], ["arrival", "island", true], ["island", "island", false]]
+	["flight", "palace", true], ["roofs", "palace", false], ["arrival", "island", true], ["island", "island", false],
+	["port", "port", true]]      # Draft 36
 
 static var file := "user://checkpoint.cfg"   # (tests: another one)
 static var going := {}                       # {id, data}: what the scene that is loading begins with
@@ -136,6 +137,11 @@ static func resume(tree: SceneTree, p := last()) -> void:
 				D24Save.put("story", false)
 				D24Save.put("auto", {})
 			_leave(tree, str(Config.value("d24_island", "scene")))
+		"port":
+			if D36Scene.on():
+				D36Scene.go(tree)
+			else:
+				_leave(tree, str(Config.value("d24_island", "scene")))
 
 
 static func _leave(tree: SceneTree, path: String) -> void:

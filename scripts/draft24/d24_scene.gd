@@ -20,6 +20,7 @@ var quests: D24Quests
 var moves: D24Moves
 var map: D24Map
 var story: D24Story
+var finale: D36Finale           # (Draft 36; null = off)
 var ready_ := false
 var with_story := true      # tests
 var _saved := Vector3.INF
@@ -123,6 +124,11 @@ func _ready() -> void:
 		await story.make(watch)
 	print("[D24Scene] ready after %d ms (d24_scene.gd)" % (Time.get_ticks_msec() - t))
 	ready_ = true
+	if story and D36Finale.allowed():      # Draft 36: the beginning of the finale
+		finale = D36Finale.new()
+		add_child(finale)
+		finale.begin(self)
+		map.finale = finale
 	D28Checkpoint.take("island")
 	D28Checkpoint.watch_(self, "island")  # Draft 28
 	if story and with_story and not bool(D24Save.value("story", false)):

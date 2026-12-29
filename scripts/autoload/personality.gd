@@ -257,6 +257,8 @@ func _build_ui() -> void:
 	if D24Scene.on():
 		items.append([str(Config.value("d24_island", "button")), _island])  # Draft 24: for testing
 		items.append([str(Config.value("d24_island", "anew")), _island_anew])
+	if D36Scene.on():
+		items.append([str(Config.value("d36_port", "button")), _port])  # Draft 36: for testing
 	if D29Scene.on():
 		items.append([str(Config.value("d29_city", "to_menu")), _city_menu])  # Draft 29
 	if D27Graphics.on():
@@ -359,6 +361,9 @@ func toggle_pause() -> void:
 func _again(film: bool) -> void:
 	get_tree().paused = false
 	_pause_panel.visible = false
+	if get_tree().current_scene is D36Scene:  # Draft 36: the port
+		D36Scene.restart(get_tree(), film)
+		return
 	if get_tree().current_scene is D33Scene:  # Draft 33: the inside of the school, from its gate
 		D22Swap.again(get_tree())
 		return
@@ -424,6 +429,18 @@ func _island() -> void:
 		D22Swap.to(get_tree(), "res://scenes/main.tscn")
 	else:
 		D24Scene.go(get_tree())
+
+
+## Draft 36 (testing): to the port, or from there back to the start of the game.
+func _port() -> void:
+	if get_tree().current_scene is D36Scene:
+		_city_menu()
+		return
+	D24Auto.leaving(get_tree())
+	D29Scene.leaving(get_tree())
+	get_tree().paused = false
+	_pause_panel.visible = false
+	D36Scene.go(get_tree())
 
 
 ## Draft 22 (testing): to the palace, or from there back to the start of the game.

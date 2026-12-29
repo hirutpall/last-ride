@@ -38,6 +38,36 @@ func join(m: D22Mate) -> void:
 	print("[D24Crew] %s follows, now %d (d24_crew.gd join)" % [m.name, mates.size()])
 
 
+## Draft 36: who gets about by himself (D36Runner) stays where he is, or comes down on a roof with his jetpack.
+func place_mates() -> void:
+	var was := mates.map(func(m: D22Mate) -> Vector3: return m.position)
+	super()
+	if not D36Runner.on():
+		return
+	var jet := (watch as D24Watch).jet
+	var flew := jet != null and jet.wing != null and not jet.wing.men.is_empty()
+	for i in mates.size():
+		var r := (mates[i] as D24Rebel).runner if mates[i] is D24Rebel else null
+		if r == null:
+			continue
+		r._drop_all()
+		var p := r._find(false) if flew else Vector3.INF
+		if p != Vector3.INF:
+			mates[i].position = p
+			r.goal = p
+		elif not flew and D36Runner.flat(was[i], walk.at) > D36Runner.f("near") and D36Runner.flat(was[i], walk.at) < D36Runner.f("lost") and walk._floor(was[i], 0.3, 0.3) > -INF:
+			mates[i].position = was[i]
+
+
+## They do not appear beside him for a shot, and do not shoot through walls.
+func _shoot(m: D22Mate, g: D22Sentry) -> void:
+	if m is D24Rebel and (m as D24Rebel).runner and not watch.ray(m.position + Vector3.UP * 1.45, g.position + Vector3.UP * 1.3).is_empty():
+		if g.alive():
+			g.held = false
+		return
+	await super(m, g)
+
+
 var quiet := false
 
 
