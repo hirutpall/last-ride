@@ -6731,7 +6731,7 @@ Nothing in the game changed (look, sound, numbers).
 
 - **Rules file:** `CLAUDE.md`, 100 lines: rules, limits, map of `scripts/`, commands.
 - **Quick test:** `/quick-test` (`.claude/skills/quick-test/SKILL.md`) or `bash tests/run.sh [names]`. Runner `tests/quick_test.gd` in the tiny project `tests/runner` (the game itself needs 13 s to start, it loads all sounds); checks in `tests/checks/`: compile, settings, ride, yard, rooftop, palace, island, gauhati, save. Each check: its own Godot without a window, its own empty save folder (`APPDATA` points into `.godot/quick_test`), game time inside, a limit in real seconds outside (`LIMITS`). Old errors that do not count: `tests/known_errors.txt` (none so far).
-- **Old tests:** 35 of Drafts 28 to 35 copied to `tests/old/` (`README.md` there). The `test_d...` scripts of the earlier drafts are lost.
+- **Old tests:** 36 files of Drafts 28 to 35 copied to `tests/old/` (`README.md` there). The `test_d...` scripts of the earlier drafts are lost.
 - **Phone app:** `tests/*` in the exclude filter of all three presets of `export_presets.cfg`; also `tests/.gdignore`.
 - **Fixed:** `[d22_climb]` stood in `data/draft4.cfg` twice. The rising aim after shots is `[d22_aim_climb]` now (`d22_pistol.gd climbed`), the way up the tower keeps `[d22_climb]` (`d22_climb.gd`). Same values.
 - **Not made yet:** the automatic error check (Stop hook, part 3 of the brief): blocked by the auto mode of Claude Code, waits for the designer's yes.
