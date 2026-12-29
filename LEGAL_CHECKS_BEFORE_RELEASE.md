@@ -87,6 +87,11 @@ Search each on Google Maps and in the Indian trade mark register. YOU.
 - [ ] `[d24_robotics] test_tokens = 0`
 - [ ] SKIP AREA in the pause menu: `[d18_skip]`
 
+## Riverside garden in Gauhati (Draft 42)
+
+- [ ] LUIT GARDEN stands where a real riverside park is. It has its own name, gates and design; nothing was measured, traced or copied. Check that it cannot be taken for the real one, and that the name is free.
+- [ ] The real park's name is still inside the map data (`data/gauhati/gauhati_plan.json`, from OpenStreetMap); it is not shown in the game.
+
 ## Changes to this list
 
 - 2026-12-28: started, collected from `DEVELOPMENT_LOG.md`, `realism_assets/LICENCES.md` and a look through signs, map names, sounds and fonts.
@@ -94,3 +99,4 @@ Search each on Google Maps and in the Indian trade mark register. YOU.
 - 2026-12-29: ZapSplat sounds and their credit line added.
 - 2026-12-30: advertising in Gauhati: native tails, its QR code, links out of the game, SUNFLOWER's Google page.
 - 2026-12-29: SUPER SPRINT and SUPER CAR added; 68 more ZapSplat files (same open point as the others).
+- 2026-12-30: riverside garden in Gauhati.

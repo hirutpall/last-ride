@@ -176,6 +176,7 @@ func gore() -> void:
 ## that only counts on, and the same text again within `gap` seconds make no sound.
 func hints(label: Label) -> void:
 	_hints[label] = ""
+	D42Hint.attach(label)      # Draft 42: its box
 
 
 func _process(delta: float) -> void:
@@ -269,6 +270,10 @@ func play(cue_name: String, pitch: float = 1.0, db: float = 0.0) -> void:
 	if cue_name == "footstep" and D34Steps.on():
 		D34Steps.any(Vector3.INF, pitch, false, db)      # Draft 34: a step on what is under the feet
 		return
+	if cue_name == "climb_grunt":      # Draft 42: he pulls himself up
+		if D42Voice.on() and not bool(Config.value("d42_voice", "climb_grunts")):
+			return
+		cue_name = "grab_grunt"
 	if cue_name == LOUDEST and AudioServer.get_bus_index(BUS) >= 0 and AudioServer.is_bus_mute(AudioServer.get_bus_index(BUS)):
 		return      # (a scene that runs through behind a black screen)
 	if Config.has_value("d17_low_hits", "enabled") and bool(Config.value("d17_low_hits", "enabled")) \
@@ -283,7 +288,7 @@ func play(cue_name: String, pitch: float = 1.0, db: float = 0.0) -> void:
 		return
 	heard[file] = int(heard.get(file, 0)) + 1
 	player.volume_db = float(_db.get(cue_name, 0.0)) + trim_of(cue_name) + db
-	player.pitch_scale = maxf(pitch, lowest(cue_name))
+	player.pitch_scale = D42Voice.pitch(cue_name, maxf(pitch, lowest(cue_name)))
 	player.play()
 
 

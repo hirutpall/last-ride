@@ -125,6 +125,7 @@ func begin(p: D22Palace, start: Vector3, look_yaw: float) -> void:
 	body.floor_max_angle = deg_to_rad(48.0)
 	body.floor_snap_length = 0.35
 	body.safe_margin = 0.02
+	D28Solid.firm(body)      # Draft 42
 	_shape.radius = R
 	_shape.height = TALL
 	_ball.radius = 0.17
@@ -261,6 +262,8 @@ func _physics_process(delta: float) -> void:
 	var by_himself := _automatic(delta)
 	if by_himself.is_empty():
 		by_himself = _low_thing(delta)
+	if by_himself.is_empty():      # Draft 42
+		by_himself = D42Solid.over(self, delta)
 	if not by_himself.is_empty():
 		_do(by_himself)
 		return
@@ -409,7 +412,7 @@ func _step_walk(delta: float) -> void:
 		_speed = 0.0
 	var go := (facing if brakes else way.normalized()) * _speed
 	if ground and go != Vector3.ZERO:
-		go = _mind_the_edge(go)
+		go = _mind_the_edge(D42Solid.round_(self, go))
 	if dodge:
 		go += dodge.push(delta)
 	body.velocity.x = go.x

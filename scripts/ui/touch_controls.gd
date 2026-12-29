@@ -197,4 +197,8 @@ func _make_circle(diameter: float, color: Color) -> Panel:
 	style.bg_color = color
 	style.set_corner_radius_all(int(diameter / 2.0))
 	panel.add_theme_stylebox_override("panel", style)
+	var g := D42Glass.behind(panel)      # Draft 42: the stick is glass too
+	if g:
+		style.bg_color = Color(color, 0.0)
+		g.put(panel.size / 2.0, diameter, Color(color, 1.0), 0.0, color.a * 0.4)
 	return panel

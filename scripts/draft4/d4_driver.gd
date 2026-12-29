@@ -820,6 +820,7 @@ func _build_icon() -> void:
 	icon.outline_render_priority = 9
 	icon.visible = false
 	add_child(icon)
+	D42Sign.dress(icon)      # Draft 42: hollow, with a ring
 
 
 func _update_icon() -> void:

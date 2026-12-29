@@ -100,7 +100,7 @@ func apply() -> void:
 	_scene = get_tree().current_scene
 	var v := get_tree().root
 	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	v.scaling_3d_scale = D29Cool.scale(real("scale"))
+	v.scaling_3d_scale = D29Cool.scale(real("scale")) * D42Scope.outside()      # (Draft 42: fewer round a scope)
 	v.mesh_lod_threshold = real("far")
 	Engine.max_fps = D29Cool.fps(int(real("fps")), get_tree().paused)
 	_cap(v, "msaa_3d", Viewport.MSAA_DISABLED, value("edges") == 0)

@@ -42,6 +42,7 @@ func _initialize() -> void:
 	var last := ""
 	var worst := 0
 	var hold := 1.0
+	var films := 0
 	while not mission.step in ["down", "done"] and t < 420.0 and not ("only" in words and (mission.roof > from or mission.step == "done")):
 		await process_frame
 		var d := root.get_process_delta_time()
@@ -73,7 +74,7 @@ func _initialize() -> void:
 				eye._tapped(p)
 			if hold < 0.0:
 				hold = 1.0
-				var a: Vector2 = eye.angles(eye.cam.position, eye.rings[0]["who"].position + Vector3.UP * 1.3)
+				var a: Vector2 = eye.angles(eye.cam.position, load("res://scripts/draft28/d28_head.gd").mid(eye.rings[0]["who"].rig) if shots % 2 else eye.rings[0]["who"].position + Vector3.UP * 1.2)
 				eye.yaw = a.x
 				eye.pitch = a.y
 				await process_frame
@@ -83,6 +84,12 @@ func _initialize() -> void:
 				var who: Node = eye.rings[0]["who"]
 				await shot("m_zoom%d_%d" % [mission.roof, shots])
 				eye.fire()
+				if eye.filming:      # (Draft 42: bullet time)
+					films += 1
+					await secs(0.05)
+					await shot("m_bullet%d_%d" % [mission.roof, shots])
+				while eye.filming:
+					await process_frame
 				if who.alive:
 					say("%s hit on rooftop %d" % [who.name, mission.roof + 1], false)
 				if eye.rings.size() == 1:
@@ -98,6 +105,7 @@ func _initialize() -> void:
 				await process_frame
 			await shot("m_%s_%d" % [eye.mode, shots])
 	say("through in %.0f s, %d shots, seen %d times" % [t, eye.shots, mission.cover.seen], t < 420.0 and (mission.cover.seen == 2 if "seen" in words else mission.cover.seen == 0))
+	print("TC  bullet time %d times" % films)
 	print("TC  most triangles %d, scripts %.1f ms" % [worst, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
 	if mission.step == "done":
 		await secs(1.0)

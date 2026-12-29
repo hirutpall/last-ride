@@ -63,11 +63,19 @@ func look_again() -> void:
 	_icon.queue_redraw()
 
 
+var _disc: D42Glass
+
+
 func _draw_icon() -> void:
 	var c := _icon.size / 2
 	var col := Color(1.0, 0.32, 0.22)
-	_icon.draw_circle(c, 46.0, Color(0, 0, 0, 0.55))
-	_icon.draw_arc(c, 46.0, 0, TAU, 40, col, 4.0, true)
+	if _disc == null:
+		_disc = D42Glass.behind(_icon)      # Draft 42: glass
+	if _disc:
+		_disc.put(c, 94.0, col)
+	else:
+		_icon.draw_circle(c, 46.0, Color(0, 0, 0, 0.55))
+		_icon.draw_arc(c, 46.0, 0, TAU, 40, col, 4.0, true)
 	# A flat car from the side.
 	_icon.draw_colored_polygon(PackedVector2Array([c + Vector2(-33, 9), c + Vector2(-32, -1), c + Vector2(-17, -5), c + Vector2(-5, -15), c + Vector2(9, -15), c + Vector2(20, -5), c + Vector2(32, 1), c + Vector2(34, 9)]), col)
 	_icon.draw_colored_polygon(PackedVector2Array([c + Vector2(-9, -5), c + Vector2(-2, -11), c + Vector2(7, -11), c + Vector2(13, -5)]), Color(0.03, 0.03, 0.04))

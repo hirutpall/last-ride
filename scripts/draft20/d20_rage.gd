@@ -64,6 +64,9 @@ func watch(s: D20RoofSession) -> void:
 	_bar.position = Vector2(2, 2)
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_back.add_child(_bar)
+	if D42Tube.put(_back, "d42_rage", func() -> float: return _bar.size.x / maxf(_back.size.x - 4.0, 1.0)):      # Draft 42: yellow fire in a glass tube
+		_back.color = Color(0, 0, 0, 0)
+		_bar.self_modulate.a = 0.0
 	# A red edge round the picture while it lasts.
 	var g := Gradient.new()
 	var red: Color = Config.value("d20_rage", "edge_color")

@@ -248,7 +248,7 @@ func _pull_up(list: Array, hang: Vector3, top: float, b: Vector3, d: Vector3) ->
 	var r := walk.rig
 	var over := Vector3(hang.x, maxf(top, b.y), hang.z)
 	var up := _f("up_mantle")
-	list.append({"clip": "mantle", "secs": up, "to": b, "cue": "grab_grunt", "way": func(k: float) -> Vector3:
+	list.append({"clip": "mantle", "secs": up, "to": b, "cue": "climb_grunt", "way": func(k: float) -> Vector3:
 		return hang.lerp(over, smoothstep(0.1, 0.72, k)) if k < 0.72 else over.lerp(b, smoothstep(0.72, 1.0, k)), "each": func(_k: float) -> void:
 		r.rotation = Vector3(0, _yaw(d), 0)
 		walk.pitch = lerpf(walk.pitch, deg_to_rad(D22Walk._c("tilt")), 0.06)
@@ -445,7 +445,7 @@ func _tic(s: Dictionary, list: Array) -> void:
 	list.append({"clip": "wallwall" if right else "wallwall_r", "secs": 0.42, "to": hang, "arc": 0.3, "cue": "pk_step", "each": func(k: float) -> void:
 		r.rotation.y = lerp_angle(_yaw(d), _yaw(t), smoothstep(0.45, 1.0, k))})
 	var up := Vector3(hang.x, b.y, hang.z)
-	list.append({"clip": "mantle", "secs": _f("mantle"), "to": b, "cue": "grab_grunt", "way": func(k: float) -> Vector3:
+	list.append({"clip": "mantle", "secs": _f("mantle"), "to": b, "cue": "climb_grunt", "way": func(k: float) -> Vector3:
 		return hang.lerp(up, smoothstep(0.1, 0.72, k)) if k < 0.72 else up.lerp(b, smoothstep(0.72, 1.0, k)), "each": func(_k: float) -> void:
 		r.rotation.y = _yaw(t)
 		walk.facing = t})

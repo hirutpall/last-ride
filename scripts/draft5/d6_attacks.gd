@@ -348,6 +348,7 @@ func _show_icon(d: D4Driver, kind: String) -> void:
 		icon.render_priority = 10
 		icon.outline_render_priority = 9
 		d.add_child(icon)
+		D42Sign.dress(icon)      # Draft 42
 		_icons[d] = icon
 	icon.text = str(Config.value("d6_attacks", kind + "_icon"))
 	icon.modulate = Config.value("d6_attacks", kind + "_color")

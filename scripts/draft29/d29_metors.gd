@@ -876,6 +876,13 @@ func _touching(m: Metor, d: Vector3, right: Vector3) -> void:
 					var c := garage.driving
 					v = v * 0.5 - c.basis.z * c.speed * 0.8
 					counts.hit_player += 1
+					if D42Crash.now:      # Draft 42: by weight
+						var share := D42Crash.mass(m.car) / (D42Crash.mass(c) + D42Crash.mass(m.car))
+						var into := (d * m.v + c.basis.z * c.speed).length()
+						c.velocity = c.velocity.lerp(d * m.v, share * 0.7)
+						_crash(m, v, true, true)
+						garage._crash(m.car.position + Vector3.UP * 0.6, maxf(into * share * 1.2, 2.3), c)
+						return
 					garage._crash(m.car.position + Vector3.UP * 0.6, 7.0, c)
 					c.velocity *= 0.6
 					_crash(m, v, true)
@@ -894,7 +901,10 @@ func _touching(m: Metor, d: Vector3, right: Vector3) -> void:
 				counts.hit_car += 1
 				var c := e[1] as D24Car
 				c.set_meta("free", false)
-				_crash(m, v * 0.5, false)
+				_crash(m, v * 0.5, false, m.v > 11.0)
+				if D42Crash.now and e[2] == "car":      # Draft 42: what he hits gives way a little
+					var give := D42Crash.mass(m.car) / (D42Crash.mass(c) + D42Crash.mass(m.car)) * 1.2
+					D42Crash.now.shove(c, -c.basis.z * c.speed + v * give, m.car.position, v.length() * 0.5)
 				if e[2] == "metor":
 					for o in them:
 						if o.car == c and o.state == S.RIDE:
@@ -904,7 +914,8 @@ func _touching(m: Metor, d: Vector3, right: Vector3) -> void:
 
 # --- he falls ------------------------------------------------------------------------------------------------------------------------------------------
 
-func _crash(m: Metor, v: Vector3, angry: bool) -> void:
+## `hard` (Draft 42): a vehicle has hit him: he and his bike fly far.
+func _crash(m: Metor, v: Vector3, angry: bool, hard := false) -> void:
 	counts.fell += 1
 	if force == "tell":
 		print("T28 fell: %.1f m/s, block %s behind %.1f careful %.1f, %s" % [m.v, m.near_block, m.behind, m.careful, _things(m, 6.0).map(func(e: Array) -> String: return "%s %s" % [e[2], ((e[0] as Vector3) - m.car.position).snapped(Vector3.ONE * 0.1)])])
@@ -918,6 +929,9 @@ func _crash(m: Metor, v: Vector3, angry: bool) -> void:
 	m.stand.position = Vector3(m.stand.position.x, m.car.position.y, m.stand.position.z)
 	m.rig.position.y = 0.0
 	var fly := v.limit_length(n_("fly")) + Vector3.UP * n_("fly_up")
+	hard = hard and D42Crash.now != null
+	if hard:
+		fly = v.limit_length(D42Crash.n("fly")) + Vector3.UP * (n_("fly_up") + v.length() * D42Crash.n("fly_up"))
 	if D19Ragdoll.fall(m.rig, m.stand, fly, 0.0, m.car.position.y, 1.2):
 		m.rig.ragdoll.gets_up = true
 	else:
@@ -930,6 +944,9 @@ func _crash(m: Metor, v: Vector3, angry: bool) -> void:
 		watch.pistol.puff(m.car.position + Vector3.UP * 0.2, Vector3.UP, Color(1.0, 0.75, 0.35), 12, 0.4, 4.0, true)
 	people.scare(m.car.position, 5.0, true)
 	_go(m, S.CRASH)
+	if hard:
+		D42Crash.now.shove(m.car, v * 0.8, m.car.position - v.normalized() + m.car.basis.z * 0.3, v.length())
+		D42Crash.now.lies_as(m.car)
 
 
 func _sound(m: Metor, cue: String, pitch: float) -> void:
@@ -950,6 +967,18 @@ func _sound(m: Metor, cue: String, pitch: float) -> void:
 
 ## The bike slides on, on its side.
 func _slide(m: Metor, delta: float) -> void:
+	if D42Crash.now and D42Crash.now.holds(m.car):      # Draft 42: it flies and slides by itself
+		m.tilt = 1.0
+		m.v = 0.0
+		m.goal = -INF
+		return
+	if m.goal == -INF:
+		m.goal = INF
+		m.tilt = 1.0
+		m.s = nearest(m.way, m.car.position)
+		m.off = (m.car.position - at(m.way, m.s)).dot((dir(m.way, m.s) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP))
+		_go(m, S.LIE)
+		return
 	m.v = move_toward(m.v, 0.0, n_("slide") * delta)
 	var ahead := place(m.way, m.s + m.v * delta + 1.1, m.off)
 	if garage.town.any(func(c: D24Car) -> bool: return c.position.distance_to(ahead) < 1.9) or garage.cars.any(func(c: D24Car) -> bool: return c.position.distance_to(ahead) < 1.7):
@@ -1034,7 +1063,7 @@ func _back(m: Metor, delta: float) -> void:
 		m.angry = false
 		m.luck.clear()
 		m.careful = n_("careful")
-		m.off_to = m.off
+		m.off_to = clampf(m.off, -n_("wide"), n_("wide"))
 		_go(m, S.RIDE)
 
 

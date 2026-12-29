@@ -629,10 +629,10 @@ func _felt(kind: String, power: float) -> void:
 		"catch":
 			bump(power)
 			AudioCues.play("pk_catch", 0.9)
-			AudioCues.play("grab_grunt", randf_range(0.85, 1.0))
+			AudioCues.play("climb_grunt", randf_range(0.85, 1.0))
 			rush.chips(b_at("p", "RightHand"), "stone", 0.3, true)
 		"whoosh": AudioCues.play("dash_whoosh", randf_range(0.95, 1.2))
-		"grunt": AudioCues.play("grab_grunt", 0.95)
+		"grunt": AudioCues.play("climb_grunt", 0.95)
 		"roll": AudioCues.play("pk_roll")
 		"slide":
 			bump(0.8, here, 0.6)

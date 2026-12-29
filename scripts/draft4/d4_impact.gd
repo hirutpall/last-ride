@@ -63,8 +63,9 @@ func _on_strike_landed(driver: Node3D, heavy: bool) -> void:
 	var at: Vector3 = met.point if met and met.point != Vector3.INF and met._who == driver else _contact(driver, part, fight.player)
 	hit_at(at, heavy)
 	D28Puff.at(self, at, fight.player.global_position.direction_to(driver.global_position), heavy)
-	if camera and heavy:
-		camera.punch.hit(1.0)
+	var hot := D42Combo.heat(fight.player.combo)      # Draft 42: harder with every hit in a row
+	if camera and (heavy or hot > 0.25):
+		camera.punch.hit((1.0 if heavy else 0.0) + hot * (0.35 if heavy else 0.6))
 	if heavy:
 		freeze()
 
@@ -82,7 +83,7 @@ func hit_at(at: Vector3, heavy: bool) -> void:
 		_flash(at, _n.heavy_flash_size if heavy else _n.flash_size)
 		_sparks(at, _n.heavy_spark_count if heavy else _n.spark_count)
 	if camera:
-		camera.shake(_n.shake_heavy if heavy else _n.shake_light)
+		camera.shake((_n.shake_heavy if heavy else _n.shake_light) * (1.0 + D42Combo.heat(fight.player.combo) * (D42Combo.f("punch") - 1.0) if fight else 1.0))
 
 
 ## The hit freeze: the game nearly stops for a moment (real time), then

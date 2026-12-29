@@ -60,6 +60,11 @@ var _key_done := false
 var _fall_done := false
 var _hold_countdown := false
 var _was_ready := false
+## Draft 42 ([d42_combo] taunt_at, finisher_at): a long combo earns the power-up taunt and the FINISHER too, not only two executions.
+var by_combo := true          # false in the tutorial
+var combo_due := false        # the FINISHER is earned by hits; it stays until it is used
+var combo_from := 0           # the combo when the last one was spent: the next is counted from here
+var _taunt_given := false
 var _badge: Control
 var _count_label: Label
 var _flash: ColorRect
@@ -118,15 +123,48 @@ func watch(s: Node) -> void:
 	closeup = D15CloseUp.new()
 	closeup.name = "CloseUp"
 	add_child(closeup)
+	D42Smooth.warm(self, _effects())
+	if D27Traffic.on() and D42Smooth.on("warm"):
+		_a_car().free()
 	if button_mode():
 		_build_finisher_button()
+	if s.get("hud") and s.hud.get("_meter"):      # Draft 42
+		s.hud._meter.power = self
+
+
+## Draft 42: hits in a row since the last power move; what they have earned is ready at once (no waiting for the taunt) and is kept when the
+## combo breaks. The power-up taunt comes first, then the FINISHER, whether the taunt was used or not; the finisher spends both and the count
+## begins anew.
+func _earn_by_combo() -> void:
+	if not by_combo or not D42Combo.on() or not _b("unlocked") or running != "" or fight.over:
+		return
+	var now := fight.player.combo
+	if now < combo_from:
+		combo_from = 0
+	if taunt.phase != D5Taunt.Phase.READY:
+		return
+	var hits := now - combo_from
+	if hits >= int(D42Combo.f("taunt_at")) and not _taunt_given:
+		_taunt_given = true
+		taunt.cooldown_left = 0.0
+		if not taunt.charged:
+			taunt.charged = true
+			taunt.charged_up.emit()
+	if hits >= int(D42Combo.f("finisher_at")) and not combo_due:
+		combo_due = true      # (does not depend on the taunt: using that costs nothing here)
+
+
+func _spend_combo() -> void:
+	combo_due = false
+	_taunt_given = false
+	combo_from = fight.player.combo
 
 
 ## Level 2 comes with the next power-up taunt.
 func ready_now() -> bool:
 	if not _b("unlocked"):
 		return false
-	return _b("force_level2") or executions >= int(_f("level2_executions_needed"))
+	return combo_due or _b("force_level2") or executions >= int(_f("level2_executions_needed"))
 
 
 func _physics_process(delta: float) -> void:
@@ -137,11 +175,12 @@ func _physics_process(delta: float) -> void:
 	_move_cars(delta)
 	_advance_slowed(delta)
 	_step_pulse_waves(delta)
+	_earn_by_combo()
 	if _b("force_level2") and taunt.ready_now() and not taunt.charged and running == "":
 		taunt.charged = true  # (tests: every taunt is a power-up)
 	# Button mode: Level 2 due and the taunt ready: the Taunt button is charged
 	# (its power-up kick is there) and the FINISHER button shows.
-	if button_mode() and ready_now() and taunt.ready_now() and not taunt.charged and running == "":
+	if button_mode() and ready_now() and not combo_due and taunt.ready_now() and not taunt.charged and running == "":
 		taunt.charged = true
 		taunt.charged_up.emit()
 	var r := ready_now()
@@ -174,7 +213,7 @@ func _on_power_strike() -> void:
 		# The Taunt button gives the power-up kick (Level 1) only; it spends
 		# the charge, Level 2 count included (kick_keeps_count = false).
 		if not _b("kick_keeps_count"):
-			executions = 0
+			executions = 0      # (the hits go on counting to the FINISHER: [d42_combo] finisher_at)
 		level1_kicks += 1
 		leg_strike.start()
 		return
@@ -266,6 +305,7 @@ func _start(name_: String, d: D4Driver) -> void:
 	last_finisher = name_
 	played.append(name_)
 	executions = 0  # the Level 2 charge is used up
+	_spend_combo()
 	_t = 0.0
 	_key_done = false
 	_fall_done = false
@@ -513,18 +553,32 @@ func _set_slow(factor: float) -> void:
 		D17GameSpeed.slow("level2", factor)
 
 
+## Draft 42: the see-through body, a bone, a broken bone: made once and kept (new ones each time were part of the lag of a finisher).
+static var _xray_mats: Array = []
+static var _bone_box: BoxMesh
+
+
+static func _xray_stuff() -> Array:
+	if _xray_mats.is_empty():
+		for k: String in ["xray_body", "xray_bone", "xray_break"]:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Config.value("power_taunt_l2", k)
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			if k == "xray_body":
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			else:
+				m.no_depth_test = true
+				m.render_priority = 2
+			_xray_mats.append(m)
+		_bone_box = BoxMesh.new()
+	return _xray_mats
+
+
 func _xray(d: D4Driver, broken: Array, time := -1.0) -> void:
-	var body := StandardMaterial3D.new()
-	body.albedo_color = Config.value("power_taunt_l2", "xray_body")
-	body.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	body.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var bone := StandardMaterial3D.new()
-	bone.albedo_color = Config.value("power_taunt_l2", "xray_bone")
-	bone.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bone.no_depth_test = true
-	bone.render_priority = 2
-	var red := bone.duplicate() as StandardMaterial3D
-	red.albedo_color = Config.value("power_taunt_l2", "xray_break")
+	var stuff := _xray_stuff()
+	var body: StandardMaterial3D = stuff[0]
+	var bone: StandardMaterial3D = stuff[1]
+	var red: StandardMaterial3D = stuff[2]
 	var saved := {}
 	var bones: Array = []
 	var broken_nodes: Array = []
@@ -542,9 +596,8 @@ func _xray(d: D4Driver, broken: Array, time := -1.0) -> void:
 		var bs := size * 0.22
 		bs[long] = size[long] * 0.85
 		var b := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = bs
-		b.mesh = box
+		b.mesh = _bone_box
+		b.scale = bs.max(Vector3.ONE * 0.001)
 		b.position = m.get_aabb().get_center()
 		b.material_override = red if broken_nodes.has(m.get_parent()) else bone
 		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -671,7 +724,7 @@ func _update_hud() -> void:
 	_badge.on = r and _b("unlocked") and not button_mode()  # (button mode: the FINISHER button shows it)
 	# (button mode: the count stays until the FINISHER button shows, so 2/2
 	# is seen while the taunt still recharges)
-	_count_label.visible = _b("unlocked") and (not finisher_shown() if button_mode() else not r)
+	_count_label.visible = _b("unlocked") and not (by_combo and D42Combo.on()) and (not finisher_shown() if button_mode() else not r)
 	_count_label.text = "%d/%d" % [mini(executions, int(_f("level2_executions_needed"))), int(_f("level2_executions_needed"))]
 
 
@@ -715,6 +768,8 @@ class Badge extends Control:
 
 ## Leaving the scene in the middle of a slow-mo: the game speed goes back.
 func _exit_tree() -> void:
+	if is_instance_valid(_car_kept):      # Draft 42
+		_car_kept.free()
 	if closeup:
 		closeup.stop()
 	if not _slowed.is_empty() and fight:
@@ -1207,6 +1262,16 @@ func _crush(d: D4Driver) -> void:
 			d.visible = false)
 
 
+## Draft 42: the car is built once, when the fight begins (building it in the middle of the throw was a hitch of 40 ms); each throw gets a copy.
+static var _car_kept: MeshInstance3D
+
+
+static func _a_car() -> MeshInstance3D:
+	if not is_instance_valid(_car_kept):
+		_car_kept = D27Traffic.make("sedan", Config.value("power_taunt_l2", "car_color"))
+	return _car_kept.duplicate()
+
+
 ## The ghost car: built from the traffic car's shapes, no collision.
 func _spawn_car(d: D4Driver) -> void:
 	var fr: Dictionary = _throw.frame
@@ -1221,7 +1286,7 @@ func _spawn_car(d: D4Driver) -> void:
 	node.name = "GhostCar"
 	var mesh: MeshInstance3D
 	if D27Traffic.on():  # Draft 27
-		mesh = D27Traffic.make("sedan", Config.value("power_taunt_l2", "car_color"))
+		mesh = _a_car()
 	else:
 		mesh = MeshInstance3D.new()
 		mesh.mesh = VehicleShapes.to_mesh(VehicleShapes.car(Config.value("power_taunt_l2", "car_color")))
@@ -1354,7 +1419,7 @@ func button_mode() -> bool:
 func finisher_shown() -> bool:
 	if not button_mode() or not _b("unlocked") or fight == null or fight.over:
 		return false
-	return running != "" or (ready_now() and taunt.ready_now() and taunt.charged)
+	return running != "" or combo_due or (ready_now() and taunt.ready_now() and taunt.charged)
 
 
 ## It can be pressed now (else it shows greyed).
@@ -1431,6 +1496,22 @@ static func add_key() -> void:
 # glide with a burst), throws at punch_hit and a green bolt meets the head
 # (spell_bolt_time s of flight), which bursts; the victim falls with
 # punch_death_clip (l2_punch_death), sliding back as the Mixamo move did.
+
+## Draft 42: one material of every kind the finishers draw (D42Smooth.warm).
+func _effects() -> Array:
+	var shock := ShaderMaterial.new()
+	shock.shader = SHOCK_SHADER
+	shock.set_shader_parameter("tint", Config.value("power_taunt_l2", "shock_color"))
+	shock.set_shader_parameter("blur", _f("shock_blur"))
+	shock.set_shader_parameter("bend", _f("shock_bend"))
+	shock.set_shader_parameter("fade", 1.0)
+	var ring := StandardMaterial3D.new()      # (of a pulse)
+	ring.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.albedo_color = Color(1, 1, 1, 0.3)
+	ring.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return [shock, ring] + _xray_stuff()
+
 
 func _begin_powerup(d: D4Driver) -> void:
 	var p := fight.player

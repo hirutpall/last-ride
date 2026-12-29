@@ -475,6 +475,7 @@ func _mark(d: D4Driver) -> void:
 	l.render_priority = 10
 	l.outline_render_priority = 9
 	d.add_child(l)
+	D42Sign.dress(l)      # Draft 42
 	d.set_meta("d7_marked", true)  # his own "!" stays off (D4Driver._update_icon)
 	_marks[d] = l
 

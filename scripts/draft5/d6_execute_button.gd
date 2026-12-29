@@ -48,9 +48,11 @@ func _process(_delta: float) -> void:
 class ExecuteIcon extends Control:
 	var _time := 0.0
 	var _flash := 0.0
+	var _disc: D42Glass
 
 	func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_ALWAYS
+		_disc = D42Glass.behind(self)      # Draft 42: glass
 
 	func flash() -> void:
 		_flash = 1.0
@@ -67,13 +69,17 @@ class ExecuteIcon extends Control:
 		var mid := size * 0.5
 		var r := minf(size.x, size.y) * 0.5
 		var pulse := 0.5 + 0.5 * sin(_time * float(Config.value("d14_hud", "execute_pulse_speed")) * TAU / 2.0)
+		if _disc:
+			_disc.put(mid, r * 1.9, red, clampf(_flash + 0.12 * pulse, 0.0, 1.0), 0.18 + 0.14 * pulse)
 		# the soft glow: rings fading outwards, breathing with the pulse
 		for i in 6:
 			var k := float(i) / 6.0
-			draw_circle(mid, r * (1.0 + 0.32 * k + 0.08 * pulse), Color(glow.r, glow.g, glow.b, (0.16 + 0.12 * pulse) * (1.0 - k)))
-		draw_circle(mid, r * 0.92, red.darkened(0.55))
-		draw_circle(mid, r * 0.84, red)
-		draw_arc(mid, r * 0.84, 0.0, TAU, 48, glow.lightened(0.3), r * 0.06, true)
+			if _disc == null:
+				draw_circle(mid, r * (1.0 + 0.32 * k + 0.08 * pulse), Color(glow.r, glow.g, glow.b, (0.16 + 0.12 * pulse) * (1.0 - k)))
+		if _disc == null:
+			draw_circle(mid, r * 0.92, red.darkened(0.55))
+			draw_circle(mid, r * 0.84, red)
+			draw_arc(mid, r * 0.84, 0.0, TAU, 48, glow.lightened(0.3), r * 0.06, true)
 		# the blade, point down
 		var ink := Color(1, 0.93, 0.88)
 		var blade := PackedVector2Array([mid + Vector2(-r * 0.13, -r * 0.3), mid + Vector2(r * 0.13, -r * 0.3),

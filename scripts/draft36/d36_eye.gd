@@ -41,6 +41,11 @@ var _since := 0.0
 var _untouched := 9.0
 var _rifle: Node3D
 var _step := 0.0
+var scope: D42Scope           # Draft 42 (null: black round the glass)
+var bullet: D28Bullet
+var filming := false          # bullet time
+var _fov := 30.0              # of the picture in the glass
+var _far_t := 0.0
 
 
 static func e_(key: String) -> float:
@@ -64,6 +69,9 @@ func begin(s: D36Scene) -> void:
 	_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_screen)
+	if D42Scope.allowed():
+		scope = D42Scope.new()
+		add_child(scope)
 	_pad = Control.new()
 	_pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pad.gui_input.connect(_touched)
@@ -90,6 +98,10 @@ func begin(s: D36Scene) -> void:
 	_rifle.position = Vector3(0.2, -0.24, -0.62)
 	_rifle.rotation = Vector3(0.03, 0.06, 0)
 	stop()
+	if scope and D28Bullet.allowed():
+		bullet = D28Bullet.new()
+		s.add_child(bullet)
+		bullet.begin_free(s.walk, s.walk._ray)
 
 
 func _button(text: String, size: float, color: Color, right_low: Vector2, on: Callable) -> TouchButton:
@@ -141,12 +153,15 @@ func start(how: String, at: Vector3) -> void:
 	_zoom.visible = how == "rifle"
 	zoomed = false
 	cam.fov = e_("wide")
+	_fov = cam.fov
 	_show_zoom()
 
 
 func stop() -> void:
 	mode = ""
 	visible = false
+	if scope:
+		scope.close()
 	get_tree().call_group("d36_signs", "show")
 	rings.clear()
 	target = null
@@ -169,6 +184,16 @@ func zoom(yes: bool) -> void:
 
 func _show_zoom() -> void:
 	var through := mode == "glass" or zoomed
+	if scope:
+		_screen.visible = false
+		if through:
+			_fov = near_ * 1.6 if mode == "glass" else e_("zoomed") * 1.6
+			scope.open(mode, cam, _exposure * e_("bright"))
+		else:
+			scope.close()
+		_rifle.visible = mode == "rifle" and not zoomed
+		cam.environment.tonemap_exposure = _exposure * e_("bright_wide")
+		return
 	_screen.visible = through
 	_rifle.visible = mode == "rifle" and not zoomed
 	cam.environment.tonemap_exposure = _exposure * (e_("bright") if through else e_("bright_wide"))
@@ -214,12 +239,12 @@ func look(to: Vector3) -> void:
 
 
 func turn(d: Vector2) -> void:
-	if mode == "" or not free:
+	if mode == "" or not free or filming:
 		return
 	_pan = Vector2.INF
 	_untouched = 0.0
 	var slow := e_("slow_near") if target and zoomed else 1.0
-	var k := deg_to_rad(cam.fov) / _pad.size.y * e_("drag") * slow
+	var k := deg_to_rad(_fov if scope and scope.on else cam.fov) / _pad.size.y * e_("drag") * slow
 	yaw -= d.x * k
 	pitch = clampf(pitch - d.y * k, deg_to_rad(-62.0), deg_to_rad(18.0))
 
@@ -280,7 +305,13 @@ func _process(delta: float) -> void:
 			_pan = Vector2.INF
 	target = _in_cross() if mode == "rifle" else null
 	if target and zoomed and free and _untouched > 0.12 and _pan == Vector2.INF:      # the slight help
-		var a := angles(cam.position, target.position + Vector3.UP * 1.25)
+		var on_ := target.position + Vector3.UP * 1.25
+		if scope:      # (Draft 42: to his head, if the cross is nearer to that)
+			var d := Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3.FORWARD
+			var head := D28Head.mid(target.rig)
+			if d.angle_to(head - cam.position) < d.angle_to(on_ - cam.position):
+				on_ = head
+		var a := angles(cam.position, on_)
 		var k := 1.0 - exp(-e_("pull") * delta)
 		yaw = lerp_angle(yaw, a.x, k)
 		pitch = lerpf(pitch, a.y, k)
@@ -289,7 +320,18 @@ func _process(delta: float) -> void:
 	var sway := Vector2(sin(w * 0.9), sin(w * 1.3 + 1.0)) * e_("sway") * 0.001
 	cam.basis = Basis.from_euler(Vector3(pitch + sway.y + _kick, yaw + sway.x, 0))
 	cam.fov = lerpf(cam.fov, near_ if mode == "glass" else e_("zoomed") if zoomed else e_("wide"), 1.0 - exp(-12.0 * delta))
-	if zoomed and mode == "rifle":
+	if scope:
+		var k := 1.0 - exp(-12.0 * delta)
+		cam.fov = lerpf(cam.fov, D42Scope.n("outside_fov") if mode == "glass" else e_("wide"), k)
+		_fov = lerpf(_fov, near_ if mode == "glass" else e_("zoomed") if zoomed else e_("wide"), k)
+		if scope.on:
+			_far_t -= delta
+			if _far_t <= 0.0:
+				_far_t = 0.15
+				var h: Dictionary = scene.walk._ray(cam.position, cam.position - cam.basis.z * 400.0)
+				scope.far_ = cam.position.distance_to(target.position) if target else 0.0 if h.is_empty() else cam.position.distance_to(h["position"])
+			scope.follow(cam, _fov, target != null)
+	elif zoomed and mode == "rifle":
 		(_screen.material as ShaderMaterial).set_shader_parameter("hot", 1.0 if target else 0.0)
 	_step += delta
 	if _step > 0.1:
@@ -318,18 +360,47 @@ func _in_cross() -> D36Man:
 
 
 func fire() -> void:
-	if mode != "rifle" or _wait > 0.0 or not free:
+	if mode != "rifle" or _wait > 0.0 or not free or filming:
 		return
 	_wait = e_("reload")
 	shots += 1
 	_kick = 0.012 if zoomed else 0.004
 	target = _in_cross()
+	var who := target
 	AudioCues.play("sc_blowoff_1", 1.7)
 	if target:
-		AudioCues.play("hit_cloth", 0.6)
-		target.shot()
-		print("[D36Eye] %s shot from %d m (d36_eye.gd fire)" % [target.name, int(cam.position.distance_to(target.position))])
-	fired.emit(target)
+		var way := Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3.FORWARD
+		var head := scope != null and D42Scope.in_head(target.rig, cam.position, way)
+		if bullet and not bullet.on and D42Scope.slow(head):
+			await _bullet_time(who, head, way)
+			if mode == "":
+				return
+		else:
+			AudioCues.play("hit_cloth", 0.6)
+			target.shot()
+		print("[D36Eye] %s shot from %d m (d36_eye.gd fire)" % [who.name, int(cam.position.distance_to(who.position))])
+	fired.emit(who)
+
+
+## Draft 42: the picture flies with the bullet ([d28_bullet], [d42_scope] head, chance).
+func _bullet_time(who: D36Man, head: bool, way: Vector3) -> void:
+	filming = true
+	visible = false
+	bullet.chest = not head
+	await bullet.fly(cam.position + way * 1.0, D28Head.mid(who.rig) if head else who.position + Vector3.UP * 1.25, who.rig)
+	if is_instance_valid(who) and who.alive:
+		who.shot()
+	while bullet.on:
+		await get_tree().process_frame
+	filming = false
+	visible = mode != ""
+
+
+## Where a place is on the screen; INF = behind him.
+func where(p: Vector3) -> Vector2:
+	if scope and scope.on:
+		return scope.where(p)
+	return Vector2.INF if cam.is_position_behind(p) else cam.unproject_position(p)
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
@@ -345,16 +416,21 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 
 func _draw() -> void:
+	if scope and mode == "rifle" and not zoomed:      # Draft 42: there the scope will look
+		D42Scope.cross(_draw_on, _draw_on.size / 2.0, target != null)
 	for r: Dictionary in rings:
 		var at: Vector3 = (r["at"] as Callable).call()
-		if cam.is_position_behind(at):
+		var p := where(at)
+		if p == Vector2.INF:
 			continue
-		var p := cam.unproject_position(at)
-		var far := cam.unproject_position(at - cam.basis.y * 0.62).distance_to(p)
+		var far := where(at - cam.basis.y * 0.62).distance_to(p)
 		var big_ := maxf(far, e_("ring"))
 		var c: Color = r.get("color", RED)
 		var mid := cam.get_viewport().get_visible_rect().size / 2.0
-		if zoomed and p.distance_to(mid) > mid.y * 0.9:      # (not outside the glass)
+		if scope and scope.on:
+			if not scope.inside(p):
+				continue
+		elif zoomed and p.distance_to(mid) > mid.y * 0.9:      # (not outside the glass)
 			continue
 		_draw_on.draw_arc(p, big_, 0, TAU, 48, Color(0, 0, 0, 0.55), 13.0, true)
 		_draw_on.draw_arc(p, big_, 0, TAU, 48, Color(c, 0.4), 5.0, true)

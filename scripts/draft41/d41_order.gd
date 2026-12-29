@@ -129,19 +129,29 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+var _disc: D42Glass
+
+
 func _draw() -> void:
 	for g: Variant in sent:      # (whom somebody goes for)
 		if is_instance_valid(g) and (g as D22Sentry).rig and (g as D22Sentry).shown:
 			var p := watch.to_global(D22Pistol.head(g)) + Vector3.UP * 0.45
 			if not walk.cam.is_position_behind(p):
 				draw_arc(walk.cam.unproject_position(p), 9.0, 0, TAU, 20, D36Eye.GOLD, 3.0, true)
+	if _disc:
+		_disc.visible = false
 	if spot == Vector2.INF:
 		return
 	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
 	var r := o_("icon") * (0.95 + 0.08 * beat)
-	draw_circle(spot, r + 4.0, Color(0, 0, 0, 0.7))
-	draw_circle(spot, r, Color(0.55, 0.06, 0.05).lerp(Color(0.85, 0.12, 0.08), beat))
-	draw_arc(spot, r + 1.5, 0, TAU, 40, Color.WHITE, 2.5, true)
+	if _disc == null:
+		_disc = D42Glass.behind(self)      # Draft 42: glass
+	if _disc:
+		_disc.put(spot, r * 2.1, Color(0.85, 0.12, 0.08), 0.0, 0.2 + 0.2 * beat)
+	else:
+		draw_circle(spot, r + 4.0, Color(0, 0, 0, 0.7))
+		draw_circle(spot, r, Color(0.55, 0.06, 0.05).lerp(Color(0.85, 0.12, 0.08), beat))
+		draw_arc(spot, r + 1.5, 0, TAU, 40, Color.WHITE, 2.5, true)
 	var u := r * 0.62      # a knife, slanting
 	draw_set_transform(spot, deg_to_rad(42.0))
 	draw_colored_polygon(PackedVector2Array([Vector2(-0.18, 0.3) * u, Vector2(-0.18, -1.15) * u, Vector2(0.1, -0.8) * u, Vector2(0.24, -0.35) * u, Vector2(0.2, 0.3) * u]), Color.WHITE)

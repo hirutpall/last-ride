@@ -349,11 +349,11 @@ func _walls(before: PackedVector3Array) -> void:
 		way.y = 0.0
 		if way.length() < 0.004:
 			continue
-		var q := PhysicsRayQueryParameters3D.create(before[i], _p[i] + way.normalized() * (_thick[i] + 0.05), 1)
+		var q := PhysicsRayQueryParameters3D.create(before[i], _p[i] + way.normalized() * (_thick[i] + 0.05), 1 | D22Palace.LAYER)
 		if body is CollisionObject3D:
 			q.exclude = [(body as CollisionObject3D).get_rid()]
 		var hit := space.intersect_ray(q)
-		if hit.is_empty() or hit.collider is CharacterBody3D or absf((hit.normal as Vector3).y) > 0.7:
+		if hit.is_empty() or hit.collider is CharacterBody3D and not hit.collider is D24Car or absf((hit.normal as Vector3).y) > 0.7:
 			continue
 		var out: Vector3 = hit.normal
 		out.y = 0.0

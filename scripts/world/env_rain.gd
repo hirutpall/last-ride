@@ -87,6 +87,8 @@ func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		_rain.global_position = cam.global_position
+		if started:
+			_rain.visible = not D42Dry.indoors(get_parent(), cam)      # Draft 42
 	if started and not _ends and ramp < 1.0:
 		_time += delta
 		_set_ramp(smoothstep(0.0, 1.0, _time / _fade_in))

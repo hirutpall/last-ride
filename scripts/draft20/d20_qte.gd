@@ -736,16 +736,24 @@ func _middle() -> Vector2:
 	return Vector2(size.x - _f("from_right"), size.y - _f("from_bottom"))
 
 
+var _disc: D42Glass
+
+
 func _draw_ring() -> void:
 	var at := _middle()
 	var r := _f("size") * 0.5
 	var beat := 1.0 + 0.05 * sin(Time.get_ticks_msec() * 0.018)
 	var color: Color = Config.value("d20_qte", _asking.to_lower() + "_color") if _asking != "" else Color.WHITE
-	_ring.draw_circle(at, r * 1.12, Color(0, 0, 0, 0.55))
-	_ring.draw_circle(at, r * 0.86 * beat, color)
-	_ring.draw_arc(at, r, 0.0, TAU, 64, Color(1, 1, 1, 0.2), r * 0.13, true)
+	if _disc == null:
+		_disc = D42Glass.behind(_ring)      # Draft 42: glass
+	if _disc:
+		_disc.put(at, r * 1.8 * beat, color, 0.0, 0.3)
+	else:
+		_ring.draw_circle(at, r * 1.12, Color(0, 0, 0, 0.55))
+		_ring.draw_circle(at, r * 0.86 * beat, color)
+		_ring.draw_arc(at, r, 0.0, TAU, 64, Color(1, 1, 1, 0.2), r * 0.13, true)
 	if _left > 0.0:
-		_ring.draw_arc(at, r, -PI / 2.0, -PI / 2.0 + TAU * _left, 64, Color(1, 1, 1) if _left > 0.35 else Color(1.0, 0.3, 0.2), r * 0.15, true)
+		_ring.draw_arc(at, r, -PI / 2.0, -PI / 2.0 + TAU * _left, 64, Color(1, 1, 1) if _left > 0.35 else Color(1.0, 0.3, 0.2), r * (0.07 if _disc else 0.15), true)
 	var font := ThemeDB.fallback_font
 	var fs := int(r * 0.42)
 	var w := font.get_string_size(_word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x

@@ -311,6 +311,7 @@ func _dig(yes: bool) -> void:
 		return
 	_dug = yes
 	highrise.blockade.race.drive.ground.position.y += -D19Course.DIG if yes else D19Course.DIG
+	D42Roofs.street(highrise._tower.global_position.y - (D19Course.DIG if yes else 0.0))
 
 
 ## Who goes through the pool: the five and the six who hunt them.
@@ -1040,7 +1041,7 @@ func _slow_sound(m: Dictionary) -> void:
 	if clip in ["pk/crash", "pk/crashout"]:  # (the glass itself: _through_glass)
 		AudioCues.play("glass_break", 0.55)
 	elif clip.begins_with("pk/sideleap"):
-		AudioCues.play("grab_grunt", 0.6)
+		AudioCues.play("climb_grunt", 0.6)
 		AudioCues.play("dash_whoosh", 0.5)
 	else:
 		AudioCues.play("heavy_swing", 0.5)

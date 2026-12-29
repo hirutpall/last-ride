@@ -78,6 +78,12 @@ func setup(m: Node, s: Node) -> void:
 		style.shadow_color = Color(1, 0.8, 0.1, 0.35)
 		style.shadow_size = 14
 	style.set_corner_radius_all(10)
+	if Config.has_value("d42_hint", "enabled") and bool(Config.value("d42_hint", "enabled")):      # Draft 42: the same glass
+		style.bg_color = Config.value("d42_hint", "fill")
+		style.border_color = Config.value("d42_hint", "line")
+		style.set_border_width_all(int(Config.value("d42_hint", "line_width")))
+		style.set_corner_radius_all(int(Config.value("d42_hint", "round")))
+		style.shadow_size = 0
 	style.content_margin_left = 16
 	style.content_margin_right = 16
 	style.content_margin_top = 10
@@ -417,6 +423,7 @@ func _build_banner(root: Control) -> void:
 	_goal.add_theme_constant_override("outline_size", 10)
 	_goal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_goal)
+	D42Hint.attach(_banner, [_goal])      # Draft 42: one box round both
 
 
 ## "PHASE 3 / 14 · COUNTER", popped in.

@@ -73,6 +73,8 @@ func make(what: String, c: Color) -> void:
 
 
 func park(at: Vector3, yaw: float) -> void:
+	if D42Crash.now:
+		D42Crash.now.forget(self)
 	position = at
 	rotation = Vector3(0, yaw, 0)
 	home = transform
@@ -136,6 +138,8 @@ func drive(delta: float, gas: float, turn: float, hand := false) -> void:
 	var want := Vector3(velocity.x, 0, velocity.z)
 	var before := position
 	move_and_slide()
+	if D42Crash.now:      # Draft 42: the others are pushed, he bounces off
+		D42Crash.now.met(self, want, delta)
 	var got := Vector3(velocity.x, 0, velocity.z)
 	speed = got.dot(fwd)
 	if want.length() - got.length() > 2.2:

@@ -28,6 +28,7 @@ const LINE := [Vector2(4.4, -13.0), Vector2(4.9, -14.5), Vector2(4.7, -11.6), Ve
 const GANG := [Vector2(-1.3, -9.7), Vector2(-1.2, -16.3), Vector2(-2.4, -9.0), Vector2(-0.9, -13.0), Vector2(-1.9, -11.7), Vector2(-1.7, -13.0), Vector2(-1.9, -14.3),
 		Vector2(-3.0, -11.2), Vector2(-2.9, -13.0), Vector2(-3.0, -14.8)]  # drivers, NPC; the mafia
 
+static var here: D19Highrise      # (Draft 42: D42Dry)
 var blockade: D19Blockade
 var site := Transform3D()
 var shot := ""
@@ -38,6 +39,7 @@ var _tower: Node3D
 var _stairs: Node3D
 var _roof: Node3D
 var _skyline: MultiMeshInstance3D
+var _dress: D42Roofs
 var _floor_a: Label3D
 var _floor_b: Label3D
 var _lamp: OmniLight3D
@@ -62,6 +64,7 @@ static func _f(key: String) -> float:
 
 func build(b: D19Blockade) -> void:
 	blockade = b
+	here = self
 	_city = ShaderMaterial.new()
 	_city.shader = load("res://shaders/d18_city.gdshader")
 	D19Look.city(_city)
@@ -151,6 +154,10 @@ func _words(text: String, size: int, at: Vector3, parent: Node3D, color := Color
 func _build_tower() -> void:
 	var tint: Color = _c("tower")
 	_boxes([Transform3D(Basis().scaled(Vector3(WIDE, TOP - GROUND, DEEP)), Vector3(0, (TOP + GROUND) / 2.0, -DEEP / 2.0))], [Color(tint, 0.0)], _tower)
+	if D42Roofs.on():
+		var d := D42Roofs.new()
+		d.dress([Transform3D(Basis().scaled(Vector3(WIDE, TOP - GROUND, DEEP)), Vector3(0, (TOP + GROUND) / 2.0, -DEEP / 2.0))], [tint], 1)
+		d.show_all(_tower)
 	var s := D18Shapes.new()
 	var half := WIDE / 2.0
 	# The lobby: 10 m wide, 8.6 m deep, open to the road through glass.
@@ -295,6 +302,7 @@ func place() -> void:
 	_stairs.transform = site.translated_local(STAIRS)
 	_roof.transform = site.translated_local(Vector3.UP * TOP)
 	_tower.visible = true
+	D42Roofs.street(_tower.global_position.y)
 	_make_room()
 	_open_rail(_f("rail_gap") / 2.0)
 
@@ -360,6 +368,17 @@ func _make_skyline() -> void:
 		var dig := D19Course.DIG if parkour else 0.0  # (their feet are under the ground)
 		places.append(Transform3D(Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)).scaled_local(Vector3(rng.randf_range(14, 26), h + dig, rng.randf_range(14, 26))), at + Vector3(0, (h - dig) / 2.0 - TOP, 0)))
 		colors.append(walls[rng.randi() % walls.size()])
+	if D42Roofs.on():      # Draft 42
+		if is_instance_valid(_dress):
+			_dress.queue_free()
+		if parkour:
+			for k in range(17, 46):
+				for e: float in [-1.0, 1.0]:
+					road.append(site.affine_inverse() * (drive.road_at(maxf(blockade.second + e * k * 22.0, 0.0))[0] as Vector3))
+			D42Roofs.more(places, colors, road, walls)
+		_dress = D42Roofs.new()
+		_dress.dress(places, colors)
+		_dress.show_all(_roof)
 	_fill(_skyline, places, colors)
 
 

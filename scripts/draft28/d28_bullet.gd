@@ -15,6 +15,8 @@ const FAR := 6000.0
 static var _mesh: Mesh
 
 var pistol: D22Pistol
+var chest := false             # (Draft 42) not into the head: one looks at where it hits
+var _cast := Callable()
 var walk: D22Walk
 var on := false
 var count := 0                # tests
@@ -43,9 +45,27 @@ static func f(key: String) -> float:
 	return float(Config.value("d28_bullet", key))
 
 
+## Draft 42: without a pistol (the sniper at the port); `cast` = a ray from a to b in the world.
+func begin_free(w: D22Walk, cast: Callable) -> void:
+	_cast = cast
+	_make(w)
+
+
+func _ray(a: Vector3, b: Vector3) -> Dictionary:
+	return _cast.call(a, b) if _cast.is_valid() else pistol.watch.ray(a, b)
+
+
+func _local(p: Vector3) -> Vector3:
+	return p if pistol == null else pistol.watch.to_local(p)
+
+
 func begin(p: D22Pistol) -> void:
 	pistol = p
-	walk = p.walk
+	_make(p.walk)
+
+
+func _make(w: D22Walk) -> void:
+	walk = w
 	name = "BulletTime"
 	process_priority = 60
 	_cam = Camera3D.new()
@@ -87,7 +107,7 @@ func fly(a: Vector3, b: Vector3, rig: D4Rig) -> void:
 	_long = clampf(_a.distance_to(_b) / f("pace"), f("flight_min"), f("flight_max"))
 	_t = 0.0
 	_phase = 1
-	_was_cam = walk.cam
+	_was_cam = get_viewport().get_camera_3d()      # (Draft 42: the sniper's; else always walk.cam)
 	_was_filmed = walk.filmed
 	walk.filmed = true
 	walk.ui.offset.y += FAR
@@ -108,13 +128,13 @@ func fly(a: Vector3, b: Vector3, rig: D4Rig) -> void:
 ## How far the view from this side of the head is free.
 func _free(side: float) -> float:
 	var d := _way.cross(Vector3.UP).normalized() * side * 1.4
-	var h := pistol.watch.ray(_b - _way * 0.15, _b - _way * 0.15 + d)
+	var h := _ray(_b - _way * 0.15, _b - _way * 0.15 + d)
 	return 1.4 if h.is_empty() else (h["position"] as Vector3).distance_to(_b)
 
 
 ## Not in a wall: the camera comes nearer to what it looks at.
 func _place(from: Vector3, to: Vector3, look: Vector3, fov: float, roll: float) -> void:
-	var h := pistol.watch.ray(from, to)
+	var h := _ray(from, to)
 	if not h.is_empty():
 		to = from + (h["position"] - from) * 0.85
 	var shake := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.012 * _shake
@@ -159,8 +179,8 @@ func _step(real: float) -> void:
 	var j := clampf(_t / stay, 0.0, 1.0)
 	D17GameSpeed.slow("d28_bullet", f("slow_hit") if _t < 0.18 else lerpf(f("slow_hit"), f("slow_after"), smoothstep(0.18, 0.8, _t)))
 	var head := _b
-	if is_instance_valid(_rig) and _rig.is_inside_tree():
-		head = pistol.watch.to_local(D28Head.mid(_rig))
+	if not chest and is_instance_valid(_rig) and _rig.is_inside_tree():
+		head = _local(D28Head.mid(_rig))
 	var see := _b.lerp(head, 0.75)
 	_place(_b, _b + side * lerpf(1.35, 1.55, j) + Vector3.UP * lerpf(0.06, -0.12, j) + _way * lerpf(-0.1, 0.35, j), see + _way * 0.08, lerpf(46.0, 56.0, j), lerpf(3.0, -3.0, j) * _side)
 	if _t >= stay:

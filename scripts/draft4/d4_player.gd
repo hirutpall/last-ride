@@ -66,6 +66,7 @@ var move := ""
 var chain_step := 0
 ## Strikes landed in a row without being hit (the HUD's combo counter).
 var combo := 0
+var _pace := 1.0      # Draft 42 (D42Combo): of the strike that runs
 ## Milestone 9: Player 1's health ([d4_health]).
 var health := 800.0
 var max_health := 800.0
@@ -206,7 +207,7 @@ func attack() -> void:
 		State.FREE:
 			_start_strike()
 		State.STRIKE:
-			if _impact_done and state_time >= _hit_at + _n.cooldown:
+			if _impact_done and state_time >= _hit_at + _n.cooldown / _pace:
 				_start_strike()
 			else:
 				_buffered_attack = true
@@ -590,7 +591,7 @@ func _begin_dash_in(to: Vector3) -> void:
 		stop = target.global_position - to.normalized() * _stop_distance(move)
 		stop.y = 0.0
 		travel = flat_distance(global_position, stop)
-		_dash_in_time = clampf(travel / (lunge_pace if lunge_pace > 0.0 else float(Config.value("d6_lunge", "speed"))), 0.08, float(Config.value("d6_lunge", "max_time")))
+		_dash_in_time = clampf(travel / (lunge_pace if lunge_pace > 0.0 else float(Config.value("d6_lunge", "speed"))), 0.08, float(Config.value("d6_lunge", "max_time"))) / D42Combo.dash(combo)
 		var hit := D4Animations.hit_time(move)
 		var rate := clampf(hit / _dash_in_time, float(Config.value("d6_lunge", "clip_speed_min")), float(Config.value("d6_lunge", "clip_speed_max")))
 		rig.play(move, rate, maxf(hit - rate * _dash_in_time, 0.0))
@@ -598,7 +599,7 @@ func _begin_dash_in(to: Vector3) -> void:
 			contact.start(move, target, _dash_in_time)
 		stats.lunges += 1
 	else:
-		_dash_in_time = clampf(travel / _n.switch_dash_speed, 0.08, _n.switch_dash_max_time)
+		_dash_in_time = clampf(travel / _n.switch_dash_speed, 0.08, _n.switch_dash_max_time) / D42Combo.dash(combo)
 		var clip: float = _n.dash_clip_to - _n.dash_clip_from
 		rig.play("dash", clip / _dash_in_time, _n.dash_clip_from)
 	_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
@@ -647,7 +648,9 @@ func _begin_strike(dir: Vector3, to: Vector3, glide: float) -> void:
 		armed_clip = weapon.clip_for(move)  # Draft 20
 		hit_time = D4Animations.hit_time(armed_clip)
 		slowest = weapon.windup(armed_clip, slowest)
-	var windup: float = minf(slowest, hit_time / _n.strike_speed)
+	_pace = D42Combo.pace(combo)      # Draft 42: a little slower at first, faster with every hit in a row
+	var quick: float = _n.strike_speed * _pace
+	var windup: float = minf(slowest / _pace, hit_time / quick)
 	# Draft 7 Milestone 5: a counter-strike may be thrown with the left fist
 	# (D7FistSparks sets counter_fist; the clip is D7MirrorAnim's mirror).
 	var clip_name := move
@@ -655,7 +658,7 @@ func _begin_strike(dir: Vector3, to: Vector3, glide: float) -> void:
 		clip_name = D7MirrorAnim.NAME
 	if armed_clip != "":
 		clip_name = armed_clip
-	rig.play(clip_name, _n.strike_speed, hit_time - windup * _n.strike_speed)
+	rig.play(clip_name, quick, hit_time - windup * quick)
 	state = State.STRIKE
 	state_time = 0.0
 	_hit_at = windup
@@ -755,15 +758,15 @@ func _process_strike() -> void:
 			stats.missed += 1
 			fight.strike_missed.emit()
 	if _counter_move:
-		if _impact_done and state_time >= _hit_at + _n.cooldown:
+		if _impact_done and state_time >= _hit_at + _n.cooldown / _pace:
 			if _d7_wait_for_joiner():
 				return  # Draft 7: a late joiner is still swinging
 			_next_counter()  # the next chained driver, or done
 		return
-	if _impact_done and _buffered_attack and state_time >= _hit_at + _n.cooldown:
+	if _impact_done and _buffered_attack and state_time >= _hit_at + _n.cooldown / _pace:
 		_start_strike()
 		return
-	if _impact_done and state_time >= _hit_at + _n.recovery:
+	if _impact_done and state_time >= _hit_at + _n.recovery / _pace:
 		_finish()
 
 

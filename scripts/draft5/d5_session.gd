@@ -52,6 +52,8 @@ func start(player_at: Vector3, driver_at: Vector3, road_point: Vector3, road_dir
 ## Everything on top of the Draft 4 fight (also used by the rooftop fight, D20RoofSession,
 ## which has no reinforcements).
 func add_parts(road_point: Vector3, road_direction: Vector3) -> void:
+	D42Words.along = road_direction      # Draft 42
+	D42Words.road = road_point
 	# The wave brain replaces the Draft 4 brain.
 	var old := fight.brain
 	fight.brain = D5Brain.new()

@@ -493,6 +493,8 @@ func _step_town(delta: float) -> void:
 	_park_again()
 	for i in town.size():
 		var c := town[i] as D29Car
+		if D42Crash.now and D42Crash.now.holds(c):
+			continue
 		if rides and rides.drives(c, delta):
 			continue
 		var d := c.position.distance_to(walk.at)

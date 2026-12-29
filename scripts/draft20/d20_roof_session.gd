@@ -75,6 +75,7 @@ func start_roof(r: D20Roof, player_at: Vector3, look_at_: Vector3) -> void:
 	add_child(audio)
 	audio.watch(fight, ending)
 	add_parts(player_at + Vector3(0, 0, 60), Vector3.RIGHT)
+	D42Words.along = Vector3.ZERO      # Draft 42: no road up here
 	joins.stand_down_on_last_driver = false
 	weapon = D20Weapon.new()
 	add_child(weapon)

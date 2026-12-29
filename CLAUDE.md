@@ -87,6 +87,7 @@ The folders in `scripts/` are named after the draft that brought them. Class nam
 | Friends in stealth, Arjun decides, their steps | `draft36/d36_stealth.gd`, `draft36/d36_steps.gd` |
 | Port, wishes of 2026-12-30: marks for the next aim; roof guards that move; silent rebels; alarm at a body; TAKE HIM button; 100 men spread; friends spread in a fight; body and camera turn to the target; leaps to another roof | `draft41/` (`d41_guide`, `d41_stir`, `d41_silent`, `d41_alarm`, `d41_order`, `d41_spread`, `d41_fight`, `d41_face`, `d41_gap`), one section each |
 | Billboards and posters of Gauhati with links (new poster = one line in `[d41_ads] list`) | `draft41/d41_ads.gd`, pictures in `assets/ads/` |
+| Wishes of 2026-12-30: houses round the parkour roofs, dry rooms, voices, scopes, accidents, solid things, pairs in grabs, no lag at finishers, combo meter, sky and garden of Gauhati | `draft42/` (`d42_roofs`, `d42_dry`, `d42_voice`, `d42_scope`, `d42_crash`, `d42_solid`, `d42_pair`, `d42_smooth`, `d42_combo`, `d42_words` (QUICK, FAST … on walls), `d42_sign` (hollow counter signs), `d42_glass` (glass buttons, `[d42_buttons]`; `d42_tube` (health, rage), `d42_hint` (boxes of hints)), `d42_sunset`, `d42_park`), one section each |
 | Saving | `draft24/d24_save.gd`, `draft29/d29_save.gd`, `draft28/d28_checkpoint.gd`, `draft22/d22_tokens.gd` |
 | Graphics settings | `draft18/d18_street_lights.gd` (level), `draft19/d19_detail.gd`, `draft27/d27_graphics.gd` |
 | Test arenas | `test/`, scenes in `scenes/test/` |

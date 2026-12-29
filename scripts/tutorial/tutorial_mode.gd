@@ -154,6 +154,8 @@ func begin(m: Node) -> void:
 	main.d4 = session
 	main.add_child(session)
 	session.start(_centre - _fwd * 2.0, _centre + _fwd * 40.0, _centre, _fwd)
+	if session.power_l2:
+		session.power_l2.by_combo = false      # Draft 42: here the lessons give the power moves, not the hits
 	session.restart_requested.connect(main._restart)
 	fight = session.fight
 	var a: Node3D = fight.drivers[0]

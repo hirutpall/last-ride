@@ -244,6 +244,19 @@ func _houses() -> void:
 		add.call(h[0], h[1], h[2], h[3], -DIG, h[4], walls[absi(int(h[4])) % 3])
 	add.call(-10.6, 10.6, 230.6 + END.z, 274.0 + END.z, -DIG, top + 2.9 + END.y, walls[0])
 	add.call(-22.0, 22.0, LAST, 318.0 + END.z, -DIG, top + 8.3 + END.y, walls[2])
+	if D42Roofs.on():      # Draft 42: beside the way all round, under it only at the left and right
+		var beside := [[], []]
+		var under := [[], []]
+		for i in places.size():
+			var to: Array = beside if absf((places[i] as Transform3D).origin.x) > 20.0 else under
+			to[0].append(places[i])
+			to[1].append(colors[i])
+		var d := D42Roofs.new()
+		d.dress(under[0], under[1], 1, 0.5)
+		d.dress(beside[0], beside[1])
+		d.show_all(self)
+		places = beside[0] + under[0]
+		colors = beside[1] + under[1]
 	highrise._boxes(places, colors, self)
 
 

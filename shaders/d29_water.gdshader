@@ -4,6 +4,9 @@ uniform vec3 depth_col : source_color = vec3(0.2, 0.19, 0.15);
 uniform vec3 sky : source_color = vec3(0.66, 0.72, 0.76);
 uniform vec2 flow = vec2(-0.05, 0.02);
 uniform float rough = 1.0;
+uniform float evening = 0.0;      // Draft 42 (D42Sunset): the sun low over it
+uniform vec3 sun_at = vec3(-0.8, 0.1, -0.55);
+uniform vec3 fire : source_color = vec3(1.0, 0.5, 0.2);
 varying vec3 w;
 #include "res://shaders/d27_place.gdshaderinc"
 
@@ -20,6 +23,12 @@ void fragment() {
 	float fr = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
 	ALBEDO = depth_col * (0.75 + 0.5 * a);
 	EMISSION = sky * (0.05 + 0.5 * fr) * (0.85 + 0.3 * b);
+	if (evening > 0.0) {
+		vec3 r = reflect(-v, normalize(vec3(n.x * 1.6, 1.0, n.z * 1.6)));
+		r.y = abs(r.y);
+		float s = max(dot(normalize(r), sun_at), 0.0);
+		EMISSION += evening * fire * (pow(s, 14.0) * 0.18 + pow(s, 160.0) * 0.7) * (0.6 + 0.8 * b);
+	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = 0.24;
 	SPECULAR = 0.5;

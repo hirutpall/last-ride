@@ -36,6 +36,10 @@ static func fight(f: D4Fight) -> void:
 	if scene == null:
 		return
 	var yard := scene.get_node_or_null("EnvRain")
+	if D42Dry.rooftop(f):      # Draft 42: dry up there
+		if yard:
+			yard.call("stop")
+		return
 	if yard:
 		yard.call("start")
 		f.fight_over.connect(yard.stop)
@@ -58,7 +62,7 @@ static func _roof(f: D4Fight) -> bool:
 
 
 static func _covered(from: Node3D, p: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(p, p + Vector3.UP * 14.0)
+	var q := PhysicsRayQueryParameters3D.create(p, p + Vector3.UP * (float(Config.value("d42_rain", "look_up")) if D42Dry.on() else 14.0))
 	q.hit_back_faces = true
 	return not from.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
@@ -124,6 +128,7 @@ func _process(delta: float) -> void:
 		if _time <= 0.0:
 			_end()
 	_streaks.amount_ratio = 0.0 if roofed else ramp
+	_streaks.visible = not (roofed and D42Dry.on())      # (at once, also the drops in the air)
 
 
 func _show(t: float) -> void:

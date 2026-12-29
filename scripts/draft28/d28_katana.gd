@@ -204,11 +204,19 @@ func _make_equip() -> void:
 
 
 ## A blade; its own colour = on, grey = off.
+var _disc: D42Glass
+
+
 func _draw_equip() -> void:
 	var c := equip.size / 2
 	var col: Color = Config.value("d28_katana", "colour") if equipped else Color(0.62, 0.67, 0.72)
-	equip.draw_circle(c, 46.0, Color(0, 0, 0, 0.55))
-	equip.draw_arc(c, 46.0, 0, TAU, 40, col, 4.0, true)
+	if _disc == null:
+		_disc = D42Glass.behind(equip)      # Draft 42: glass
+	if _disc:
+		_disc.put(c, 94.0, col)
+	else:
+		equip.draw_circle(c, 46.0, Color(0, 0, 0, 0.55))
+		equip.draw_arc(c, 46.0, 0, TAU, 40, col, 4.0, true)
 	var blade := PackedVector2Array()
 	for i in 9:
 		var k := i / 8.0

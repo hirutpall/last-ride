@@ -25,6 +25,7 @@ const HEALTH_BAR_SIZE := Vector2(420, 30)
 var touch: TouchControls
 var debug_label: Label
 var combo_label: Label
+var _meter: D42Combo
 ## Milestone 7: "Drivers left: N", top right.
 var drivers_left_label: Label
 ## Draft 20: "Enemies left: %d" on the roof.
@@ -89,6 +90,10 @@ func _ready() -> void:
 	combo_label.add_theme_constant_override("outline_size", 10)
 	combo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(combo_label)
+	if D42Combo.on():      # Draft 42: the meter below
+		combo_label.visible = false
+		_meter = D42Combo.new()
+		_root.add_child(_meter)
 
 	drivers_left_label = Label.new()
 	drivers_left_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -127,6 +132,9 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_step_tube()
+	if _meter:
+		_meter.player = player
 	if player:
 		combo_label.text = "%d HITS" % player.combo if player.combo >= 2 else ""
 		set_health(player.health, player.max_health)
@@ -209,6 +217,11 @@ func _make_health_bar() -> void:
 	_health_fill.color = Color(0.2, 0.8, 0.3)
 	_health_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_health_back.add_child(_health_fill)
+	_tube = D42Tube.put(_health_back, "d42_health", health_share)      # Draft 42: a glass tube with a red liquid
+	if _tube:
+		_health_back.color = Color(0, 0, 0, 0)
+		_health_fill.self_modulate.a = 0.0
+		_text_shown = bool(Config.value("d42_health", "show_text"))
 	_health_text = Label.new()
 	_health_text.position = Vector2(10, 0)
 	_health_text.size = HEALTH_BAR_SIZE
@@ -217,7 +230,19 @@ func _make_health_bar() -> void:
 	_health_text.add_theme_color_override("font_outline_color", Color.BLACK)
 	_health_text.add_theme_constant_override("outline_size", 6)
 	_health_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_health_text.visible = _text_shown
 	_health_back.add_child(_health_text)
+
+
+var _tube: D42Tube
+var _text_shown := true
+
+
+func _step_tube() -> void:
+	if _tube:
+		_tube.low = 1.0 if health_share() < _low_fraction else 0.0
+		var lit: Color = _health_fill.modulate - Color(1, 1, 1, 0)      # (the flash of a cure)
+		_tube.flash = Color(maxf(lit.r, 0.0), maxf(lit.g, 0.0), maxf(lit.b, 0.0), 0.35)
 
 
 ## Fills Player 1's health bar.

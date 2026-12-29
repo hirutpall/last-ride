@@ -147,6 +147,9 @@ func _ready() -> void:
 	_show_tokens()
 
 
+var _rage_tube: D42Tube
+
+
 func _build_rage_bar(root: Control) -> void:
 	var title := _make_label("RAGE", Color.WHITE)
 	title.position = SCREEN_MARGIN
@@ -168,6 +171,10 @@ func _build_rage_bar(root: Control) -> void:
 	_rage_fill.size = Vector2(0, BAR_SIZE.y)
 	_rage_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	back.add_child(_rage_fill)
+	_rage_tube = D42Tube.put(back, "d42_rage", func() -> float: return _rage_fill.size.x / BAR_SIZE.x)      # Draft 42: a glass tube with yellow fire
+	if _rage_tube:
+		back.color = Color(0, 0, 0, 0)
+		_rage_fill.self_modulate.a = 0.0
 
 	# White line at the refusal line (70): at or past it the driver refuses STOP.
 	var marker_x := BAR_SIZE.x * Meters.rage.ratio_of(_refusal_line)
@@ -714,6 +721,8 @@ func _show_rage(animate: bool) -> void:
 	_rage_value_label.text = "%d / %d" % [roundi(rage.value), roundi(rage.max_value)]
 	_rage_fill.color = RAGE_ANGRY_COLOR if rage.value >= _refusal_line else RAGE_CALM_COLOR
 
+	if _rage_tube:
+		_rage_tube.low = 1.0 if rage.value >= _refusal_line else 0.0
 	var target_width := BAR_SIZE.x * rage.ratio()
 	if _fill_tween:
 		_fill_tween.kill()

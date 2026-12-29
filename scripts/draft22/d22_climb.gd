@@ -313,7 +313,7 @@ func _wall_up(who: D22Mate, edge: Vector3, d: Vector3, fancy: bool) -> void:
 	if run > 0.35:
 		list.append({"clip": "pk/sprint", "pace": 1.4, "secs": run / 7.5, "to": foot, "d": d})
 	list.append({"clip": "pk/wallrun", "secs": 0.2 + 0.09 * (edge.y - foot.y), "to": _hang(edge, d), "d": d, "cue": "dash_whoosh"})
-	list.append({"clip": "pk/grab", "secs": 0.12, "to": _hang(edge, d), "d": d, "cue": "grab_grunt"})
+	list.append({"clip": "pk/grab", "secs": 0.12, "to": _hang(edge, d), "d": d, "cue": "climb_grunt"})
 	list.append_array(_pull(edge, d, 0.9, 0.5, fancy))
 	_dust(foot + Vector3.UP * 0.9 + d * 0.45, -d)
 	await _go(who, list)
@@ -383,7 +383,7 @@ func _swing(m: Array) -> void:
 	await _go(null, [
 		{"clip": "pk/gather", "secs": maxf(walk.at.distance_to(off) / 7.5, 0.06), "to": off, "d": d},
 		{"clip": "pk/walljump", "secs": 0.34, "to": at.call(-0.75), "arc": 0.25, "d": d, "cue": "dash_whoosh", "tilt": func(k: float) -> Basis: return Basis(Vector3.RIGHT, -0.75 * k)},
-		{"clip": "pk/hang", "secs": 0.46, "d": d, "cue": "grab_grunt", "way": func(k: float) -> Vector3: return at.call(lerpf(-0.75, 0.95, k * k * 0.4 + k * 0.6)), "tilt": func(k: float) -> Basis: return Basis(Vector3.RIGHT, lerpf(-0.75, 0.95, k * k * 0.4 + k * 0.6))},
+		{"clip": "pk/hang", "secs": 0.46, "d": d, "cue": "climb_grunt", "way": func(k: float) -> Vector3: return at.call(lerpf(-0.75, 0.95, k * k * 0.4 + k * 0.6)), "tilt": func(k: float) -> Basis: return Basis(Vector3.RIGHT, lerpf(-0.75, 0.95, k * k * 0.4 + k * 0.6))},
 		{"clip": "pk/gainer", "secs": t, "d": d, "from": 0.12, "cue": "dash_whoosh", "way": func(k: float) -> Vector3: return D22Parkour.throw(last, to, t * 1.15, k), "tilt": func(k: float) -> Basis: return Basis(Vector3.RIGHT, 0.95 * maxf(1.0 - k * 2.5, 0.0))},
 		{"clip": "pk/recover", "secs": 0.24, "to": to + d * 0.7, "d": d, "cue": "pk_land"},
 	])
@@ -420,7 +420,7 @@ func _chimney(m: Array) -> void:
 				"begin": _kick.bind(a, d if from_first else -d)})
 	var last: Vector3 = spot.call(false, lerpf(low, hang.y, float(n) / (n + 1)))
 	list.append({"clip": "pk/toedge" + ("" if first_r else "_r"), "secs": secs * 0.85, "d": d, "turn": 0.3, "cue": "dash_whoosh", "way": _hop(last, hang, 0.12), "begin": _kick.bind(last, -d)})
-	list.append({"clip": "pk/grab", "secs": 0.12, "to": hang, "d": d, "cue": "grab_grunt"})
+	list.append({"clip": "pk/grab", "secs": 0.12, "to": hang, "d": d, "cue": "climb_grunt"})
 	list.append_array(_pull(edge, d, 0.9, 0.46, true))
 	await _go(null, list)
 
@@ -509,14 +509,14 @@ func _throw_up(who: D22Mate, m: D22Mate, edge: Vector3, d: Vector3, fancy: bool)
 	await _go(who, [{"clip": "pk/sprint", "pace": 1.3, "secs": clampf(run / 7.0, 0.06, 0.5), "to": foot - d * 1.15, "d": d}])
 	await _go(who, [{"clip": "pk/stepon", "secs": 0.22, "to": foot - d * 0.95 + Vector3.UP * 0.62, "arc": 0.12, "d": d, "from": 0.1, "cue": "hit_cloth"}])
 	m.rig.play("pal/throw", 1.0, 0.0)
-	AudioCues.play("grab_grunt", 0.8)
+	AudioCues.play("climb_grunt", 0.8)
 	AudioCues.play("dash_whoosh", 0.95)
 	if high > 6.0:  # two storeys: then two steps up the wall
 		var mid := foot - d * 0.42 + Vector3.UP * (high * 0.5)
 		await _go(who, [{"clip": "pk/walljump", "secs": 0.36, "to": mid, "d": d, "from": 0.1}, {"clip": "pk/wallrun", "secs": 0.36, "to": _hang(edge, d), "d": d, "cue": "footstep"}])
 	else:
 		await _go(who, [{"clip": "pk/walljump", "secs": 0.4, "to": _hang(edge, d), "d": d, "from": 0.1}])
-	await _go(who, [{"clip": "pk/grab", "secs": 0.1, "to": _hang(edge, d), "d": d, "cue": "grab_grunt"}] + _pull(edge, d, 0.9, 0.46, fancy))
+	await _go(who, [{"clip": "pk/grab", "secs": 0.1, "to": _hang(edge, d), "d": d, "cue": "climb_grunt"}] + _pull(edge, d, 0.9, 0.46, fancy))
 
 
 func _boost(m: Array) -> void:
@@ -582,7 +582,7 @@ func _pull_up(who: D22Mate, m: D22Mate, edge: Vector3, d: Vector3) -> void:
 		{"clip": "pk/wallrun", "secs": 0.24 + 0.05 * maxf(low.y - foot.y, 0.0), "to": low, "d": d, "cue": "dash_whoosh"},
 		{"clip": "pk/hang", "secs": 0.16, "to": low + Vector3.UP * 0.1, "d": d, "cue": "fin_grab"}])
 	m.rig.play("pal/pull", 1.0, 0.0)
-	AudioCues.play("grab_grunt", 0.85)
+	AudioCues.play("climb_grunt", 0.85)
 	await _go(who, _pull(edge, d, 0.95, 0.5))
 
 

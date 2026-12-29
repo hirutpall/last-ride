@@ -69,8 +69,8 @@ func _draw() -> void:
 	if eye.mode == "rifle":      # (over the men to shoot, only while one sees them)
 		for r: Dictionary in eye.rings:
 			var p: Vector3 = (r["at"] as Callable).call()
-			if not cam.is_position_behind(p):
-				var s := cam.unproject_position(p)
+			var s := eye.where(p)
+			if s != Vector2.INF:
 				if _inside(s, eye) == s:
 					_mark(s - Vector2(0, D36Eye.e_("ring") + 26.0), str(g_("shoot")), Vector2.ZERO)
 					return      # (one after the other)
@@ -79,7 +79,7 @@ func _draw() -> void:
 		return
 	var size := _pad.size
 	var to := cam.global_transform.affine_inverse() * at
-	var s := cam.unproject_position(at) if to.z < -0.1 else Vector2.INF
+	var s := Vector2.INF if to.z >= -0.1 else eye.where(at) if eye.mode != "" else cam.unproject_position(at)
 	if s == Vector2.INF or _inside(s, eye) != s:
 		var way := Vector2(to.x, -to.y)
 		if to.z > -0.1 and absf(way.x) < 0.5:

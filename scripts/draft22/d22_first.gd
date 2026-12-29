@@ -92,6 +92,7 @@ func begin(w: D22Watch) -> void:
 			AudioCues.hints(l)
 		else:
 			_small = l
+			D42Hint.attach(_big, [_small])
 
 
 func _exit_tree() -> void:

@@ -39,11 +39,23 @@ static func player(body: CharacterBody3D) -> void:
 	if on():
 		body.collision_mask |= SOFT
 		body.safe_margin = f("margin")
+	firm(body)
+
+
+## Draft 42 ([d42_bodies]): a small margin, and no skating off sideways when he runs straight into somebody.
+static func firm(body: CharacterBody3D) -> void:
+	if meet("enabled"):
+		body.safe_margin = float(Config.value("d42_bodies", "margin"))
+		body.wall_min_slide_angle = deg_to_rad(float(Config.value("d42_bodies", "slide_angle")))
+
+
+static func meet(part := "all_meet") -> bool:
+	return Config.has_value("d42_bodies", part) and bool(Config.value("d42_bodies", "enabled")) and bool(Config.value("d42_bodies", part))
 
 
 static func driver(body: CharacterBody3D) -> void:
 	if on():
-		body.collision_mask |= PEOPLE | PROPS
+		body.collision_mask |= PEOPLE | PROPS | (FRIENDS if meet() else 0)
 
 
 static func person(body: CollisionObject3D, layer: int, mask := 0) -> void:
@@ -52,6 +64,9 @@ static func person(body: CollisionObject3D, layer: int, mask := 0) -> void:
 	body.add_child(capsule(f("wide"), f("tall")))
 	body.collision_layer = layer
 	body.collision_mask = mask
+	if mask == 0 and body is CharacterBody3D and meet():      # Draft 42: he stops at the others too
+		body.collision_mask = WORLD | SOFT
+		firm(body)
 
 
 static func capsule(wide: float, tall: float) -> CollisionShape3D:
@@ -130,7 +145,7 @@ static func _not(b: CharacterBody3D) -> Array[RID]:
 		var t: Variant = b.get("target")
 		if is_instance_valid(t) and t is CollisionObject3D:
 			out.append((t as CollisionObject3D).get_rid())
-	elif fight.player:
+	elif fight.player and (b is D4Driver or not meet()):
 		out.append(fight.player.get_rid())
 	for d: Node3D in fight.drivers + fight.out_drivers:
 		if is_instance_valid(d) and d is D4Driver and (d.out or d.is_down()):

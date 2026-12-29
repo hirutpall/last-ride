@@ -520,7 +520,7 @@ func _done_climbing(top: float) -> Callable:
 
 
 func _grab(x: float, y: float, s: float, secs := 0.35) -> Dictionary:
-	return {"clip": "pk/grab", "secs": secs, "to": _hang(x, y, s), "path": "drop", "hands": _both(x, y, s), "rest": true, "cue": "grab_grunt"}
+	return {"clip": "pk/grab", "secs": secs, "to": _hang(x, y, s), "path": "drop", "hands": _both(x, y, s), "rest": true, "cue": "climb_grunt"}
 
 
 func _pull(x: float, y: float, s: float, stand: float, secs := 1.35) -> Dictionary:
@@ -610,7 +610,7 @@ func _tall() -> void:
 		{"clip": "pk/sideleap" + r, "secs": 0.95, "to": _hang(x3, l[2], f), "arc": 0.12, "path": "fling", "hands": fling, "cue": "dash_whoosh", "slow": true, "air": true, "rest": true},
 		swing, _pull(x3, l[2], f, stand),
 		_hop(x3, l[3], f), _grab(x3, l[3], f, 0.35), _pull(x3, l[3], f, stand),
-		{"clip": "pk/pipe", "loop": true, "speed": 1.0, "secs": 1.35, "to": Vector3(x3, float(l[4]) - _reach - 0.15, w - 0.5), "rest": true, "cue": "grab_grunt"},
+		{"clip": "pk/pipe", "loop": true, "speed": 1.0, "secs": 1.35, "to": Vector3(x3, float(l[4]) - _reach - 0.15, w - 0.5), "rest": true, "cue": "climb_grunt"},
 		_grab(x3, l[4], f, 0.35), _pull(x3, l[4], f, stand),
 		_hop(x3, l[5], w - 0.3), _grab(x3, l[5], w - 0.3, 0.3), over])
 
@@ -654,7 +654,7 @@ func _alley(f: Dictionary) -> void:
 				"done": func() -> void: kicked.emit(foot)},
 		{"clip": "pk/toedge" + r, "secs": 0.28 * t, "to": _hang(hx, top, front) + CATCH, "arc": 0.12, "hands": _one_two(hx, top, front, 0.72, 0.9, d > 0.0), "air": true, "alley": true},
 		_quick_grab(hx, top, front, 0.16 * t),
-		{"clip": "pk/logup" + r, "secs": 0.42 * t, "to": Vector3(hx * 0.8, top + 0.12, front + 0.55), "path": "mantle", "hands": _both(hx, top, front + 0.08, 0.0, 0.5), "cue": "grab_grunt", "alley": true},
+		{"clip": "pk/logup" + r, "secs": 0.42 * t, "to": Vector3(hx * 0.8, top + 0.12, front + 0.55), "path": "mantle", "hands": _both(hx, top, front + 0.08, 0.0, 0.5), "cue": "climb_grunt", "alley": true},
 		{"clip": "pk/logroll" + r, "secs": 0.44 * t, "to": Vector3(hx * 0.4, top, front + 2.7), "roll": true, "cue": "pk_roll", "front": true,
 				"done": _done_climbing(top)},
 		{"clip": "pk/situp" + r, "secs": 0.4, "to": Vector3(0.2 * d, top, front + 4.6), "roll": true, "front": true}])

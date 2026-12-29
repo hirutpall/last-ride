@@ -349,6 +349,7 @@ func _sun() -> void:
 	sun.light_energy = c_("sun")
 	sun.basis = Basis.looking_at((Config.value("d29_city", "sun_dir") as Vector3).normalized())
 	D29Look.light(sun, null)
+	D42Sunset.light(sun)
 	sun.shadow_enabled = pair("shadow") > 0.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if D19Detail.low() else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = maxf(pair("shadow"), 10.0)
@@ -379,6 +380,7 @@ func air() -> Environment:
 	e.fog_sky_affect = 0.0
 	D29Look.light(null, e)
 	D39Grade.look(e, "gauhati")
+	D42Sunset.air(e)
 	return e
 
 
@@ -534,6 +536,7 @@ func water(shape: PackedVector2Array, y: float, deep: Color, flow: Vector2, roug
 	mat.set_shader_parameter("flow", flow)
 	mat.set_shader_parameter("rough", rough)
 	mat.set_shader_parameter("sky", Config.value("d29_city", "haze_color"))
+	D42Sunset.water(mat)
 	D27Place._fill(mat)
 	m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

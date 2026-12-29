@@ -42,6 +42,7 @@ var _clip := ""
 var _blow_at := 0.0
 var _blow_landed := false
 var _combo := 0
+var _round := {}      # Draft 42: on which side he goes round somebody
 var _rest := 0.0  # until the next combo
 var _turn := 0
 var _slow := 1.0
@@ -240,7 +241,7 @@ func _step_strike(delta: float) -> void:
 		to.y = 0.0
 		_face(to, delta * 14.0)
 		if not _blow_landed and to.length() > 1.0:  # he steps into it
-			global_position += to.normalized() * minf(to.length() - 1.0, delta * 3.2)
+			D28Solid.push(self, to.normalized() * minf(to.length() - 1.0, delta * 3.2))
 	if not _blow_landed and _time >= _blow_at:
 		_blow_landed = true
 		if good and D4Player.flat_distance(foe.global_position, global_position) <= _v("reach_stick" if armed() else "reach") + 0.35:
@@ -388,7 +389,7 @@ func _move(v: Vector3, look: Vector3, delta: float) -> void:
 		v = roof.way_round(global_position, v, 1.0 if number % 2 == 0 else -1.0, _kept)
 	v += _apart()
 	velocity = v * _slow
-	global_position += v * delta
+	D28Solid.push(self, v * delta, _round)
 	_face(look, delta * 9.0)
 	var speed := v.length()
 	if speed < 0.25:

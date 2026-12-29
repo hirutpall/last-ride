@@ -619,6 +619,11 @@ func _parks() -> void:
 	c.name = "Parks"
 	add_child(c)
 	c.build(self)
+	if D42Park.there():      # Draft 42
+		var d := D42Park.new()
+		d.name = "LuitGarden"
+		add_child(d)
+		d.build(self)
 
 
 ## Sarania Hill with the Gandhi Mandap, Belle View Point (Draft 29.4).

@@ -158,6 +158,8 @@ func ride(c: D24Car) -> void:
 	walk.rig.play("hg/use", 2.0)
 	AudioCues.play("shop_door", 0.9 if c.open() else 0.7)
 	await get_tree().create_timer(0.22, false).timeout
+	if D42Crash.now:      # (a bike that lay on its side)
+		D42Crash.now.forget(c)
 	c.take(true)
 	_sit(walk.rig, c, 0)
 	D27Traffic.hold_bar(walk.rig, c._view, c.kind)   # Draft 27
@@ -260,6 +262,7 @@ func _leave(c: D24Car, p: Vector3) -> void:
 # --- the screen ----------------------------------------------------------------------------------------------------------------
 
 func _make_ui() -> void:
+	D42Crash.of(self)
 	ui = CanvasLayer.new()
 	ui.layer = 38
 	ui.visible = false
@@ -437,6 +440,8 @@ func _crash(at: Vector3, hard: float, c: D24Car) -> void:
 				if island.shot_at(b["at"] + Vector3.UP * 0.4) == "broken":
 					break
 			c.velocity = -c.basis.z * maxf(hard, 0.0) * 0.6 * signf(c.speed + 0.01)
+	if D42Crash.now and D42Crash.now.felt(c, hard):      # Draft 42: he flies out
+		return
 	if _bump > 0.0:
 		return
 	_bump = 0.35
@@ -553,6 +558,8 @@ func _step_town(delta: float) -> void:
 	_turn += 1
 	for i in town.size():
 		var c := town[i]
+		if D42Crash.now and D42Crash.now.holds(c):
+			continue
 		var d := c.position.distance_to(walk.at)
 		if d > _f("traffic_far"):
 			_send(c, 55.0)

@@ -22,6 +22,8 @@ var rad := PackedFloat32Array()
 var stamp := -9
 var near: Array[D28Apart] = []
 var shift := Vector3.ZERO
+var wall := Vector3.ZERO                # Draft 42 (D42Solid): out of walls and vehicles, both of a pair
+var wall_own := Vector3.ZERO
 var pushed := 0.0                       # tests: metres the bodies gave way
 var _ids := {}
 var _tf := Transform3D()
@@ -115,6 +117,10 @@ static func _look_round() -> void:
 	for p: Array in pairs:
 		(p[1] as D28Apart).near.append(p[2])
 		(p[2] as D28Apart).near.append(p[1])
+	if D42Pair.on():
+		for p: Array in pairs:
+			D42Pair.mind((p[1] as D28Apart).rig, (p[2] as D28Apart).rig)
+		D42Pair.step(_tree.root.get_process_delta_time())
 	var wanted := {}
 	for p: Array in pairs:
 		D28Holds.mind((p[1] as D28Apart).rig, (p[2] as D28Apart).rig, wanted)
@@ -122,12 +128,14 @@ static func _look_round() -> void:
 	if D28Holds.on():
 		D28Holds.done(wanted, all)
 	for m in here:
-		m.active = not m.near.is_empty() or m.shift.length() > 0.001
+		m.active = not m.near.is_empty() or m.shift.length() > 0.001 or m.wall.length() > 0.001
 	for m in all:
 		if m.active and not m in here:
 			m.active = false
 			m.in_heap = false
 			m.shift = Vector3.ZERO
+			m.wall = Vector3.ZERO
+			m.wall_own = Vector3.ZERO
 
 
 ## After what moves the hands, before what follows them (stick, clothes).
@@ -181,10 +189,19 @@ func _process_modification_with_delta(delta: float) -> void:
 			want += _give_way(o)
 	want = want.limit_length(_f("most"))
 	shift = want if fresh else shift.lerp(want, 1.0 - exp(-(_f("quick") if want.length() > shift.length() else _f("back")) * delta))
-	pushed = shift.length()
+	if D42Solid.on("bodies"):
+		wall_own = D42Solid.out(self) if not near.is_empty() else Vector3.ZERO
+		var off := wall_own
+		for o in near:
+			if o.stamp >= frame - 1 and o.wall_own.length() > off.length():
+				off = o.wall_own
+		wall = off if fresh else wall.lerp(off, 1.0 - exp(-D42Solid.f("quick") * delta))
+		if wall.length() < 0.001:
+			wall = Vector3.ZERO
+	pushed = (shift + wall).length()
 	if pushed > 0.0005:
 		var hips := _id("Hips")
-		sk.set_bone_pose_position(hips, sk.get_bone_pose_position(hips) + out.basis.inverse() * shift)
+		sk.set_bone_pose_position(hips, sk.get_bone_pose_position(hips) + out.basis.inverse() * (shift + wall))
 		# 2. What holds, holds.
 		var grip := sk.get_node_or_null("HandGrip") as D27Grip
 		if grip and grip.active:

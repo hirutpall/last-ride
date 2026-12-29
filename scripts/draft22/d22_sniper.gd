@@ -34,6 +34,11 @@ var _pitch := 0.0
 var _kick := 0.0
 var _wait := 0.0
 var _exposure := 1.0
+var scope: D42Scope      # Draft 42 (null: black round the glass)
+var _fov := 30.0
+var _far_t := 0.0
+var _cross: Control      # where the scope would look, while he only carries the rifle
+var _cross_at := Vector2.INF
 var _down := false
 var _target: D22Sentry
 var _last_top := Vector3.ZERO
@@ -170,7 +175,9 @@ func _process(delta: float) -> void:
 	_mind_health(delta)
 	if walk.scoped:
 		_look_through(real)
-	elif carrying:
+	else:
+		_show_cross()
+	if not walk.scoped and carrying:
 		if on_top(walk.at):
 			_last_top = walk.at
 		elif walk.at.y < height() - 0.6:
@@ -473,6 +480,18 @@ func _make_screen() -> void:
 	_scope.visible = false
 	walk.ui.add_child(_scope)
 	walk.ui.move_child(_scope, 0)
+	if D42Scope.allowed():
+		scope = D42Scope.new()
+		walk.ui.add_child(scope)
+		walk.ui.move_child(scope, 0)
+		_cross = Control.new()
+		_cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_cross.draw.connect(func() -> void:
+			if _cross_at != Vector2.INF:
+				D42Scope.cross(_cross, _cross_at, _target != null))
+		walk.ui.add_child(_cross)
+		walk.ui.move_child(_cross, 0)
 	_hurt = ColorRect.new()
 	_hurt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -504,12 +523,18 @@ func _raise() -> void:
 	_pitch = minf(walk.pitch, deg_to_rad(-12.0))
 	walk.rig.visible = false
 	_exposure = walk.cam.environment.tonemap_exposure
-	walk.cam.environment.tonemap_exposure = _exposure * _f("scope_bright")
+	if scope == null:
+		walk.cam.environment.tonemap_exposure = _exposure * _f("scope_bright")
 	walk._act_text.text = _t("text_lower")
 	walk._act.modulate.a = 1.0
 	if not walk._act.pressed.is_connected(lower):
 		walk._act.pressed.connect(lower)
 	_scope.visible = true
+	if scope:
+		_scope.self_modulate.a = 0.0      # (still says whether he looks through it)
+		_scope.material = null
+		_fov = walk.cam.fov * 0.4
+		scope.open("rifle", walk.cam, _exposure * _f("scope_bright"))
 	for c: Control in [walk._run, walk.cover._button, walk._touch]:
 		if c:
 			c.self_modulate.a = 0.0
@@ -518,9 +543,11 @@ func _raise() -> void:
 
 
 func lower() -> void:
-	if not walk.scoped or not _scope.visible or _wait > 0.0 and _wait > _f("reload_own") - 0.3:
+	if not walk.scoped or not _scope.visible or _wait > 0.0 and _wait > _f("reload_own") - 0.3 or _filming():
 		return
 	_scope.visible = false
+	if scope:
+		scope.close()
 	for c: Control in [walk._run, walk.cover._button, walk._touch]:
 		if c:
 			c.self_modulate.a = 1.0
@@ -538,7 +565,7 @@ func lower() -> void:
 
 
 func _turn(d: Vector2) -> void:
-	if walk.scoped:
+	if walk.scoped and not _filming():
 		_yaw -= d.x * _f("drag")
 		_pitch = clampf(_pitch - d.y * _f("drag"), deg_to_rad(-70.0), deg_to_rad(20.0))
 
@@ -575,12 +602,42 @@ func _look_through(real: float) -> void:
 	cam.near = 0.3
 	cam.position = eye_at()
 	cam.basis = Basis.from_euler(Vector3(_pitch + sway.y + _kick, _yaw + sway.x, 0))
-	cam.fov = lerpf(cam.fov, _f("fov"), 1.0 - exp(-14.0 * real))
+	cam.fov = lerpf(cam.fov, D42Scope.n("tower_fov") if scope else _f("fov"), 1.0 - exp(-14.0 * real))
 	var h := watch.ray(cam.position, cam.position + way() * 190.0)
 	walk.lights_at = h["position"] if not h.is_empty() else cam.position + way() * 60.0
 	watch.palace.rim.basis = Basis.from_euler(Vector3(deg_to_rad(-14.0), _yaw + 1.9, 0))
 	_target = _in_cross()
 	_scope_mat.set_shader_parameter("hot", 1.0 if _target else 0.0)
+	if scope:
+		_fov = lerpf(_fov, _f("fov"), 1.0 - exp(-14.0 * real))
+		scope.far_ = cam.position.distance_to(_target.position) if _target else 0.0 if h.is_empty() else cam.position.distance_to(h["position"])
+		scope.follow(cam, _fov, _target != null)
+		_cross_at = Vector2.INF
+		_cross.queue_redraw()
+
+
+func _filming() -> bool:
+	return watch.pistol != null and watch.pistol.bullet != null and watch.pistol.bullet.on
+
+
+## Draft 42: while he stands up there with the rifle a small cross shows where the scope will look when he aims (as `_raise`, `eye_at`).
+func _show_cross() -> void:
+	if scope == null or walk.scoped:
+		return
+	var was := _cross_at
+	_cross_at = Vector2.INF
+	_target = null
+	if carrying and on_top(walk.at) and not walk.busy and not walk.filmed and walk.ui.visible:
+		_yaw = walk.yaw
+		_pitch = minf(walk.pitch, deg_to_rad(-12.0))
+		var from := eye_at()
+		var h := watch.ray(from, from + way() * 190.0)
+		var p: Vector3 = watch.to_global(h["position"] if not h.is_empty() else from + way() * 120.0)
+		if not walk.cam.is_position_behind(p):
+			_cross_at = walk.cam.unproject_position(p)
+			_target = _in_cross_from(from, way())
+	if was != Vector2.INF or _cross_at != Vector2.INF:
+		_cross.queue_redraw()
 
 
 ## Shown while he looks through it: whoever is in the picture.
@@ -591,8 +648,10 @@ func in_scope(p: Vector3) -> bool:
 
 ## The guard the cross is on (or nearly), nothing between.
 func _in_cross() -> D22Sentry:
-	var a := walk.cam.position
-	var d := -walk.cam.basis.z
+	return _in_cross_from(walk.cam.position, -walk.cam.basis.z)
+
+
+func _in_cross_from(a: Vector3, d: Vector3) -> D22Sentry:
 	var best: D22Sentry = null
 	var least := _f("help")
 	for g in watch.guards:
@@ -609,7 +668,7 @@ func _in_cross() -> D22Sentry:
 
 
 func _fire() -> void:
-	if _wait > 0.0:
+	if _wait > 0.0 or _filming():
 		return
 	if bullets <= 0:
 		AudioCues.play("choice_tick", 0.5)
@@ -635,6 +694,17 @@ func _fire() -> void:
 	g._torch.visible = false
 	D22Doings.hold(g.rig, "")
 	g.rig.anim.speed_scale = 1.0
+	if scope and watch.pistol and watch.pistol.bullet:      # Draft 42: bullet time
+		var from := walk.cam.global_position
+		var along := -walk.cam.global_basis.z
+		var head := D42Scope.in_head(g.rig, from, along)
+		if D42Scope.slow(head):
+			var b := watch.pistol.bullet
+			b.chest = not head
+			await b.fly(walk.cam.position - walk.cam.basis.z, watch.to_local(D28Head.mid(g.rig)) if head else g.position + Vector3.UP * 1.15, g.rig)
+			b.chest = false
+			if not is_instance_valid(g):
+				return
 	AudioCues.play("hit_cloth", 0.6)
 	g.rig.play("hg/choked", 2.6, 1.05)
 	await get_tree().create_timer(0.55).timeout

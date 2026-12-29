@@ -14,7 +14,7 @@ const LIMBS := ["l_wrist", "r_wrist", "l_ankle", "r_ankle"]
 
 var player: D4Player
 ## Draft 20 (D20Feel): the copies of his body are clear and bend the picture (D20Trail).
-var clear := false
+var clear := true      # (Draft 42: always; the old blue copies stood with spread arms since Player 1 is one skinned mesh)
 var _was_at := Vector3.ZERO
 ## For tests: trail points showing now, and afterimages made so far.
 var trail_points := 0

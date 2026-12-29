@@ -87,11 +87,19 @@ func look_again() -> void:
 	_icon.queue_redraw()
 
 
+var _disc: D42Glass
+
+
 func _draw_icon() -> void:
 	var c := _icon.size / 2
 	var col := Color(0.25, 0.62, 1.0) if on else Color(0.62, 0.67, 0.72)
-	_icon.draw_circle(c, 46.0, Color(0, 0, 0, 0.55))
-	_icon.draw_arc(c, 46.0, 0, TAU, 40, col, 4.0, true)
+	if _disc == null:
+		_disc = D42Glass.behind(_icon)      # Draft 42: glass
+	if _disc:
+		_disc.put(c, 94.0, col)
+	else:
+		_icon.draw_circle(c, 46.0, Color(0, 0, 0, 0.55))
+		_icon.draw_arc(c, 46.0, 0, TAU, 40, col, 4.0, true)
 	# Three lines of speed and a chevron: his own sign.
 	for k in 3:
 		var y := c.y - 14.0 + k * 14.0
