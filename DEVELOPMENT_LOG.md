@@ -6950,3 +6950,21 @@ real lights reach farther and stay brighter to their edge), `wide_roof` 1.6 for 
 new `light_range` 16 (was 11), `pool_size` 7 x 9 -> 12 x 15 m. The palace is as before: there the sharp edge shows where guards see one. On the island and in the port guards still see
 one only in the middle of the light (`light_at`, circle `r`), not in all of the lit ground. Checked on the PC: ten quick checks, pictures HIGH and LOW (island), HIGH (port, drive: `tests/old/k_drive.gd`);
 graphics time the same within 0.1 ms. Not checked: a phone, the race. Too much light: `wide` down; phone too slow: `range` down.
+
+## Buildings upgrade, step 4: Gauhati (2026-12-29; restore point 63d0c6f)
+
+The houses of Gauhati no longer look like boxes. New `scripts/draft38/d38_houses.gd` (`D38Houses`), numbers and switch in `[d38_houses]` (`enabled = false`: as before).
+- **Roofs, near and far the same** (`tops`): a tin roof on posts over a part of the terrace (`tin_roofs` 0.7; about two of three houses), pillars with iron for the next storey
+  (`stumps`), the house of the stairs also on far houses (`hut`). Far terraces are plain grey, they had stripes (`D29City._shell`).
+- **Walls to the street, near and far the same** (`front`, `_fronts`): verandahs over several bays with low walls, rails or full grilles; a tower with the stairs; a grid of concrete
+  (`verandahs`, `towers`, `grids`). Bars of the rails only near him on HIGH.
+- **Sides and backs near him** (`sides`): pillars, floor slabs, sunshades over the painted windows of the second row, pipes, small bathroom windows, meters, tin over doors;
+  verandahs on sides that look at open ground (`porch`, drawn in `D29City._near`).
+- **Rules of play:** tin, posts and stumps are solid (`solid`, called by `D29Roofs._make`); nobody lands or jumps under tin (`under`, in `D29Roofs._free`), `D29Roofs.stand_at` looks up to 13 m
+  for open sky, `D24Jet._go_down` waits above the tin until he is beside it. Token boxes keep their places. `juts` of a square also hold the new verandahs, towers and door roofs (D35Sprint runs beside them).
+Everything goes into meshes the city made anyway. No new pictures or models, no downloads.
+**Measured on the PC, 12 views** (`tests/old/g_houses.gd`, words low, off): HIGH most 687,000 -> 838,000 triangles (while traffic passed up to 907,000), graphics 2.3 to 2.7 -> 2.5 to 3.2 ms, pictures +about 30 MB;
+LOW most 228,000 -> 254,000 triangles, most 0.98 -> 1.08 ms, +about 10 MB. Checked: `g_roofs38` (4113 roofs: no token box covered, everywhere room to land), `g_land38 land` (9 landings on roofs with tin),
+`g_land38 climb` (903 of 1060 places to run up, before 925; none through a balcony), the ten quick checks.
+**Not checked:** a phone, play by hand, jumping from roof to roof with tin, gangs and rides beyond the quick check. The school, Commerce Point, the High Court, the mall and other places made by hand are as before.
+**If something looks wrong:** odd fronts -> `_fronts`; tin in the way -> `tin_roofs` down. **Phone knobs:** `verandahs`, `grids`, `tin_roofs`, `pipes` down; `[d29_city] house_end`, `near`.

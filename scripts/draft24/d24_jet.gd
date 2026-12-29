@@ -832,6 +832,8 @@ func _go_down(delta: float) -> void:
 	if foot != Vector3.INF:
 		flat = flat * (0.0 if homing != Vector3.INF or h < 4.0 else 0.6) + ((foot - walk.at) * Vector3(1, 0, 1) * 3.0).limit_length(5.0)
 	var down := -f("drop") if hard else -minf(f("sink"), 1.2 + h * 1.6)
+	if foot != Vector3.INF and h < 3.0 and island is D29City and D38Houses.on() and ((foot - walk.at) * Vector3(1, 0, 1)).length() > 1.0:
+		down = 0.0      # (over a tin roof: first beside it)
 	v = v.lerp(Vector3(flat.x, down, flat.z), 1.0 - exp(-(2.6 if hard else 4.0) * delta))
 	_thrust = (0.1 if hard and h > 7.0 else 1.5) if hard else 0.75
 	_was_v = v

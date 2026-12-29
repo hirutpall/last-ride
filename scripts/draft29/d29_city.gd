@@ -879,7 +879,7 @@ static func _finish(h: Dictionary, front: bool) -> Color:
 
 # --- far away: a few faces for each house, on the same picture as the kit -----------------------------------------------------------------
 
-func _shell(houses: Array, yards: Array = []) -> Array:
+func _shell(houses: Array, yards: Array = [], near_ := false) -> Array:
 	var s := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array()]
 	var tin := D29Shapes.new()
 	for h: Dictionary in houses:
@@ -918,6 +918,17 @@ func _shell(houses: Array, yards: Array = []) -> Array:
 						continue
 					var y := _gf + (n - 1) * _fh
 					_face4(s, c + way * w * (0.36 if blind else 0.28), way, out, w * (0.28 if blind else 0.44), y + 0.95, y + 2.25, Color.WHITE, [2.11, 0.01, 2.99, 0.99], 0.05)
+		if not near_:      # (buildings upgrade: what stands on the roof is the same near and far, only the house of the stairs is not)
+			D38Houses.tops(tin, h, not D19Detail.low())
+			var hut := D38Houses.hut(h)
+			for e: Array in hut:
+				_face4(s, e[0] - Vector3.UP * (e[0] as Vector3).y, e[1], e[2], e[3], top, top + 2.3, _finish(h, true), [0.05, 2.61, 1.8, 3.99], 0.0)
+			if not hut.is_empty():
+				for i: int in [0, 1, 2, 0, 2, 3]:
+					s[0].append((hut[i][0] as Vector3) * Vector3(1, 0, 1) + Vector3.UP * (top + 2.3))
+					s[1].append(Vector3.UP)
+					s[2].append(Color(0.62, 0.61, 0.57))
+					s[3].append(Vector2(0.1, 0.4))
 		var t := Geometry2D.triangulate_polygon(h["poly"])
 		for i in range(0, t.size(), 3):
 			var q := [h["poly"][t[i]], h["poly"][t[i + 1]], h["poly"][t[i + 2]]]
@@ -926,8 +937,8 @@ func _shell(houses: Array, yards: Array = []) -> Array:
 			for v: Vector2 in q:
 				s[0].append(Vector3(v.x, top, v.y))
 				s[1].append(Vector3.UP)
-				s[2].append(Color(0.75, 0.74, 0.71))
-				s[3].append(Vector2(0.02 + fposmod(v.x * 0.02, 0.9), 1.0 - (2.35 + fposmod(v.y * 0.01, 0.18)) / 4.0))
+				s[2].append(Color(0.56, 0.55, 0.52) if D38Houses.on() else Color(0.75, 0.74, 0.71))
+				s[3].append(Vector2(0.1, 0.4) if D38Houses.on() else Vector2(0.02 + fposmod(v.x * 0.02, 0.9), 1.0 - (2.35 + fposmod(v.y * 0.01, 0.18)) / 4.0))
 	for y: Array in yards:
 		D29Grounds.yard(tin, y)
 	return [s, tin]
@@ -1005,12 +1016,14 @@ func _near(c_: Dictionary) -> Dictionary:
 		D29Roofs.draw(signs, h)
 		if h["back"]:      # (in the second row: they stay as they are far away)
 			backs.append(h)
+			D38Houses.sides(signs, h, _gf, _fh, juts, {})
 			continue
 		var own := RandomNumberGenerator.new()
 		own.seed = h["seed"]
 		var tint: Color = h["tint"]
 		var top: float = h["top"]
 		var word := own.randi() % 15
+		var porches := {}
 		for e: Array in _edges(h["poly"]):
 			var a: Vector3 = e[0]
 			var way: Vector3 = e[1]
@@ -1024,8 +1037,15 @@ func _near(c_: Dictionary) -> Dictionary:
 			var shops: bool = front and (h["k"] in ["shop", "glass"] or h["real"])
 			var mine: bool = h["k"] == "glass" or h["k"] == "flats" and front
 			var balcony := own.randi() % bays if front and own.randf() < 0.75 else -1
+			if front and not D38Houses.front(h, e).is_empty():      # (it has verandahs or a tower of its own)
+				balcony = -1
 			if balcony >= 0 and not mine:
 				juts.append([a + way * (balcony + 0.5) * w, way, out, w / 2])
+			if not front:      # (buildings upgrade: verandahs on a side that looks at open ground)
+				balcony = D38Houses.porch(h, e, bays, c_["houses"], c_["rect"])
+				if balcony >= 0:
+					porches[e[4]] = balcony
+					juts.append([a + way * (balcony + 0.5) * w, way, out, w / 2])
 			for i in bays:
 				var c := a + way * i * w
 				if front and l > 2.0:
@@ -1046,13 +1066,14 @@ func _near(c_: Dictionary) -> Dictionary:
 					if piece == "window" and own.randf() < 0.16:
 						add.call("ac", c, way, out, y + 0.3, 1.0, 1.0, 1.0, tint)
 				add.call("roof", c, way, out, top, k, 1.0, 1.0, tint)
+		D38Houses.sides(signs, h, _gf, _fh, juts, porches)
 		signs.cover("roof", h["poly"], top + 0.02)
 		if D29Roofs.tank(h):
 			add.call("tank", Vector3(h["mid"].x, 0, h["mid"].y), Vector3.FORWARD, Vector3.RIGHT, top, 1.0, 1.0, 1.0, tint)
 	_street(signs, key, c_["rect"])
 	if sides:
 		sides.draw(signs, key)
-	return {"backs": _shell(backs)[0] if not backs.is_empty() else null, "kit": g, "juts": juts, "signs": signs, "shade": _blocks(c_["houses"]) if D29Look.on() and pair("shadow") > 0.0 else null}
+	return {"backs": _shell(backs, [], true)[0] if not backs.is_empty() else null, "kit": g, "juts": juts, "signs": signs, "shade": _blocks(c_["houses"]) if D29Look.on() and pair("shadow") > 0.0 else null}
 
 
 ## Draft 29.6: what throws the shadow of the houses: plain blocks, a little smaller than they are (the walls of the kit have no

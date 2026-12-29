@@ -199,6 +199,7 @@ func _make(h: Dictionary) -> StaticBody3D:
 	if not d.is_empty():
 		var t: Transform3D = d["t"]
 		D29City._put(b, Vector3(HUT, 2.32, HUT) if d["hut"] else Vector3(1.0, 0.26, 1.0), t * Transform3D(Basis(), Vector3(0, 1.16 if d["hut"] else 0.13, 0)))
+	D38Houses.solid(b, h)
 	b.set_meta("mid", h["mid"])
 	add_child(b)
 	return b
@@ -224,7 +225,7 @@ func stand_at(p: Vector3) -> Vector3:
 		return Vector3.INF
 	_make_sure(h)
 	var foot := Vector3(p.x, high, p.z)
-	for ring in 14:
+	for ring in 14 if D38Houses.tin(h).is_empty() else 44:      # (from under a tin roof it is farther to the open sky)
 		for k in 1 if ring == 0 else 12:
 			var q := foot + Vector3(ring * 0.3, 0, 0).rotated(Vector3.UP, TAU * k / 12.0)
 			if Geometry2D.is_point_in_polygon(Vector2(q.x, q.z), h["poly"]) and _free(q, h):
@@ -247,6 +248,8 @@ static func _free(q: Vector3, h: Dictionary) -> bool:
 		if Geometry2D.get_closest_point_to_segment(p, poly[i], poly[(i + 1) % poly.size()]).distance_to(p) < 0.62:
 			return false
 	if tank(h) and p.distance_to(h["mid"]) < 1.35:
+		return false
+	if D38Houses.under(q, h):      # (below the tin roof)
 		return false
 	var d := door(h)
 	if not d.is_empty():
