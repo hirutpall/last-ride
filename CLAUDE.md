@@ -43,6 +43,7 @@ Godot 4.8, GDScript only (no C#, no add-ons), Mobile renderer. Main scene: `scen
 - Run only the must-run tests for what changed. The designer plays the rest.
 - `/quick-test` runs nine short checks (about 4 minutes); `/quick-test gauhati` runs one. They are in `tests/checks/`.
 - Tests of earlier drafts are in `tests/old/` (see its `README.md`). New tests go into `tests/`, never into `scripts/`.
+- At the end of a turn `.claude/hooks/check_game.ps1` checks by itself that the game compiles (not the shaders).
 - Always start tests with `tests/run.sh`: it gives them a save folder of their own.
 
 ## Where things are

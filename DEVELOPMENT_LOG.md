@@ -6734,8 +6734,9 @@ Nothing in the game changed (look, sound, numbers).
 - **Old tests:** 36 files of Drafts 28 to 35 copied to `tests/old/` (`README.md` there). The `test_d...` scripts of the earlier drafts are lost.
 - **Phone app:** `tests/*` in the exclude filter of all three presets of `export_presets.cfg`; also `tests/.gdignore`.
 - **Fixed:** `[d22_climb]` stood in `data/draft4.cfg` twice. The rising aim after shots is `[d22_aim_climb]` now (`d22_pistol.gd climbed`), the way up the tower keeps `[d22_climb]` (`d22_climb.gd`). Same values.
-- **Not made yet:** the automatic error check (Stop hook, part 3 of the brief): blocked by the auto mode of Claude Code, waits for the designer's yes.
+- **Automatic error check:** `.claude/hooks/check_game.ps1`, registered under `Stop` in `.claude/settings.json` (designer's yes, 2026-12-29). When Claude Code ends a turn and a .gd, .tscn, .gdshader or .cfg changed since the last good check (`.godot/quick_test/last_good.txt`), it runs `compile` and `settings` (17 s; at most 90 s). New errors send Claude Code back once (exit 2), the second time they are only shown. Off: delete the `Stop` part in `.claude/settings.json`.
 
 **Checked (PC):** all nine PASS in 179 s, no old errors; a deliberate mistake in a new script is found with file and line; aim 0.05 / 0.1 / 0.14 / head and one wall run up the tower, each with the other's switch off; a packed app holds no tests; the real saves are the same after a normal start.
-**Not checked:** a new APK; most of the copied old tests (only `h_unit` was started from the new place).
+Error check, called by hand as Claude Code calls it: no change 0.7 s; a mistake blocks once; removed = passes; two at once = the second does nothing; too slow or no Godot = only a message.
+**Not checked:** the error check at the real end of a turn; mistakes inside shaders (they are not found: Godot without a window does not build them); a new APK; most of the copied old tests (only `h_unit` was started from the new place).
 **If something looks wrong:** a check says "stuck" -> `LIMITS` in `tests/quick_test.gd`, `.godot/quick_test/<name>.log`; a class is "not declared" although it exists -> `_new_class`, or the import command in `CLAUDE.md`.
