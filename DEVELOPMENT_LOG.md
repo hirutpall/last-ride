@@ -6724,3 +6724,18 @@ Restore point before it: commit 43e7fe0. The 48 old files that were replaced: `C
 **Phone knobs:** `[d35_flash] ghosts, blur, warp, spray`; `[d35_drops] many`; `[d35_sprint] top`; `[d35_car] top, nitro_top`.
 
 **Build (2026-12-29):** APK 280 "Draft 35" (`build/last_ride_road_phone.apk`, 424 MB); the one before is `last_ride_road_phone_279.apk`. Signature and archive checked; not installed on a phone.
+
+## Helpers for Claude Code (2026-12-29; THE_LAST_RIDE_Claude_Code_Setup_Brief.md; restore point 5b931b0)
+
+Nothing in the game changed (look, sound, numbers).
+
+- **Rules file:** `CLAUDE.md`, 100 lines: rules, limits, map of `scripts/`, commands.
+- **Quick test:** `/quick-test` (`.claude/skills/quick-test/SKILL.md`) or `bash tests/run.sh [names]`. Runner `tests/quick_test.gd` in the tiny project `tests/runner` (the game itself needs 13 s to start, it loads all sounds); checks in `tests/checks/`: compile, settings, ride, yard, rooftop, palace, island, gauhati, save. Each check: its own Godot without a window, its own empty save folder (`APPDATA` points into `.godot/quick_test`), game time inside, a limit in real seconds outside (`LIMITS`). Old errors that do not count: `tests/known_errors.txt` (none so far).
+- **Old tests:** 35 of Drafts 28 to 35 copied to `tests/old/` (`README.md` there). The `test_d...` scripts of the earlier drafts are lost.
+- **Phone app:** `tests/*` in the exclude filter of all three presets of `export_presets.cfg`; also `tests/.gdignore`.
+- **Fixed:** `[d22_climb]` stood in `data/draft4.cfg` twice. The rising aim after shots is `[d22_aim_climb]` now (`d22_pistol.gd climbed`), the way up the tower keeps `[d22_climb]` (`d22_climb.gd`). Same values.
+- **Not made yet:** the automatic error check (Stop hook, part 3 of the brief): blocked by the auto mode of Claude Code, waits for the designer's yes.
+
+**Checked (PC):** all nine PASS in 179 s, no old errors; a deliberate mistake in a new script is found with file and line; aim 0.05 / 0.1 / 0.14 / head and one wall run up the tower, each with the other's switch off; a packed app holds no tests; the real saves are the same after a normal start.
+**Not checked:** a new APK; most of the copied old tests (only `h_unit` was started from the new place).
+**If something looks wrong:** a check says "stuck" -> `LIMITS` in `tests/quick_test.gd`, `.godot/quick_test/<name>.log`; a class is "not declared" although it exists -> `_new_class`, or the import command in `CLAUDE.md`.
