@@ -28,6 +28,10 @@ var _tf := Transform3D()
 var _named := ""
 var _calm := 0
 var _where := Vector3.INF
+var _quiet := 0.0                      # Draft 41: so long (s) his clip has not moved him
+var _was := PackedVector3Array()
+var in_heap := false                   # Draft 41: he lies, and somebody who lies is close by
+var _heap := {}                         # Draft 41: who lies on whom -> how much arms and legs still give way (1 .. 0)
 
 
 static func on() -> bool:
@@ -50,6 +54,7 @@ static func of(r: D4Rig) -> void:
 	m.rig = r
 	m.active = false
 	r.skeleton.add_child(m)
+	r.apart = m
 	if _tree == null:
 		_tree = r.get_tree()
 		_tree.process_frame.connect(_look_round)
@@ -121,6 +126,7 @@ static func _look_round() -> void:
 	for m in all:
 		if m.active and not m in here:
 			m.active = false
+			m.in_heap = false
 			m.shift = Vector3.ZERO
 
 
@@ -166,6 +172,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	rad = shapes.r.duplicate()
 	for i in rad.size():
 		rad[i] *= big
+	_mind_the_heap(delta)
 	# 1. The bodies.
 	var want := Vector3.ZERO
 	for o in near:
@@ -188,7 +195,35 @@ func _process_modification_with_delta(delta: float) -> void:
 	# 3. Arms and legs.
 	for o in near:
 		if o.stamp >= frame - 1 and o.fin_a.size() == D28Shapes.N:
-			_limbs(sk, out, o)
+			var k: float = _heap.get(o, 1.0)
+			if k > 0.01:
+				_limbs(sk, out, o, k)
+
+
+## Draft 41 ([d41_still]): two who lie, one of them already still (dead): their arms and legs stop giving way to each other. Each
+## answered where the other one's had been a frame before, so both jumped to and fro for ever.
+func _mind_the_heap(delta: float) -> void:
+	if not Config.has_value("d41_still", "enabled") or not bool(Config.value("d41_still", "enabled")):
+		return
+	var moved := _was.size() != raw_a.size()
+	if not moved:
+		for i in raw_a.size():
+			if raw_a[i].distance_squared_to(_was[i]) > 0.000009:
+				moved = true
+				break
+	_was = raw_a.duplicate()
+	_quiet = 0.0 if moved else _quiet + delta
+	var now := {}
+	in_heap = false
+	for o in near:
+		if o.raw_a.size() != D28Shapes.N:
+			continue
+		var lie := not _stands(raw_a, raw_b) and not _stands(o.raw_a, o.raw_b)
+		in_heap = in_heap or lie
+		var heap := lie and (_quiet > 0.1 or o._quiet > 0.1)
+		now[o] = move_toward(_heap.get(o, 1.0), 0.0 if heap else 1.0, delta * float(Config.value("d41_still", "quick")))
+	_heap = now
+
 
 
 ## His pieces are from the last frame: he may have been moved since (a film, a drag).
@@ -264,7 +299,15 @@ func _give_way(o: D28Apart) -> Vector3:
 ## The three joints of each limb; the first capsule of the three; the bones.
 const LIMBS := [[5, "LeftArm", "LeftForeArm", "LeftHand"], [8, "RightArm", "RightForeArm", "RightHand"], [11, "LeftUpLeg", "LeftLeg", "LeftFoot"], [14, "RightUpLeg", "RightLeg", "RightFoot"]]
 
-func _limbs(sk: Skeleton3D, out: Transform3D, o: D28Apart) -> void:
+## The lowest point of his clip over the place he stands at (m).
+func low() -> float:
+	var y := INF
+	for i in raw_a.size():
+		y = minf(y, minf(raw_a[i].y, raw_b[i].y) - rad[i])
+	return y - rig.global_position.y
+
+
+func _limbs(sk: Skeleton3D, out: Transform3D, o: D28Apart, much := 1.0) -> void:
 	var touch := _f("touch")
 	var grip := sk.get_node_or_null("HandGrip") as D27Grip
 	var his := (o.fin_a[1] + o.fin_b[1]) * 0.5
@@ -318,7 +361,7 @@ func _limbs(sk: Skeleton3D, out: Transform3D, o: D28Apart) -> void:
 					var c := Geometry3D.get_closest_points_between_segments(p, q, ha, hb)
 					var v := c[0] - c[1]
 					var d := v.length()
-					var deep := (full - d) * part
+					var deep := (full - d) * part * much
 					if deep <= worst:
 						continue
 					worst = deep

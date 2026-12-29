@@ -26,6 +26,7 @@ func make(m: D36Mission) -> void:
 	watch = scene.watch
 	walk = scene.walk
 	watch.on_seen = _was_seen
+	watch.sneak = self
 	_ring = _make_ring()
 	_cam = Camera3D.new()
 	_cam.fov = 50.0
@@ -273,7 +274,7 @@ func _gate_men() -> void:
 	if not await _until(func() -> bool: return walk.at.z < float(s_("gate_from")) and walk.at.y < 4.0 and mission.rebels[0].rig.current() == "pal/low" and mission.rebels[2].rig.current() == "pal/low"):
 		return
 	for k in n:
-		var g := watch.guards[watch.guards.size() - n + k]
+		var g := watch.guards[(s_("guards") as Array).size() - n + k]
 		if g.alive() and not g.held:
 			_take(mission.rebels[[2, 0][k]], g)
 	say(s_("gate_said"))

@@ -76,6 +76,11 @@ Search each on Google Maps and in the Indian trade mark register. YOU.
 - [ ] **SUPER SPRINT** (LAWYER): own name, own blue look, no symbol, no costume, no name of a known hero. Look once at the finished effect and the store pictures: nothing may remind of a protected speed hero.
 - [ ] **SUPER CAR** (LAWYER): own design without maker name or badge. Check that its shape is not too close to a real supercar (same car as in the opening).
 
+- [ ] **Advertising: native tails** (YOU, LAWYER): a real brand's poster (name, logo, photo, QR code) hangs in Gauhati. Get their written yes, also for the two changes made at your wish (phone number and Instagram icon removed), and that the photo of the dog may be used. Agree who answers for its claims ("100% Natural", the price).
+- [ ] **QR code on that poster** (YOU): I did not scan it. Check where it leads, and that it stays right.
+- [ ] **Links out of the game** (YOU, LAWYER): billboards open nativetails.in and Google Maps in the browser. Answer "contains ads" truthfully in the store's form, name the links in the privacy policy, and ask what is allowed for players under 18 (`D18Age.minor()`: today they can tap them too).
+- [ ] **SUNFLOWER's page on Google** (YOU): the board opens a Google Maps search for the real restaurant. Ask the restaurant whether that is fine too, and check before release that it still opens the right page.
+
 ## 7. Not legal, but must be off before release
 
 - [ ] `[d27_cheats] enabled = false`
@@ -87,4 +92,5 @@ Search each on Google Maps and in the Indian trade mark register. YOU.
 - 2026-12-28: started, collected from `DEVELOPMENT_LOG.md`, `realism_assets/LICENCES.md` and a look through signs, map names, sounds and fonts.
 - 2026-12-28: national flag replaced by a gamosa: point closed, one new point for the gamosa.
 - 2026-12-29: ZapSplat sounds and their credit line added.
+- 2026-12-30: advertising in Gauhati: native tails, its QR code, links out of the game, SUNFLOWER's Google page.
 - 2026-12-29: SUPER SPRINT and SUPER CAR added; 68 more ZapSplat files (same open point as the others).

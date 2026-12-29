@@ -23,6 +23,9 @@ var pistol: D22Pistol      # step 5; null = switched off
 var katana: D28Katana      # Draft 28 (null = none)
 var first: D22First        # the hints when a new move is possible for the first time (null = none)
 var story: D22Story        # the friends (null = none)
+var alarm: D41Alarm        # Draft 41: a guard whose comrade falls beside him (null = off)
+var silent: D41Silent      # rebels take whoever comes near
+var order: D41Order        # the button over the man he aims at
 var shootout: D22Shootout  # while one goes on
 var safe := {}           # the last quiet place: {at, yaw}; RETRY brings him back there
 var moves_along: Array = []  # what else lies lower with the palace while a fight goes on upstairs
@@ -78,12 +81,28 @@ func begin(w: D22Walk) -> void:
 		first = D22First.new()
 		add_child(first)
 		first.begin(self)
+	if D41Alarm.on():
+		alarm = D41Alarm.new()
+		alarm.watch = self
+		add_child(alarm)
+	if D41Silent.on():
+		silent = D41Silent.new()
+		silent.watch = self
+		add_child(silent)
+	if pistol and D41Order.on():
+		order = D41Order.new()
+		order.begin(self)
 	safe = {"at": walk.at, "yaw": walk.yaw}
 
 
 ## (D24Watch: the player's health without a sniper)
 func _new_sniper() -> D22Sniper:
 	return D22Sniper.new()
+
+
+## Draft 41 (D36Watch): somebody comes out of a closed house and is on his way to `to` (INF = to the round of a dead one); null = nobody.
+func newcomer(_to: Vector3) -> D22Sentry:
+	return null
 
 
 # --- their rounds ---------------------------------------------------------------------------------------------------
@@ -548,7 +567,7 @@ func _take_away() -> void:
 func _find_bodies() -> void:
 	var far := _f("body_seen") * _f("body_seen")
 	for b in guards:
-		if b.alive() or b.found or b.gone:
+		if b.alive() or b.found or b.gone or b.has_meta("silent"):
 			continue
 		var light_ := -1.0
 		for g in guards:

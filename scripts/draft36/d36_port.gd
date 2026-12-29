@@ -135,7 +135,7 @@ func _house_(mat: String, r: Rect2, high: float, climb: bool, rail := 0.9) -> vo
 	for e: Array in _sides(r.grow(-0.15)):
 		_at(mat, (e[0] as Vector3) + Vector3.UP * high, e[1], 0.3, e[2] * 2, rail)
 	if D36Walls.on():
-		var taken: Array = (D36Plan.doors() + D36Plan.BACK_DOORS).map(func(d: Array) -> Vector3: return d[0])
+		var taken: Array = (D36Plan.doors() + D36Plan.BACK_DOORS + D36Watch.yard_doors()).map(func(d: Array) -> Vector3: return d[0])
 		taken.append(Vector3(r.get_center().x, 0, r.end.y))      # (the ladder)
 		D36Walls.house(self, mat, r, high, taken, high > 20.0)
 	for e: Array in _sides(r) if not D36Walls.on() else []:
@@ -244,7 +244,7 @@ func _gate_wall() -> void:
 func _houses() -> void:
 	for i in D36Plan.HOUSES.size():
 		_house_(["w2", "w1", "g2", "w3"][i], D36Plan.HOUSES[i][0], D36Plan.HOUSES[i][1], true)
-	for e: Array in D36Plan.doors() + D36Plan.BACK_DOORS:
+	for e: Array in D36Plan.doors() + D36Plan.BACK_DOORS + D36Watch.yard_doors():
 		if D36Walls.on():
 			D36Walls.door(self, e[0], e[1])
 		else:

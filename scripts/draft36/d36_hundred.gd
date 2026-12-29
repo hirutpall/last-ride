@@ -35,11 +35,12 @@ var _keys: Node3D
 var _was_down := false
 var _lamp: OmniLight3D          # for the lock and the faces, in the film
 var _hidden: Array[Node3D] = []
+var _spread: Array = []         # Draft 41: the rounds of all 100 (D41Spread)
 
 
 class Squad extends D24Crew.Squad:
 	func shoot(delta: float) -> void:
-		super(delta * D36Hundred.h_("friends") / D24Watch._g("friends"))
+		super(delta * float(D36Hundred.h_("friends")) / D24Watch._g("friends"))
 
 
 static func h_(key: String) -> Variant:
@@ -51,6 +52,8 @@ static func on() -> bool:
 
 
 static func most_alive() -> int:
+	if D41Spread.on():
+		return int(h_("many"))
 	return mini(int(h_("alive_low" if D19Detail.low() else "alive")), POOL)
 
 
@@ -67,7 +70,9 @@ func make(m: D36Mission) -> void:
 	scene.port.shape_light(jailer.rig)
 	_keys = _golden_keys(jailer.rig)
 	_hide_jailer()
-	for i in POOL:
+	if D41Spread.on():
+		_spread = D41Spread.rounds(watch, int(h_("many")), [D36Plan.INSIDE, h_("goal"), h_("half_at")])
+	for i in most_alive() if D41Spread.on() else POOL:
 		var g := D22Sentry.new()
 		watch.add_child(g)
 		g.setup(watch, 40 + i, -1, 0, _round(i))
@@ -95,6 +100,8 @@ func make(m: D36Mission) -> void:
 
 ## His round while nobody knows of Player 1: [[place, seconds, looks to (degrees), what he does], ...].
 func _round(i: int) -> Array:
+	if not _spread.is_empty():
+		return _spread[i]
 	return ((h_("rounds") as Array)[i] as Array).map(func(e: Array) -> Array: return [e[0], e[1], Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(e[2])), e[3]])
 
 
@@ -375,10 +382,24 @@ func _set_up(put: bool) -> void:
 	if put:
 		sneak._put(watch.safe["at"], 0.0)
 		walk.health = 1.0
+	var out := {}      # (Draft 41: who does not stand outside: the fallen, nearest to him, and the few in the houses)
+	if D41Spread.on():
+		var at: Vector3 = watch.safe["at"]
+		var all := range(men.size())
+		all.sort_custom(func(a: int, b: int) -> bool: return (_round(a)[0][0] as Vector3).distance_to(at) < (_round(b)[0][0] as Vector3).distance_to(at))
+		for i: int in all.slice(0, fallen):
+			out[i] = true
+		var inside := mini(int(D41Spread.p_("inside")), _in_stock())
+		for k in inside:
+			out[all[fallen + int((k + 0.5) * _in_stock() / inside)]] = true
 	for i in men.size():
 		var g := men[i]
 		g._round = _round(i)
 		g.reset()
+		if D41Spread.on():
+			if out.has(i):
+				_away(g)
+			continue
 		if i >= mini(most_alive(), _in_stock()) or put and g.position.distance_to(walk.at) < float(h_("free")):
 			_away(g)
 	sneak._show_ring(h_("goal"))
@@ -442,8 +463,11 @@ func _mind(delta: float) -> void:
 			_tidy_guns()
 	_next -= delta
 	if _next <= 0.0 and not _off.is_empty() and _alive() < mini(most_alive(), _in_stock()):
-		_next = float(h_("every_loud" if alarm else "every_quiet"))
-		_come_out(_off.pop_front())
+		if D41Spread.on() and not alarm:      # (D41Alarm asks for one now and then)
+			_next = 1.0
+		else:
+			_next = float(h_("every_loud" if alarm else "every_quiet"))
+			_come_out(_off.pop_front())
 	if alarm:
 		_call -= delta
 		if _call <= 0.0:
@@ -482,6 +506,9 @@ func _bullets() -> void:
 ## Whoever does not know where he is runs there; whoever sees him is in the fight, up to so many.
 func _all_come() -> void:
 	var s := watch.shootout
+	if D41Spread.on():
+		_from_everywhere(s)
+		return
 	for g in men:
 		if not g.alive() or g.held or g.mode in [D22Sentry.Mode.SHOOT, D22Sentry.Mode.SEEN]:
 			continue
@@ -491,10 +518,58 @@ func _all_come() -> void:
 			g.hunt(walk.at, 20.0)
 
 
+## Draft 41: they stand all over the port: the nearest run to him, always so many, the others keep their places until it is their turn.
+func _from_everywhere(s: D22Shootout) -> void:
+	var near := watch.nearest(walk.at, 400.0)
+	var coming := near.filter(func(g: D22Sentry) -> bool: return g.mode in [D22Sentry.Mode.SHOOT, D22Sentry.Mode.HUNT]).size()
+	var new := 0
+	for g in near:
+		if g.mode in [D22Sentry.Mode.SHOOT, D22Sentry.Mode.SEEN]:
+			continue
+		if s and not s._over and s.men.size() < int(D41Spread.p_("most")) and g.position.distance_to(walk.at) < float(h_("joins")) and watch.ray(g.eye(), walk.at + Vector3.UP * 1.2).is_empty():
+			s._add(g)
+			continue
+		if g.mode == D22Sentry.Mode.HUNT and not g._way.is_empty() and g.rush > 0.0:
+			continue
+		if g.mode != D22Sentry.Mode.HUNT:
+			if coming >= int(D41Spread.p_("coming")) or new >= 3:
+				continue
+			coming += 1
+			new += 1
+		g.hunt(walk.at, 20.0)
+		g.rush = D41Spread.p_("rush")
+
+
+## D41Alarm: one of those in the houses; `to` = INF: on his own round, where Player 1 is not.
+func newcomer(to: Vector3) -> D22Sentry:
+	if _off.is_empty() or alarm or _alive() >= _in_stock():
+		return null
+	for g in _off:
+		var r := _round(men.find(g))
+		var goal: Vector3 = r[0][0] if to == Vector3.INF else to
+		if to == Vector3.INF and goal.distance_to(walk.at) < D41Alarm.a_("door_far"):
+			continue
+		var best: Array = []
+		var least := INF
+		for e: Array in D36Plan.doors() + D36Plan.BACK_DOORS:
+			var p: Vector3 = e[0] + (e[1] as Vector3) * 0.6
+			if p.distance_to(goal) < least and p.distance_to(walk.at) > float(h_("free")) and not _seen(p):
+				least = p.distance_to(goal)
+				best = e
+		if best.is_empty():
+			return null
+		_off.erase(g)
+		watch.come_out(g, best, r)
+		if to != Vector3.INF:
+			g._go_to(0, to)
+		return g
+	return null
+
+
 ## Out of a door: not before his eyes, in a fight one near him, else the one nearest to his round.
 func _come_out(g: D22Sentry) -> void:
 	var i := men.find(g)
-	var to: Vector3 = walk.at if alarm else (h_("rounds") as Array)[i][0][0]
+	var to: Vector3 = walk.at if alarm else _round(i)[0][0]
 	var best: Array = []
 	var least := INF
 	for e: Array in D36Plan.doors() + D36Plan.BACK_DOORS:
@@ -515,6 +590,8 @@ func _come_out(g: D22Sentry) -> void:
 	g.rotation.y = atan2(-(best[1] as Vector3).x, -(best[1] as Vector3).z)
 	if alarm:
 		g.hunt(walk.at, 20.0)
+		if D41Spread.on():
+			g.rush = D41Spread.p_("rush")
 	else:
 		g._go_to(0, g._round[0][0])
 
@@ -583,6 +660,8 @@ func _with_the_rebels() -> void:
 func stop() -> void:
 	watch.fights = false
 	alarm = false
+	if watch.alarm:
+		watch.alarm.stop()
 	if watch.shootout:
 		watch.shootout._end(false)
 	for g in men:

@@ -30,6 +30,9 @@ var surprised := false # the first one came before he knew of him
 var stun := 0.0        # seconds he can do nothing (hit in the body)
 var corpse: Node3D     # from the fight: the enemy who lies there instead of `rig`
 
+var task := Callable()      # Draft 41 (D41Alarm): moves him while he hunts
+var rush := 0.0             # Draft 41: so fast he runs while he hunts (0 = as always)
+
 var _round: Array = []  # [place, seconds, look towards, what he does there (D22Doings)]
 var _at := 0
 var _way: Array = []    # [level, place]
@@ -72,6 +75,11 @@ func reset() -> void:
 	corpse = null
 	gone = false
 	lured = false
+	task = Callable()
+	rush = 0.0
+	for k: String in ["silent", "d41_there"]:
+		if has_meta(k):
+			remove_meta(k)
 	mode = Mode.ROUND
 	held = false
 	found = false
@@ -387,6 +395,9 @@ func hunt(p: Vector3, seconds: float) -> void:
 
 ## From place to place round the body, now and then towards where Player 1 really is.
 func _step_hunt(delta: float) -> void:
+	if task.is_valid():
+		task.call(self, delta)
+		return
 	_hunt -= delta
 	if not _way.is_empty():
 		if _walk(delta):
@@ -396,9 +407,10 @@ func _step_hunt(delta: float) -> void:
 	_face(_base + sin(_t * 3.0) * 1.3, delta, 5.0)
 	_clip("alert")
 	if _hunt <= 0.0:
+		rush = 0.0
 		careful = maxf(careful, D22Watch._f("careful"))
 		_back()
-	elif _t > D22Watch._f("hunt_look"):
+	elif _t > D22Watch._f("hunt_look") * (0.4 if rush > 0.0 else 1.0):
 		_t = 0.0
 		var c := _spot
 		if randf() < D22Watch._f("hunt_nose") and watch.walk.at.distance_to(_spot) < D22Watch._f("hunt_radius") * 1.5:
@@ -533,7 +545,8 @@ func _walk(delta: float) -> bool:
 	if _way.is_empty():
 		return true
 	var hurried := mode == Mode.HUNT or awake() and mode == Mode.GO
-	var speed := D22Watch._f("hunt_walk") if hurried else D22Guard._f("walk")
+	var runs := rush > 0.0 and mode == Mode.HUNT
+	var speed := rush if runs else D22Watch._f("hunt_walk") if hurried else D22Guard._f("walk")
 	var go := speed * delta
 	while go > 0.0:
 		var to: Vector3 = _way[0][1] - position
@@ -551,7 +564,7 @@ func _walk(delta: float) -> bool:
 			go *= clampf(ahead().dot(flat.normalized()), 0.15, 1.0)
 		position += to.normalized() * go
 		break
-	var clip := "search" if hurried or mode == Mode.GO else "round"
+	var clip := "run" if runs else "search" if hurried or mode == Mode.GO else "round"
 	_clip(clip, speed / float(D21Moves.PACE[clip]))
 	_steps -= speed * delta
 	if _steps < 0.0:

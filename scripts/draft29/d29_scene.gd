@@ -22,6 +22,7 @@ var rides: D29Rides
 var campus: D33Campus
 var cafe: D29Cafe
 var sunflower: D29Sunflower
+var ads: D41Ads
 var ready_ := false
 var saves := 0             # tests
 var _t := 0.0
@@ -127,6 +128,9 @@ func _ready() -> void:
 		treasure = D29Treasure.new()
 		add_child(treasure)
 		await treasure.begin(watch)
+	if D41Ads.on():      # Draft 41
+		ads = D41Ads.new()
+		ads.begin(watch, city)
 	map = D29Map.new()
 	add_child(map)
 	map.begin(walk, garage)

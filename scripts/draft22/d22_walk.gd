@@ -449,6 +449,9 @@ func _step_walk(delta: float) -> void:
 	if gun and _speed < 0.3 and gun.blind_clip() != "":
 		clip = gun.blind_clip()
 		facing = Vector3.FORWARD.rotated(Vector3.UP, gun.blind_yaw())
+	elif gun and gun.face and gun.face.whole():      # (Draft 41: he shoots behind him: round, and backwards on)
+		facing = Vector3.FORWARD.rotated(Vector3.UP, lerp_angle(atan2(-facing.x, -facing.z), gun.blind_yaw(), 1.0 - exp(-18.0 * delta)))
+		clip = "pal/aim_go"
 	if _air > 0.15:
 		clip = "pk/leap"
 	var went := Vector2(at.x - before.x, at.z - before.z).length()
@@ -469,6 +472,8 @@ func _step_walk(delta: float) -> void:
 			rig.play(clip, 1.0, 0.3)
 	var pace: float = {"pk/sprint": D35Moves.f("sprint_pace"), D35Moves.jog(): D35Moves.jog_pace(), "pal/creep": D22Moves.PACE["creep"], "walk": 1.4, "rush/fight_go": D22Rush.PACE["fight_go"], "rush/rush": D22Rush.PACE["rush"]}.get(clip, 0.0)
 	rig.anim.speed_scale = maxf(_speed / pace, 0.4) if pace > 0.0 else 1.0
+	if clip == "pal/aim_go":
+		rig.anim.speed_scale = -minf(_speed / float(D22Moves.PACE["aim_go"]), 2.4)
 	rig.position = at + Vector3.UP * _lifted
 	rig.rotation.y = atan2(-facing.x, -facing.z)
 
@@ -938,6 +943,8 @@ func look(d: Vector2) -> void:
 	if gun:
 		d *= gun.calm()
 		_untouched = 0.0
+		if gun.face and d.length() > 1.5:
+			gun.face.let_go()
 		if gun.nudge(d * _c("drag")):
 			return
 	yaw -= d.x * _c("drag")
@@ -997,7 +1004,8 @@ func _process(delta: float) -> void:
 		pitch = move_toward(pitch, deg_to_rad(_c("tilt")), delta * 0.25)
 	_up = lerpf(_up, cover.eye() if cover.on else _c("up_bent") if bent and not running and not busy else _c("up"), 1.0 - exp(-5.0 * delta))
 	var turn := Basis(Vector3.UP, yaw)
-	var up := lerpf(_up, gun.up(), aim) if gun else _up
+	var mid := gun.face.k if gun and gun.face else 0.0      # (Draft 41: behind him, a little higher, so that one sees both)
+	var up := (lerpf(_up, gun.up(), aim) if gun else _up) + 0.35 * mid * (1.0 - aim)
 	_pivot = _pivot.lerp(at + Vector3.UP * up, 1.0 - exp(-_c("soft") * (4.0 if super_ and super_.on else 1.0) * delta))
 	if aim > 0.0:  # (in slow motion too he is there in a third of a second)
 		_pivot.y = lerpf(_pivot.y, at.y + up, aim)
@@ -1012,7 +1020,7 @@ func _process(delta: float) -> void:
 		_peek = lerpf(_peek, out, 1.0 - exp(-4.0 * delta))
 		beside = beside * D28View.shoulder + _peek
 	_side = lerpf(_side, cover.side() if cover.on else beside, 1.0 - exp(-5.0 * delta))
-	var side := turn.x * (lerpf(_side, gun.side() * (D28View.shoulder if D28View.on() and not cover.on else 1.0), aim) if gun else _side) * (1.0 - gun.pick_k if gun else 1.0)
+	var side := turn.x * (lerpf(_side, gun.side() * (D28View.shoulder if D28View.on() and not cover.on else 1.0), aim) if gun else _side) * (1.0 - gun.pick_k if gun else 1.0) * (1.0 - (D41Face.f("middle") * mid * (1.0 - aim) if mid > 0.0 else 0.0))
 	from += side * _ball_way(from, side)
 	var all := Basis.from_euler(Vector3(pitch, yaw, 0))
 	var far := fast and running

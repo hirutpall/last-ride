@@ -55,6 +55,10 @@ func begin(s: D36Scene) -> void:
 		hundred = D36Hundred.new()
 		add_child(hundred)
 		hundred.make(self)
+	if D41Guide.on():
+		var guide := D41Guide.new()
+		add_child(guide)
+		guide.begin(self)
 
 
 func _process(delta: float) -> void:

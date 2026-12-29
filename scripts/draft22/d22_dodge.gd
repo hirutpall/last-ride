@@ -38,7 +38,13 @@ var _away := Vector3.ZERO
 var in_head := false      # the last bullet
 
 
+static func more() -> bool:
+	return Config.has_value("d41_dodge", "enabled") and bool(Config.value("d41_dodge", "enabled"))
+
+
 static func _f(key: String) -> float:
+	if Config.has_value("d41_dodge", key) and key != "enabled" and more():      # Draft 41: bigger
+		return float(Config.value("d41_dodge", key))
 	return float(Config.value("d22_dodge", key))
 
 
@@ -190,6 +196,12 @@ func _dodge(from: Vector3, d: Vector3, h: float, inside: float) -> void:
 	_left = away * need if need > 0.05 and walk._room(walk.at, away, need) > need - 0.05 and walk._floor(walk.at + away * need, 0.5, 0.6) > -INF else Vector3.ZERO
 	_speed = need / clampf(inside * 0.85, 0.1, 0.22)
 	_t = 0.44
+	if more():      # (Draft 41: a real quick step aside, as far as there is room)
+		var far := minf(maxf(need, 0.0) + _f("step"), walk._room(walk.at, away, _f("step") + 0.4) - 0.1)
+		if far > 0.15 and walk._floor(walk.at + away * far, 0.5, 0.6) > -INF:
+			_left = away * far
+			_speed = maxf(far / 0.2, _speed)
+			_t = 0.52
 	# The side the bullet comes along turns towards the camera.
 	var round_ := Vector3.UP.cross(-away).dot(walk.cam.position - walk.at)
 	turned = 1.0 if round_ >= 0.0 else -1.0
@@ -417,7 +429,7 @@ class Bend extends SkeletonModifier3D:
 		var w := get_skeleton().global_basis.orthonormalized().inverse() * way
 		w.y = 0.0
 		_way = w.normalized()
-		_need = clampf(need, 0.1, 0.46)
+		_need = clampf(need, 0.1, D22Dodge._f("bend") if D22Dodge.more() else 0.46)
 		_duck = 0.1 if h > 1.55 else 0.04
 		_up = clampf(inside * 0.9, 0.08, 0.16)
 		_t = 0.0

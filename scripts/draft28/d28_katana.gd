@@ -261,7 +261,7 @@ func find() -> D22Sentry:
 		if ahead < 0.2 and to.length() > 2.0:
 			continue
 		var worth := to.length() * (1.6 - 0.6 * ahead)
-		if worth < least and _clear(g):
+		if worth < least and _clear(g) and D41Gap.can(walk, g):
 			least = worth
 			best = g
 	return best
@@ -350,10 +350,17 @@ func slash() -> void:
 			there = beside
 	if (there - from).dot(way) < 0.0:
 		there = from
+	var leaps := g != null and D41Gap.on() and D41Gap.open(walk, from, g.position)      # Draft 41: on another roof: he leaps
+	if g and D41Gap.on() and (leaps or walk._floor(there, 0.5, 0.6) == -INF):
+		var beside := D41Gap.spot(walk, g, f("stands"))
+		if beside != Vector3.INF:
+			there = beside
+			way = ((g.position - there) * Vector3(1, 0, 1)).normalized()
+			walk.facing = way
 	var pace := f("pace")
 	var clip := "blade/" + str(blows[0][0])
 	var hit := float(D20Blade.HITS[blows[0][0]][0])
-	var dash := clampf(from.distance_to(there) / f("dash"), 0.05, 0.3)
+	var dash := clampf(from.distance_to(there) / (D41Gap.f("speed") if leaps else f("dash")), 0.05, 0.9 if leaps else 0.3)
 	var begins := maxf(dash + 0.03 - hit / pace, 0.0)      # (the leap ends just before the blow)
 	var lands := begins + hit / pace
 	var turn := walk.rig.rotation.y
@@ -367,7 +374,7 @@ func slash() -> void:
 	if begins <= 0.0:
 		walk.rig.play(clip, pace, 0.0)
 	else:
-		walk.rig.play("pk/sprint", 1.6)
+		walk.rig.play("pk/leap" if leaps else "pk/sprint", 1.6)
 	var t := 0.0
 	var ghosts := 0
 	var left_behind: Array[Node3D] = []
@@ -388,7 +395,7 @@ func slash() -> void:
 			swung = true
 			AudioCues.play("katana_swing", 0.98 + 0.03 * n)
 		if n == 0:
-			walk.at = from.lerp(there, smoothstep(0.0, 1.0, clampf(t / dash, 0.0, 1.0)))
+			walk.at = D41Gap._arc(from, there, clampf(t / dash, 0.0, 1.0)) if leaps else from.lerp(there, smoothstep(0.0, 1.0, clampf(t / dash, 0.0, 1.0)))
 			walk.rig.position = walk.at
 			if D20Trail.on() and ghosts < int(f("ghosts")) and t > dash * (ghosts + 0.5) / f("ghosts"):
 				ghosts += 1
@@ -430,6 +437,7 @@ func slash() -> void:
 	if watch.story:
 		watch.story.solo = solo
 	walk.busy = false
+	D41Gap.rescue(walk)
 	walk._after()
 	on = false
 	_wait = f("rest")

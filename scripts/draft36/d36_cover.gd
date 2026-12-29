@@ -64,6 +64,10 @@ func make() -> void:
 	await get_tree().create_timer(0.4).timeout
 	for m in all:
 		m.rest(true)
+	if D41Stir.on():
+		var stir := D41Stir.new()
+		stir.cover = self
+		add_child(stir)
 
 
 func _place(a: int, e: Variant) -> Vector3:
@@ -111,8 +115,8 @@ func play(a: int) -> void:
 	var eye := mission.eye
 	mission.scene.show_test(false)
 	mission.up_here(false)
-	for m in all:
-		m.rest(true)
+	for m in all:      # (Draft 41: they move, D41Stir; LOW: only those of this roof)
+		m.rest(not D41Stir.on() or D19Detail.low() and not m in of_act(a))
 	for b in a:      # (after a restart: the roofs before it are clear)
 		for m in of_act(b):
 			m.visible = false

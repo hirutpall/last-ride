@@ -28,6 +28,8 @@ var _linger := 10.0        # so long he stays
 
 
 static func f(key: String) -> float:
+	if key in ["dive_every", "at_once"] and D41Fight.on():      # (Draft 41: they attack more)
+		return D41Fight.f(key)
 	return float(Config.value("d36_runners", key))
 
 

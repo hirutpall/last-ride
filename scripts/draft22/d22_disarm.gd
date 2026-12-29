@@ -91,7 +91,7 @@ func target() -> D22Sentry:
 		if far > _f("reach") or far > 1.5 and d.normalized().dot(ahead) < 0.25:
 			continue
 		var worth := far + (0.0 if g.armed else 1.2)
-		if worth < least and watch.ray(walk.at + Vector3.UP * 0.9, g.position + Vector3.UP * 0.9).is_empty():
+		if worth < least and watch.ray(walk.at + Vector3.UP * 0.9, g.position + Vector3.UP * 0.9).is_empty() and D41Gap.can(walk, g):
 			least = worth
 			best = g
 	return best
@@ -134,6 +134,7 @@ func go(g: D22Sentry) -> void:
 			g.held = false
 	on = false
 	if not watch.sniper._down:
+		D41Gap.rescue(walk)
 		walk._after()
 
 
@@ -142,6 +143,7 @@ func _stopped(g: D22Sentry) -> bool:
 
 
 func _run_up(g: D22Sentry, short: float) -> void:
+	await D41Gap.over(walk, g, short)      # (he is on another roof)
 	walk.rig.play("rush/rush", 1.25, 0.08)
 	AudioCues.play("dash_whoosh", 1.2)
 	var t := 0.0

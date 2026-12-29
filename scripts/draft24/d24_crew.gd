@@ -9,7 +9,7 @@ class Squad extends D23Roofs:
 
 	## They leave something for Player 1 to do.
 	func shoot(delta: float) -> void:
-		super(delta * D24Watch._g("friends"))
+		super(delta * D24Watch._g("friends") * (D41Fight.f("shoots") if D41Fight.on() else 1.0))
 
 
 func town(w: D24Watch) -> void:

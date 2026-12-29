@@ -216,7 +216,11 @@ func _path(g: D22Sentry) -> Array:
 	var up := Vector3.UP * 0.9
 	if far <= 1.9:
 		return [[l, g.position]] if watch.ray(walk.at + up, g.position + up).is_empty() else []
+	if D41Gap.on() and far < D41Gap.f("far") and D41Gap.open(walk, walk.at, g.position):      # Draft 41: on another roof
+		return [[l, g.position]] if watch.ray(walk.at + up, g.position + up).is_empty() and D41Gap.can(walk, g) else []
 	var way := watch.way(l, walk.at, g.level, g.position)
+	if D41Gap.on() and not way.is_empty() and (way[-1][1] as Vector3).distance_to(g.position) > 1.6:
+		return []
 	if way.is_empty() or D22Routes.length(way) > far * _f("round_most") + 1.5 or way.any(func(e: Array) -> bool: return e[0] != l):
 		return []
 	if not watch.ray(walk.at + up, way[0][1] + up).is_empty() or not watch.ray(way[-1][1] + up, g.position + up).is_empty():
@@ -529,7 +533,7 @@ func _reach(g: D22Sentry) -> bool:
 	if way.is_empty():
 		print("[D22Rush] no clear way to %s (d22_rush.gd _path; [d22_rush] round_most)" % g.name)
 		return false
-	if far > 1.9:
+	if far > 1.9 and not await D41Gap.over(walk, g, 1.7):
 		await _go(way, 1.7)
 	return not _stopped()
 
@@ -714,6 +718,7 @@ func dash(g: D22Sentry) -> bool:
 	AudioCues.play("dash_whoosh", 0.8)
 	await _step_out(g)
 	var there := not _stopped() and await _reach(g)
+	var leapt := D41Gap.on() and D41Gap.open(walk, home, walk.at)
 	if there and not _stopped():
 		var c := choose(g)
 		if c.is_empty():  # (no room: the arm round his neck)
@@ -726,7 +731,10 @@ func dash(g: D22Sentry) -> bool:
 			watch.hear(g.position, float(Config.value("d22_takedown", "gun_heard")))
 	if not _stopped():
 		solo = true  # (the gun stays in his hand)
-		await _hide(home, was)
+		if leapt:      # (his cover is on the other roof)
+			stay()
+		else:
+			await _hide(home, was)
 	solo = false
 	dashing = false
 	walk.far_view = 0.0

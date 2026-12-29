@@ -173,7 +173,7 @@ func _aimed() -> D22Sentry:
 		_way_for = best
 		_way_at = now + 400
 		var w := watch.way(walk.level(), walk.at, best.level, best.position)
-		_way_ok = not w.is_empty() and D22Routes.length(w) < _f("power_far") * 1.4 or best.position.distance_to(walk.at) < 1.5
+		_way_ok = not w.is_empty() and D22Routes.length(w) < _f("power_far") * 1.4 and (not D41Gap.on() or not watch.pistol.rush._path(best).is_empty()) or best.position.distance_to(walk.at) < 1.5
 	return best if _way_ok else null
 
 
@@ -337,6 +337,7 @@ func _do(g: D22Sentry, h: String, other: D22Sentry) -> void:
 	taken.emit(g, h)
 	if watch.sniper and watch.sniper._down:  # (shot down with him in his arm)
 		return
+	D41Gap.rescue(walk)
 	walk._after()
 	if first_gun and watch.arena == null:
 		print("[D22Take] the first take down: he has the pistol (d22_take.gd press; [d22_pistol] in_library)")
@@ -361,7 +362,8 @@ func _run_up(g: D22Sentry) -> void:
 		p.rush._yaw = walk.yaw
 		p.rush.solo = true
 		p.rush.dashing = true
-		await p.rush._go(way, 1.6)
+		if not (D41Gap.on() and (way.size() < 2 or (way[-2][1] as Vector3).distance_to(g.position) > 1.6) and await D41Gap.over(walk, g, 1.2)):      # Draft 41: the way ends on this roof
+			await p.rush._go(way, 1.6)
 		p.rush.solo = false
 
 

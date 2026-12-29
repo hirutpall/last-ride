@@ -7,6 +7,7 @@ extends Node3D
 var mission: D36Mission
 var boss: D36Man
 var men: Array[D36Man] = []      # two with the boss
+var looks := 0                   # Draft 41 (D41Guide): which of the three
 var _open: MeshInstance3D        # the door of the ship while he goes in
 var _cam: Camera3D
 var _box: D18Box
@@ -121,7 +122,7 @@ func _talk(lines: Array, me: int) -> bool:
 	add_child(_box)
 	await get_tree().process_frame
 	for l: Array in lines:
-		if mission.turn != me:
+		if mission.turn != me or not is_inside_tree():
 			return false
 		var a := _who(l[0])
 		var b := _who(l[3])
@@ -159,6 +160,8 @@ func _who(who: String) -> Vector3:
 func spot(k: int) -> Vector3:
 	match k:
 		0:
+			if D41Stir.on() and mission.cover.guards.has([0, "before", 0]):      # (Draft 41: he walks about up there)
+				return (mission.cover.guards[[0, "before", 0]] as D36Man).position + Vector3.UP
 			return Vector3(D36Plan.TOWERS[2].x, D36Plan.TOWER_HIGH + 1.0, D36Plan.TOWERS[2].y)
 		1:
 			return boss.position + Vector3.UP * 1.2
@@ -168,6 +171,7 @@ func spot(k: int) -> Vector3:
 ## The picture glides near it, he brings it into the middle and holds it there.
 func _hold(k: int, me: int) -> bool:
 	var eye := mission.eye
+	looks = k
 	eye.near_ = float((s_("wide") as Array)[k])
 	eye.pan(spot(k) + Vector3(float(s_("beside")), 0, 0))
 	var full := [0.0]

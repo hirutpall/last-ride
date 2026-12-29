@@ -82,6 +82,7 @@ var ragdoll: D19Ragdoll
 var size := {}
 var _towel_color := Color(0.92, 0.92, 0.85)  # Draft 17
 var _ground_lift := 0.0
+var apart: D28Apart                # Draft 28: keeps him out of others (null = none)
 var _last_position := Vector3.ZERO
 
 static var _mesh_cache := {}
@@ -199,7 +200,10 @@ func _process(delta: float) -> void:
 	# Keep the body on top of the ground: lift it by however far the lowest
 	# box has sunk (measured without the lift and the limp dip).
 	var sunk := -(_lowest_point() - _posture.position.y)
-	_ground_lift = 0.0 if in_air else maxf(sunk, 0.0)
+	if apart and apart.in_heap and not in_air:      # Draft 41: from the clip, not from the limbs the others pushed aside
+		_ground_lift = move_toward(_ground_lift, maxf(_posture.position.y - apart.low(), 0.0), delta * 0.8)
+	else:
+		_ground_lift = 0.0 if in_air else maxf(sunk, 0.0)
 	if ragdoll and ragdoll.settle > 0.0:  # (he has just got up: no jump in height)
 		ragdoll.settle -= delta
 		_ground_lift *= 1.0 - clampf(ragdoll.settle / 0.3, 0.0, 1.0)

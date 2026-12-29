@@ -7020,3 +7020,23 @@ Grading (`tests/old/l_grade.gd`, same picture with and without): 0.0 to 0.4 ms. 
 - **Measured on the PC** (NEW `tests/old/l_yard.gd`, 10 views during the real fight, words low, off): HIGH most 99,000 -> 122,000 triangles, graphics -0.3 to +0.3 ms; LOW most 35,000 -> 45,000, +0.04 to +0.11 ms; picture memory +25 MB on both.
 - **Checked:** ten quick checks (yard fight: starts, hit, counter). **Not checked:** a phone, play by hand, the police driving in and the run to the lane after the fight, the tutorial's yard, app size (no APK).
 - **If something looks wrong:** a house in the way -> its line in `rows`; shop colours -> `shop_walls`, `shop_signs`. **Phone knobs:** fewer `rows`, `towers`; `[d40_yard] enabled`.
+
+## Draft 41, port, stealth, fights, billboards (2026-12-30; restore point 89472d1; not committed)
+
+Every part has its own file in `scripts/draft41/` and its own section with `enabled` in `data/draft4.cfg`.
+- **Marks for the next aim** (`d41_guide.gd`, `[d41_guide]`; made in `D36Mission.begin`): gold diamond, word, metres; also in the binoculars (`D36Scout.looks`) and in the rifle (SHOOT). They show places, at the edge of the picture too; never men outside the picture.
+- **Ground guards:** 14 and 2 at the gate (`[d36_sneak]` list). `crouch_near` 7 -> 12 m, `crouch_more`.
+- **Roof and tower guards move** (`d41_stir.gd`, `[d41_stir]`; hook `D36Cover`): a few steps, turn, look. The ring of the binoculars follows the man in the tower.
+- **Rebels kill silently** (`d41_silent.gd`, `[d41_silent]`, with `d41_hand.gd`): whoever comes near or begins to see him.
+- **Alarm at a body** (`d41_alarm.gd`, `[d41_alarm]`): the man beside it looks for him 4 s, runs for 3 others, they look round the body, one phones, 3 more come. Newcomers step out of doors of closed houses (`D36Watch.come_out`, `yard_doors`), only at the port.
+- **TAKE HIM** (`d41_order.gd`, `[d41_order]`, key Z): button over the man he aims at; a friend or rebel goes and is seen if others watch.
+- **100 guards** (`d41_spread.gd`, `[d41_spread]`; hook `D36Hundred`): 90 stand all over the port from the start, 10 in the houses; far ones think rarely, drawn 36 (HIGH), 18 (LOW).
+- **Fight:** friends and rebels take places of their own and come back afterwards (`d41_fight.gd`, `[d41_fight]`; `D22Mate.fight`, `D36Runner`). Body, gun and camera turn to the man he shoots at, also without AIM; a thumb on the picture wins (`d41_face.gd`, `[d41_face]`; `D22Pistol.face`, `D22Walk`). Bigger dodges (`[d41_dodge]` goes over `[d22_dodge]`).
+- **Take-downs over a gap** (`d41_gap.gd`, `[d41_gap]`): he leaps over; no button when it is too far or a wall is between.
+- **Bodies do not shake** (`[d41_still]`; `D28Apart`, `D4Rig`): 25 of 45 heaps shook, now 0.
+- **Billboards and posters** (`d41_ads.gd`, `[d41_ads]`; hook `D29Scene`; `assets/ads/native_tails.jpg`): boards on roofs, posters on walls, places worked out from square and house, so always the same; none near temple, mosque, church, court, school. Look at one: ring, card, tap = `OS.shell_open`. SUNFLOWER's board opens Google Maps. New poster = one line in `list`. `D41Ads.quiet` = no browser (tests).
+- **Tests:** NEW `tests/old/p_guard41.gd` (glass, rifle, silent, alarm, new, order, spread, fight, face, dodge, low), `t_gap`, `t_bodies`, `g_ads41`. Also run: ten quick checks, `p_yard`, `p_hundred` (quiet; loud fast; fell fast), `p_cover`, `p_mates`, `p_finale`: all right.
+- **Measured on the PC, 100 men:** HIGH most 577,000 triangles, mean 13.3 ms; LOW 142,000, 16.7 ms (held at 60 pictures a second). Not compared with before.
+- **Not checked:** a phone; play by hand; that the links really open on a phone (tests stop before the browser); the pages themselves inside the phone's browser; app size.
+- **If something looks wrong:** too many boards `[d41_ads] boards`, `posters`; ring too quick `seconds`; camera turns too much `[d41_face]`; friends too strong `[d41_fight] shoots`, `hand_rest`; alarm too hard `[d41_alarm]`.
+- **Phone knobs:** `[d41_spread]` drawn numbers, `[d41_ads] draw`, `poster_draw`, `boards`; `enabled` of each.

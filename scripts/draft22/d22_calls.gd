@@ -122,7 +122,7 @@ func _find_pair() -> Array[D22Sentry]:
 		if o == null or not calm(o):
 			continue
 		var w := watch.way(walk.level(), walk.at, g.level, g.position)
-		if not w.is_empty() and D22Routes.length(w) < _f("pair_far") * 1.5:
+		if not w.is_empty() and D22Routes.length(w) < _f("pair_far") * 1.5 and (not D41Gap.on() or (w[-1][1] as Vector3).distance_to(g.position) < 1.6 or D41Gap.can(walk, g)):
 			return [g, o]
 	return none
 

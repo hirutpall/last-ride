@@ -28,6 +28,7 @@ var _flown := false
 var _script := 0
 var _used := 0
 var hide: D36Stealth        # Draft 36: his own places while there are guards about
+var fight: D41Fight         # Draft 41: his own places in a fight
 var steps: D36Steps         # Draft 36: one hears him softly
 var _flow := Vector3.ZERO   # Draft 36: how fast he goes, smoothed (_show)
 
@@ -142,6 +143,11 @@ func _undress() -> void:
 func step(delta: float) -> void:
 	if not follows or scripted or story.frames.is_empty():
 		return
+	if D41Fight.on():
+		if fight == null:
+			fight = D41Fight.new(self)
+		if fight.step(delta):
+			return
 	if D36Stealth.on():
 		if hide == null:
 			hide = D36Stealth.new(self)

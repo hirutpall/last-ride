@@ -78,6 +78,7 @@ var _near: D22Sentry     # the dot has just come to him
 var _near_t := 0.0
 var _gone := 0.0         # seconds he has been out of sight
 var _not: D22Sentry      # let go of on purpose: not him again until the dot has left him
+var face: D41Face          # Draft 41: he turns to whom he shoots (null = off)
 var _point: Variant = null # a tapped lamp he points at
 var _soon := -1.0        # out of cover first, then he shoots
 var _tap := {}
@@ -126,6 +127,8 @@ func begin(w: D22Watch) -> void:
 		mag = D22Mag.new()
 		mag.begin(self)
 	recoil = D22Recoil.of(walk.rig)
+	if D41Face.on():
+		face = D41Face.new(self)
 	if D28Bullet.allowed():
 		bullet = D28Bullet.new()
 		watch.add_child(bullet)
@@ -896,6 +899,8 @@ func _process(delta: float) -> void:
 		drop_all()
 	_mind_lock(real)
 	_mind_ahead(real)
+	if face:
+		face.step(real)
 	if _soon > 0.0:
 		_soon -= real
 		if aiming and blend >= 1.0 and not walk.busy:
@@ -1552,8 +1557,10 @@ func shoot() -> void:
 	if ahead and is_instance_valid(ahead) and ahead.alive() and _on_the_move():  # on the move: his body
 		var s := _body_spot(ahead)
 		var from := walk.at + Vector3.UP * 1.4
-		_blind = 0.55
+		_blind = 0.55 if face == null else 0.9
 		_point = s[1]
+		if face:
+			face.at(ahead)
 		_fire(_free_of_walls({"kind": "head" if s[0] == "head" else "body", "guard": ahead, "at": s[1], "area": s[0]}), from, from.direction_to(s[1]))
 		return
 	if not aiming and lock and walk.cover.on:  # out of cover, one shot, back again
@@ -1572,12 +1579,22 @@ func shoot() -> void:
 			d = _aside(d, _f("spread"))
 	elif lock:
 		_blind = 0.55
-		walk.rig.rotation.y = walk.yaw
+		if face:
+			_blind = 0.9
+			_point = lock_point()
+			face.at(lock)
+		walk.rig.rotation.y = blind_yaw()
 		walk.rig.play(blind_clip(), 1.0, 0.0)
 	else:
 		_blind = 0.55
+		var foe := face.pick() if face and not walk.cover.on else null
+		if foe:      # (Draft 41: he shoots at somebody, not into the air: gun, body and camera turn to him)
+			_blind = 0.9
+			_point = chest(foe)
+			d = a.direction_to(_point)
+			face.at(foe)
 		d = _aside(d, _f("blind_spread" if walk.cover.on or not bool(Config.value("d22_pistol", "dot")) else "hip_spread"))
-		walk.rig.rotation.y = walk.yaw
+		walk.rig.rotation.y = blind_yaw()
 		walk.rig.play(blind_clip(), 1.0, 0.0)
 	a += d * maxf((walk.at + Vector3.UP * 1.3 - a).dot(d), 0.0)  # (nothing between the camera and him counts)
 	var hit := _in_line(a, d, _f("help") if aiming or not walk.cover.on else 0.0)

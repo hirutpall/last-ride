@@ -85,6 +85,8 @@ The folders in `scripts/` are named after the draft that brought them. Class nam
 | Fight yard: its shops, houses round it (buildings upgrade) | `draft40/d40_yard.gd`, `[d40_yard]` |
 | Colour grading of every area | `draft39/d39_grade.gd`, `[d39_grade]` |
 | Friends in stealth, Arjun decides, their steps | `draft36/d36_stealth.gd`, `draft36/d36_steps.gd` |
+| Port, wishes of 2026-12-30: marks for the next aim; roof guards that move; silent rebels; alarm at a body; TAKE HIM button; 100 men spread; friends spread in a fight; body and camera turn to the target; leaps to another roof | `draft41/` (`d41_guide`, `d41_stir`, `d41_silent`, `d41_alarm`, `d41_order`, `d41_spread`, `d41_fight`, `d41_face`, `d41_gap`), one section each |
+| Billboards and posters of Gauhati with links (new poster = one line in `[d41_ads] list`) | `draft41/d41_ads.gd`, pictures in `assets/ads/` |
 | Saving | `draft24/d24_save.gd`, `draft29/d29_save.gd`, `draft28/d28_checkpoint.gd`, `draft22/d22_tokens.gd` |
 | Graphics settings | `draft18/d18_street_lights.gd` (level), `draft19/d19_detail.gd`, `draft27/d27_graphics.gd` |
 | Test arenas | `test/`, scenes in `scenes/test/` |
