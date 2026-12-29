@@ -1,0 +1,1 @@
+# Old errors that do not count as new. One piece of the message per line. Seen on 2026-12-29, before the quick test existed.

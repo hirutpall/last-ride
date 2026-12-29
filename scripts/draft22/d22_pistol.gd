@@ -1370,11 +1370,11 @@ func guard_takes(e: Dictionary, g: D22Sentry) -> void:
 ## The recoil lifts the sight a little with every hit in his body; before the last shot he needs it is at his head.
 ## How far (m) over his chest, 0.42 = the head.
 func climbed(g: D22Sentry) -> float:
-	if g == null or g.hits <= 0 or lesson or not bool(Config.value("d22_climb", "enabled")):
+	if g == null or g.hits <= 0 or lesson or not bool(Config.value("d22_aim_climb", "enabled")):
 		return 0.0
 	if g.hits >= int(D22Flinch._f("body_shots")) - 1:
 		return HEAD_UP
-	var up: Array = Config.value("d22_climb", "up")
+	var up: Array = Config.value("d22_aim_climb", "up")
 	return float(up[mini(g.hits, up.size()) - 1])
 
 

@@ -41,7 +41,9 @@ Godot 4.8, GDScript only (no C#, no add-ons), Mobile renderer. Main scene: `scen
 
 ## Tests
 - Run only the must-run tests for what changed. The designer plays the rest.
-- A test uses its own save folder: set `APPDATA` to another folder before starting Godot.
+- `/quick-test` runs nine short checks (about 4 minutes); `/quick-test gauhati` runs one. They are in `tests/checks/`.
+- Tests of earlier drafts are in `tests/old/` (see its `README.md`). New tests go into `tests/`, never into `scripts/`.
+- Always start tests with `tests/run.sh`: it gives them a save folder of their own.
 
 ## Where things are
 The folders in `scripts/` are named after the draft that brought them. Class names start with the draft number (`D24Island`).
@@ -77,8 +79,10 @@ Folder names contain spaces: quote every path. These are for Git Bash, from the 
 G="/c/game DeV/Godot_v4.8-stable_win64.exe/Godot_v4.8-stable_win64_console.exe"
 # after a new class_name, shader or asset
 "$G" --headless --path . --import </dev/null
-# one test script, with its own save folder
-APPDATA="$(cygpath -w "$PWD/.godot/quick_test/appdata")" "$G" --headless --fixed-fps 60 --path . --script "<full path>.gd" </dev/null
+# all quick checks; only some; an old test (-w: in a window, with pictures)
+bash tests/run.sh
+bash tests/run.sh compile settings
+bash tests/run.sh old h_fight roof_arena
 ```
 
 Phone app, only when asked:
