@@ -18,6 +18,7 @@ const FLAT := {"s_blue": Color(0.34, 0.4, 0.5), "s_red": Color(0.52, 0.32, 0.28)
 		"shop": Color(0.13, 0.12, 0.11), "closed": Color(0.43, 0.46, 0.48), "door": Color(0.24, 0.38, 0.33), "window": Color(0.2, 0.2, 0.2)}
 const PAINTS := ["bike_red", "bike_black", "bike_blue"]
 
+var street: D40Street      # the buildings upgrade (null = as before)
 var _groups := {}  # side of a stop -> {"set": {piece: [[Transform3D, Color]]}, "goods": [], "shell": [points, normals, colours], "box": AABB}
 
 
@@ -83,6 +84,8 @@ func house(road: Node, rng: RandomNumberGenerator, d0: float, d1: float, storeys
 	var gf := float(Config.value("env_shops", "ground_floor_height"))
 	var fh := float(Config.value("env_shops", "floor_height"))
 	var top := gf + (storeys - 1) * fh
+	var more := _more()
+	var fu := f0 - (D40Street.jut(d0) if more else 0.0)      # the front of the upper floors
 	var tint: Color = road._rs_color("fr_wall_%d" % c)
 	if whole():
 		tint = _painted(tint, own)
@@ -100,16 +103,18 @@ func house(road: Node, rng: RandomNumberGenerator, d0: float, d1: float, storeys
 	# The far shell: the same house as a few flat coloured faces.
 	var wall := tint if all else Color(tint * float(D27Real.v("shell_shade")), 1.0)
 	var flat := func(col: Color, a: float, b: float, y0: float, y1: float, out := 0.0) -> void:
-		_face(g.shell, col, Track.point(a, f0 - out, y0), Track.point(b, f0 - out, y0), Track.point(b, f0 - out, y1), Track.point(a, f0 - out, y1), Vector3.RIGHT)
+		var s := (fu if y0 >= gf - 0.3 else f0) - out
+		_face(g.shell, col, Track.point(a, s, y0), Track.point(b, s, y0), Track.point(b, s, y1), Track.point(a, s, y1), Vector3.RIGHT)
 	for n in storeys if all else 1:  # (floor by floor, so the stains of the picture fit)
 		var a := 0.0 if n == 0 else gf + (n - 1) * fh
 		var b := top + 0.8 if n == storeys - 1 or not all else gf + n * fh
 		for i in bays if all else 1:
 			flat.call(wall, d0 + i * bw if all else d0, d0 + (i + 1) * bw if all else d1, a, b)
-		_face(g.shell, wall, Track.point(d1, f0, a), Track.point(d1, f1, a), Track.point(d1, f1, b), Track.point(d1, f0, b), Vector3.FORWARD)
-		_face(g.shell, wall, Track.point(d0, f1, a), Track.point(d0, f0, a), Track.point(d0, f0, b), Track.point(d0, f1, b), Vector3.BACK)
+		var fs := f0 if n == 0 else fu
+		_face(g.shell, wall, Track.point(d1, fs, a), Track.point(d1, f1, a), Track.point(d1, f1, b), Track.point(d1, fs, b), Vector3.FORWARD)
+		_face(g.shell, wall, Track.point(d0, f1, a), Track.point(d0, fs, a), Track.point(d0, fs, b), Track.point(d0, f1, b), Vector3.BACK)
 		_face(g.shell, wall, Track.point(d1, f1, a), Track.point(d0, f1, a), Track.point(d0, f1, b), Track.point(d1, f1, b), Vector3.LEFT)
-	_face(g.shell, STONE, Track.point(d0, f0, top), Track.point(d1, f0, top), Track.point(d1, f1, top), Track.point(d0, f1, top), Vector3.UP)
+	_face(g.shell, STONE, Track.point(d0, fu, top), Track.point(d1, fu, top), Track.point(d1, f1, top), Track.point(d0, f1, top), Vector3.UP)
 	for n in storeys:
 		flat.call(STONE, d0, d1, gf - 0.28 + n * fh, gf - 0.12 + n * fh, 0.1)
 	var shops := own.randf() < 0.75
@@ -142,7 +147,7 @@ func house(road: Node, rng: RandomNumberGenerator, d0: float, d1: float, storeys
 			g.goods.append([Transform3D(Basis.from_scale(Vector3(1, 1, wide)), Track.point(d, f0)), not all or word in (Config.value("d27_street", "signs_packets") as Array)])
 		for n in range(1, storeys):
 			var y := gf + (n - 1) * fh
-			add.call("balcony" if i == balcony else "window", 0.0, d, f0, y, wide, fh / 3.0)
+			add.call("balcony" if i == balcony else "window", 0.0, d, fu, y, wide, fh / 3.0)
 			if i == balcony:
 				flat.call(FLAT.door, d + 0.95 * wide, d + 2.05 * wide, y + 0.12, y + 2.3, 0.03)
 				flat.call(STONE, d + 0.15 * wide, d + 2.85 * wide, y - 0.02, y + 0.12, 1.0)
@@ -150,28 +155,43 @@ func house(road: Node, rng: RandomNumberGenerator, d0: float, d1: float, storeys
 				flat.call(FLAT.window, d + 0.85 * wide, d + 2.15 * wide, y + 0.95, y + 2.25, 0.03)
 				flat.call(STONE, d + 0.72 * wide, d + 2.28 * wide, y + 2.33, y + 2.42, 0.5)
 			if i != balcony and own.randf() < 0.2:
-				add.call("ac", 0.0, d + 0.02, f0, y + 0.3, 1.0)
-		add.call("roof", 0.0, d, f0, top, wide)
+				add.call("ac", 0.0, d + 0.02, fu, y + 0.3, 1.0)
+		add.call("roof", 0.0, d, fu, top, wide)
 		add.call("roof", PI, d + bw, f1, top, wide)
 	var steps := maxi(1, roundi((f1 - f0) / WIDE))
 	var sw := (f1 - f0) / steps
+	for n in storeys if more else 0:
+		var y := 0.0 if n == 0 else gf + (n - 1) * fh
+		more.side(g, tint, d1, 1.0, f0 if n == 0 else fu, f1, y, gf if n == 0 else fh, n > 0)
+		more.side(g, tint, d0, -1.0, f0 if n == 0 else fu, f1, y, gf if n == 0 else fh, n > 0)
 	for i in steps:
-		for n in storeys:
+		for n in 0 if more else storeys:
 			var y := 0.0 if n == 0 else gf + (n - 1) * fh
 			var up := (gf if n == 0 else fh) / 3.0
 			add.call("side", PI / 2.0, d1, f0 + i * sw, y, sw / WIDE, up)
 			add.call("side", -PI / 2.0, d0, f0 + (i + 1) * sw, y, sw / WIDE, up)
-		add.call("roof", PI / 2.0, d1, f0 + i * sw, top, sw / WIDE)
-		add.call("roof", -PI / 2.0, d0, f0 + (i + 1) * sw, top, sw / WIDE)
+		var ru := (f1 - fu) / steps
+		add.call("roof", PI / 2.0, d1, fu + i * ru, top, ru / WIDE)
+		add.call("roof", -PI / 2.0, d0, fu + (i + 1) * ru, top, ru / WIDE)
 	for n in storeys:
 		var y := 0.0 if n == 0 else gf + (n - 1) * fh
+		if more:
+			more.rear(g, tint, d0, d1, f1, y, gf if n == 0 else fh, n > 0)
+			continue
 		add.call("side", PI, d1, f1, y, (d1 - d0) / WIDE, (gf if n == 0 else fh) / 3.0)
-	add.call("top", 0.0, d0, f0, top + 0.02, (d1 - d0) / WIDE, 1.0, (f1 - f0) / WIDE)
-	if own.randf() < 0.75:
-		add.call("tank", 0.0, own.randf_range(d0 + 1.2, d1 - 1.2), f1 - 2.0, top, 1.0)
+	add.call("top", 0.0, d0, fu, top + 0.02, (d1 - d0) / WIDE, 1.0, (f1 - fu) / WIDE)
+	var tank_at := own.randf_range(d0 + 1.2, d1 - 1.2) if own.randf() < 0.75 else d1
+	if tank_at < d1:
+		if more:
+			tank_at = d0 + 1.3 if tank_at < (d0 + d1) / 2.0 else d1 - 1.3
+		add.call("tank", 0.0, tank_at, f1 - 2.0, top, 1.0)
+	if more:
+		more.house(g, tint, d0, d1, f0, fu, f1, gf, top, tank_at)
 
 
 ## Every house a little lighter or darker than its colour ([d27_street] house_light).
+
+
 func _painted(c: Color, own: RandomNumberGenerator) -> Color:
 	var span: Array = Config.value("d27_street", "house_light")
 	var k := own.randf_range(span[0], span[1])
@@ -235,6 +255,7 @@ func back(road: Node, d0: float, d1: float, storeys: int, c: int, f0: float, f1:
 	var top := gf + (storeys - 1) * fh
 	var tint: Color = road._rs_color("fr_wall_%d" % c)
 	tint = _painted(tint, own)
+	var more := _more()
 	var bays := maxi(1, roundi((d1 - d0) / WIDE))
 	var bw := (d1 - d0) / bays
 	var wide := bw / WIDE
@@ -269,7 +290,10 @@ func back(road: Node, d0: float, d1: float, storeys: int, c: int, f0: float, f1:
 		var y1 := top + 0.8 if n == storeys - 1 else gf + n * fh
 		_face(g.shell, tint, Track.point(d1, f0, y), Track.point(d1, f1, y), Track.point(d1, f1, y1), Track.point(d1, f0, y1), Vector3.FORWARD)
 		_face(g.shell, tint, Track.point(d0, f1, y), Track.point(d0, f0, y), Track.point(d0, f0, y1), Track.point(d0, f1, y1), Vector3.BACK)
-		for i in steps:
+		if more:
+			more.side(g, tint, d1, 1.0, f0, f1, y, gf if n == 0 else fh, n > 0)
+			more.side(g, tint, d0, -1.0, f0, f1, y, gf if n == 0 else fh, n > 0)
+		for i in 0 if more else steps:
 			var up := (gf if n == 0 else fh) / 3.0
 			put.call("side", d1, y, up, PI / 2.0, f0 + i * sw, sw / WIDE)
 			put.call("side", d0, y, up, -PI / 2.0, f0 + (i + 1) * sw, sw / WIDE)
@@ -278,11 +302,26 @@ func back(road: Node, d0: float, d1: float, storeys: int, c: int, f0: float, f1:
 		put.call("roof", d0, top, 1.0, -PI / 2.0, f0 + (i + 1) * sw, sw / WIDE)
 	_face(g.shell, STONE, Track.point(d0, f0, top), Track.point(d1, f0, top), Track.point(d1, f1, top), Track.point(d0, f1, top), Vector3.UP)
 	put.call("top", d0, top + 0.02, 1.0, 0.0, f0, (d1 - d0) / WIDE, (f1 - f0) / WIDE)
-	if own.randf() < 0.75:
-		put.call("tank", own.randf_range(d0 + 1.2, d1 - 1.2), top, 1.0, 0.0, f0 + 2.0, 1.0)
+	var tank_at := own.randf_range(d0 + 1.2, d1 - 1.2) if own.randf() < 0.75 else d1
+	if tank_at < d1:
+		if more:
+			tank_at = d0 + 1.3 if tank_at < (d0 + d1) / 2.0 else d1 - 1.3
+		put.call("tank", tank_at, top, 1.0, 0.0, f1 - 2.0 if more else f0 + 2.0, 1.0)
+	if more:
+		more.house(g, tint, d0, d1, f0, f0, f1, gf, top, tank_at)
+
+
+## The buildings upgrade of the street (D40Street), null when it is off.
+func _more() -> D40Street:
+	if street == null and D40Street.on():
+		street = D40Street.new()
+		street.kit = self
+	return street
 
 
 func flush(road: Node3D) -> void:
+	if street:
+		street.finish()
 	var side := 0 if D19Detail.low() else 1
 	var far := _pair("house_far") if whole() else float((D27Real.v("kit_far") as Array)[side])
 	for key: int in _groups:
@@ -315,6 +354,22 @@ func flush(road: Node3D) -> void:
 			shell.visibility_range_end = _pair("house_end") if whole() else 0.0
 			holder.add_child(shell)
 			var box := mesh.get_aabb()
+			if g.has("bits"):
+				var b := []
+				b.resize(Mesh.ARRAY_MAX)
+				b[Mesh.ARRAY_VERTEX] = g.bits[0]
+				b[Mesh.ARRAY_NORMAL] = g.bits[1]
+				b[Mesh.ARRAY_COLOR] = g.bits[2]
+				b[Mesh.ARRAY_TEX_UV] = g.bits[3]
+				var more_mesh := ArrayMesh.new()
+				more_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b)
+				var bits := MeshInstance3D.new()
+				bits.name = "Bits"
+				bits.mesh = more_mesh
+				bits.material_override = m
+				bits.custom_aabb = box
+				bits.visibility_range_end = far
+				holder.add_child(bits)
 			for part: String in g.set:
 				var mm := _many(load(D27Real.PARTS + "kit_" + part + ".res"), g.set[part], part.ends_with("_wall"))
 				mm.name = part

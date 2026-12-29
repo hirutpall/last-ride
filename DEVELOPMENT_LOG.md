@@ -6998,3 +6998,15 @@ Grading (`tests/old/l_grade.gd`, same picture with and without): 0.0 to 0.4 ms. 
 - Not checked: phone; played by hand; stealth by feel (the lit area looks bigger than the area in which guards see him well); Great Escape, Jailer and hangar keep their lamps.
 - If something looks wrong: too bright `[d37_light] palace_lamp`, `palace_inside`, `[d39_parkour] power`; too shiny `[d39_shine] outside`, `inside`, `[d39_parkour] glint`, `rough`.
 - Phone knobs: `[d39_shine] lamps`, `enabled`; `[d39_parkour] most`; `[d22_palace] lights`, `lights_low`.
+
+## Buildings upgrade, step 6a: Bengaluru, the street of the ride (2026-12-29; restore point 53d2495; not committed)
+
+- NEW `scripts/draft40/d40_street.gd` (`D40Street`), `[d40_street]` (`enabled = false`: as before). Hooks: `D27Kit.house`, `back`, `flush`, `_more`; `RoadBuilder._apartment` (`tower_paint`, `tower`).
+- **Houses:** upper floors stick out up to 1.15 m (`jut`, `jut_share`) on a slab with beams; windows and drain pipes on open side walls (`side`, `finish`: only where no neighbour hides them) and on the backs (`rear`);
+  a ledge under the low wall, a painted slab up some fronts (`fin`). **Roofs** (`_on_top`): top floor set back, room of the stairs with TV mast, tin roof on posts, columns with iron rods, a Kannada board (pictures of `street_signs`, no new names).
+- **Far towers:** five paints (`towers`), piers between the balconies, windows and a stair tower at the sides, rooms on the roof.
+- The big shapes are in the far shell too, so houses keep their outline; the small ones (mesh `Bits`) end at `[d27_street] house_far`. Each house has dice of its own: the order of `rng` is unchanged, so houses, shops and stops stand where they stood.
+- **Only looks:** `_fr_collision` and all solids untouched. No downloads, no picture files.
+- **Measured on the PC** (NEW `tests/old/l_road.gd`, 12 views, words low, off): HIGH most 633,000 -> 673,000 triangles, graphics the same within +-0.35 ms (measured one after the other), picture memory +11 MB; LOW most 140,000 -> 144,000 at one view, up to +31,000 at others, graphics +0.0 to +0.07 ms, picture memory about +10 MB.
+- **Checked:** ten quick checks PASS, no script errors. **Not checked:** a phone, play by hand, the camera against the jutting floors, the yard fight by eye, app size (no APK).
+- **If something looks wrong:** floors too far out -> `jut`; too many things on the roofs -> `tin`, `stumps`, `boards`, `set_back`. **Phone knobs:** `[d40_street] side_windows`, `back_windows`, `enabled`; `[d27_street] house_far`.

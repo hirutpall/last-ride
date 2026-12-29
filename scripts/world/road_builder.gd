@@ -2255,6 +2255,7 @@ func _apartment(d0: float, d1: float, near: float, dep: float, n: int, sgn: floa
 	var fh := _skf("floor_height")
 	var h := n * fh
 	var f := near * sgn  # road face
+	wk = D40Street.tower_paint(self, d0, sgn, wk)
 	var b := (near + dep) * sgn
 	_rs_box(wk, d0, d1, minf(f, b), maxf(f, b), -0.02, h)
 	var out := -sgn  # towards the road
@@ -2278,6 +2279,7 @@ func _apartment(d0: float, d1: float, near: float, dep: float, n: int, sgn: floa
 	var r1 := f + sgn * 6.0
 	_rs_box("sk_white", mid - 2.0, mid + 2.0, minf(r0, r1), maxf(r0, r1), h, h + 2.8)
 	_rs_box("sk_white", d0, d1, minf(f, b), maxf(f, b), h, h + 0.6)
+	D40Street.tower(self, d0, d1, f, b, n, fh, sgn, wk)
 
 
 # --- Draft 14: hidden floor markers ([env_road] hide_markers) ------------------
