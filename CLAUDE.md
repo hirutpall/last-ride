@@ -1,0 +1,96 @@
+# THE LAST RIDE
+
+A mobile action game for Android, landscape and touch; the keyboard works for testing on the PC.
+Player 1 rides an auto in Bengaluru, the driver snaps, and the fight grows into a story: rooftops, a palace, an escape, an island and the city of Gauhati.
+Godot 4.8, GDScript only (no C#, no add-ons), Mobile renderer. Main scene: `scenes/main.tscn`.
+
+## Talking to the designer
+- A complete beginner: simple words, no jargon, exact keys and buttons.
+- End each job with: what was done, what was not checked, how to try it.
+- Never say a test passed unless it was run. The designer judges look, sound and feel.
+
+## Safety
+- Commit and push only when the designer asks. The exception: a restore-point commit before a big change.
+- Never delete or rename old sounds, models or systems. New versions go behind a switch (`enabled` in their config section), so there is a way back.
+- `project.godot`: keep `[layer_names]` and `reflection_count`. Leave the `[editor] movie_writer` lines out of commits.
+- Leave the designer's open Godot editor alone. Do not edit project files while a test runs.
+- Saves and settings are in `%APPDATA%\Godot\app_userdata\Last Ride`. Tests must never write there (see Tests).
+- Change or restart a scene only with `D22Swap.to()` / `D22Swap.again()`, never `reload_current_scene()`.
+- Never search one `AStarGrid2D` from two threads; use `D22Routes.twin()`.
+- `Config.override()` is for tests and old test scenes, not for new game code.
+
+## Numbers and texts
+- Every number and text goes in `data/draft4.cfg`, not in scripts. Read it with `Config.value("section", "key")`.
+- Before adding a `[section]`, search the file for that name. Two sections with one name are silently merged.
+- A `Color(...)` in the file needs four numbers. Keep the file UTF-8.
+- Do not change existing values unless asked.
+- New key? Check that it is free in the game and is not a Godot shortcut (F5 to F8, F10, F11).
+
+## Phone limits
+- At most 1,200,000 triangles on HIGH and 350,000 on LOW.
+- Heavy effects only on HIGH, each with a switch. `D19Detail.low()` tells which level is on.
+- Measure the frame time before and after a heavy change. The PC says little about a phone: say so.
+
+## Content rules
+- No real brand, shop, hotel or maker names or logos, and no copied characters. The designer has approved some names; they are in the legal list.
+- Temples, mosques, churches and courts stay shut, cannot be climbed, and have no fights near them. No fighting on school or college grounds.
+- Gore stays locked off for under 18 (`D18Age.minor()`, `scripts/draft15/gore_settings.gd`).
+- Every new legal question goes into `LEGAL_CHECKS_BEFORE_RELEASE.md` in the same job.
+- Pop-ups and dialogue: spoken Kannada in English letters. Friends and Player 1 speak English. Gauhati: Assamese-English. Button hints: English.
+- No signs or arrows for enemies outside the picture: the designer had them removed.
+
+## Tests
+- Run only the must-run tests for what changed. The designer plays the rest.
+- A test uses its own save folder: set `APPDATA` to another folder before starting Godot.
+
+## Where things are
+The folders in `scripts/` are named after the draft that brought them. Class names start with the draft number (`D24Island`).
+
+| Area | Place |
+|---|---|
+| Start, menus, order of the story | `main.gd`, `draft16/`, `draft18/d18_story.gd` |
+| Ride, stops, driver's rage | `systems/`, `vehicle/`, `autoload/meters.gd`, `draft18/d18_stops.gd` |
+| Street of the ride | `world/`, `draft26/`, `draft27/` |
+| Yard fight | `draft4/` (base), `draft5/`, `draft7/`, `draft15/`, `draft17/` |
+| Tutorial | `tutorial/` |
+| Parkour, chase | `draft19/` |
+| Rooftop fight, stick, machete, friends | `draft20/` |
+| Hangar | `draft21/` |
+| Palace, walking, stealth, guns | `draft22/` (`d22_walk.gd` moves Player 1 in all open areas) |
+| Jailer, Great Escape | `draft23/` |
+| Island, cars, jetpack, store | `draft24/` |
+| Player 1's body | `draft25/`, `draft28/` |
+| Bodies, collisions, katana, checkpoints | `draft28/` |
+| Gauhati: city, people, metors, rides | `draft29/` (city plan in `data/gauhati/`) |
+| School, rain in fights | `draft33/` |
+| Sound | `audio/audio_cues.gd` (all cues), `draft34/` (steps, groans, credits) |
+| SUPER SPRINT, SUPER CAR, PEDAL | `draft35/` |
+| Saving | `draft24/d24_save.gd`, `draft29/d29_save.gd`, `draft28/d28_checkpoint.gd`, `draft22/d22_tokens.gd` |
+| Graphics settings | `draft18/d18_street_lights.gd` (level), `draft19/d19_detail.gd`, `draft27/d27_graphics.gd` |
+| Test arenas | `test/`, scenes in `scenes/test/` |
+| Tools that build meshes and pictures | `tools/` |
+
+## Commands
+Folder names contain spaces: quote every path. These are for Git Bash, from the project folder.
+
+```bash
+G="/c/game DeV/Godot_v4.8-stable_win64.exe/Godot_v4.8-stable_win64_console.exe"
+# after a new class_name, shader or asset
+"$G" --headless --path . --import </dev/null
+# one test script, with its own save folder
+APPDATA="$(cygpath -w "$PWD/.godot/quick_test/appdata")" "$G" --headless --fixed-fps 60 --path . --script "<full path>.gd" </dev/null
+```
+
+Phone app, only when asked:
+1. In `export_presets.cfg`, preset "Android Road Phone": raise `version/code` by one and set `version/name`.
+2. Rename `build/last_ride_road_phone.apk` so that it carries its old number.
+3. Run it in the background (it takes minutes):
+
+```bash
+export JAVA_HOME="C:/Program Files/Eclipse Adoptium/jdk-17.0.21.10002-hotspot"
+"$G" --headless --path . --export-debug "Android Road Phone" build/last_ride_road_phone.apk </dev/null
+```
+
+## The log
+`DEVELOPMENT_LOG.md` is very long. Never read it whole: search it, or read the last entries.
+New entries go at the end in the present style: files, functions and `[section] key`s; what was checked and what was not; "if something looks wrong"; phone knobs.
