@@ -72,7 +72,8 @@ func bike(d: float, place: Transform3D) -> void:
 
 ## The same measures as RoadBuilder._fr_building, which still runs for its random numbers
 ## only (so the rest of the street stays as it was).
-func house(road: Node, rng: RandomNumberGenerator, d0: float, d1: float, storeys: int, c: int, f0: float, f1: float) -> void:
+## own_look (D40Yard, a shop with a board of its own): {"paint": Color, "kinds": [piece per bay], "balcony": bay}.
+func house(road: Node, rng: RandomNumberGenerator, d0: float, d1: float, storeys: int, c: int, f0: float, f1: float, own_look := {}) -> void:
 	var g := _group(d0, d1)
 	var kept: Dictionary = road._rs
 	road._rs = {}
@@ -85,8 +86,8 @@ func house(road: Node, rng: RandomNumberGenerator, d0: float, d1: float, storeys
 	var fh := float(Config.value("env_shops", "floor_height"))
 	var top := gf + (storeys - 1) * fh
 	var more := _more()
-	var fu := f0 - (D40Street.jut(d0) if more else 0.0)      # the front of the upper floors
-	var tint: Color = road._rs_color("fr_wall_%d" % c)
+	var fu := f0 - (D40Street.jut(d0) if more and own_look.is_empty() else 0.0)      # the front of the upper floors
+	var tint: Color = own_look.paint if own_look else road._rs_color("fr_wall_%d" % c)
 	if whole():
 		tint = _painted(tint, own)
 	var bays := maxi(1, roundi((d1 - d0) / WIDE))
@@ -120,15 +121,22 @@ func house(road: Node, rng: RandomNumberGenerator, d0: float, d1: float, storeys
 	var shops := own.randf() < 0.75
 	var sign_: String = SIGNS[own.randi() % SIGNS.size()]
 	var balcony := own.randi() % bays if own.randf() < 0.7 else -1
+	if own_look:
+		shops = true
+		balcony = own_look.balcony
 	var words := RandomNumberGenerator.new()
 	words.seed = hash(d0 + 7.0)
 	var word := words.randi() % 14
 	for i in bays:
 		var d := d0 + i * bw
 		var kind := "house" if not shops else "closed" if own.randf() < (0.35 if all else 0.25) else "shop"
+		if own_look:
+			kind = own_look.kinds[i % own_look.kinds.size()]
 		add.call(kind, 0.0, d, f0, 0.0, wide, gf / 4.5)
 		if shops:
-			if all:
+			if own_look:
+				word = 0      # (a shop that sells packets)
+			elif all:
 				word = (word + words.randi_range(1, 13)) % 14
 				while kind == "shop" and word in (Config.value("d27_street", "signs_shut") as Array):
 					word = (word + 1) % 14

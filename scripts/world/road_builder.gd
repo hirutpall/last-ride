@@ -1462,6 +1462,9 @@ func _build_yard() -> void:
 	if _shops_on():
 		var styles: Array = Config.value("env_yard", "shop_style")
 		for i in _shops.size():
+			if D40Yard.on():
+				D40Yard.shop(self, int(styles[i % styles.size()]), float(_shops[i]), _yf("shop_counter_side"))
+				continue
 			_build_shop_front(int(styles[i % styles.size()]), float(_shops[i]), _yf("shop_counter_side"))
 		_flush_roadside("EnvShops")
 	if bool(Config.value("env_props", "enabled")):
@@ -1469,6 +1472,8 @@ func _build_yard() -> void:
 	_build_yard_ends()
 	if _yard_backs_on():
 		_build_yard_backs()  # Draft 11
+	if D40Yard.on():
+		D40Yard.around(self)
 	_kit.flush(self)  # Draft 27
 	_trees.flush(self)
 	_solid.flush(self, Config.value("road", "shop_positions"), yard_mode)

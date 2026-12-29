@@ -7010,3 +7010,13 @@ Grading (`tests/old/l_grade.gd`, same picture with and without): 0.0 to 0.4 ms. 
 - **Measured on the PC** (NEW `tests/old/l_road.gd`, 12 views, words low, off): HIGH most 633,000 -> 673,000 triangles, graphics the same within +-0.35 ms (measured one after the other), picture memory +11 MB; LOW most 140,000 -> 144,000 at one view, up to +31,000 at others, graphics +0.0 to +0.07 ms, picture memory about +10 MB.
 - **Checked:** ten quick checks PASS, no script errors. **Not checked:** a phone, play by hand, the camera against the jutting floors, the yard fight by eye, app size (no APK).
 - **If something looks wrong:** floors too far out -> `jut`; too many things on the roofs -> `tin`, `stumps`, `boards`, `set_back`. **Phone knobs:** `[d40_street] side_windows`, `back_windows`, `enabled`; `[d27_street] house_far`.
+
+## Buildings upgrade, step 6b: Bengaluru, the fight yard (2026-12-30; restore point 328ac56; not committed)
+
+- NEW `scripts/draft40/d40_yard.gd` (`D40Yard`), `[d40_yard]` (`enabled = false`: as before; needs `[d40_street]`). Hooks: `RoadBuilder._build_yard` (`shop`, `around`); `D27Kit.house` has a new last argument `own_look` (paint, bays, balcony).
+- **Three shops** (`shop`): built from the pieces of the street instead of `_build_shop_front` (still there): real goods, roller shutter, tin awnings, balcony, side windows, things on the roof. Same place, size, storeys, names; the solid boxes stay.
+- **Round the yard** (`around`, `_row`, `rows`): a row of houses across the road, houses behind both end walls, far towers (`towers`). They stand outside the walls; each new row has one solid box of its own. The gap for the police and the lane are open. The backs behind the shops came with step 6a.
+- No downloads, no picture files, no new names.
+- **Measured on the PC** (NEW `tests/old/l_yard.gd`, 10 views during the real fight, words low, off): HIGH most 99,000 -> 122,000 triangles, graphics -0.3 to +0.3 ms; LOW most 35,000 -> 45,000, +0.04 to +0.11 ms; picture memory +25 MB on both.
+- **Checked:** ten quick checks (yard fight: starts, hit, counter). **Not checked:** a phone, play by hand, the police driving in and the run to the lane after the fight, the tutorial's yard, app size (no APK).
+- **If something looks wrong:** a house in the way -> its line in `rows`; shop colours -> `shop_walls`, `shop_signs`. **Phone knobs:** fewer `rows`, `towers`; `[d40_yard] enabled`.
