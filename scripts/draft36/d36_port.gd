@@ -49,6 +49,7 @@ func air() -> Environment:
 	var e := super()
 	e.fog_density = p_("fog")
 	e.ambient_light_energy = p_("dark")
+	D39Grade.look(e, "port")
 	return e
 
 

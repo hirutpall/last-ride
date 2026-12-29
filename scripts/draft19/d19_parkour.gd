@@ -152,6 +152,8 @@ func build(h: D19Highrise) -> void:
 	_light.light_color = Color(0.93, 0.93, 1.0)
 	_light.light_energy = _f("follow_light")
 	_light.omni_range = 15.0
+	if D39Lamps.on():
+		_light.light_specular = D39Lamps.n_("glint")
 	_light.visible = false
 	add_child(_light)
 	player.kicked.connect(_player_kicked)

@@ -70,6 +70,7 @@ func _process(delta: float) -> void:
 func _show(t: float) -> void:
 	_shown = t
 	if _env:
+		D39Grade.street(_env, t)
 		_env.fog_light_color = (_day.fog as Color).lerp(_c("haze"), t)
 		# Draft 27: the film tone swallows the dark parts, so night gets a little more light.
 		var more: Array = D27Real.v("light_night") if D27Real.on("light") else [1.0, 1.0]

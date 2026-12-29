@@ -4,6 +4,8 @@ extends "../checks/check.gd"
 func _go() -> void:
 	skip_the_start()
 	var words := OS.get_cmdline_user_args()
+	if "plain" in words:      # the palace before the buildings upgrade
+		config.override("d39_palace", "enabled", false)
 	if "off" in words:
 		config.override("d36_stealth", "enabled", false)
 		config.override("d36_stealth", "steady", false)

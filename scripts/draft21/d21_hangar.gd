@@ -173,6 +173,7 @@ func _air() -> Environment:
 	if not D19Detail.low():
 		e.glow_enabled = true
 		e.glow_intensity = 0.5
+	D39Grade.look(e, "hangar")
 	return e
 
 

@@ -39,6 +39,10 @@ var _loose: StaticBody3D    # crates and pots
 var _many_of := {}          # "crate", "pot" -> MultiMeshInstance3D
 var fort: D22Fort
 var _rng := RandomNumberGenerator.new()
+var carved := false          # the buildings upgrade (D39Palace)
+var _openings: Array = []    # doors and windows of the house that is being built
+var _gaps := {}
+var _chimneys: Array = []
 
 
 static func _f(key: String) -> float:
@@ -70,6 +74,9 @@ func build() -> void:
 	D22Routes.SIZE = Vector2i(333, 253)
 	_rng.seed = 22
 	_materials()
+	carved = D39Palace.on()
+	if carved:
+		D39Palace.materials(self)
 	_loose = StaticBody3D.new()
 	_loose.name = "Loose"
 	_loose.collision_layer = LAYER
@@ -78,6 +85,8 @@ func build() -> void:
 	_start()
 	_ground()
 	_outer_wall()
+	if carved:
+		D39Palace.outer(self)
 	_courts()
 	for c: Array in D22Plan.CORRIDORS:
 		_corridor(c)
@@ -89,6 +98,8 @@ func build() -> void:
 	await get_tree().process_frame
 	_island()
 	_lamp_pictures()
+	if not town and D39Shine.on():
+		add_child(D39Shine.new())
 	_loose_pictures()
 	_moon()
 	D28World.build(self)
@@ -567,6 +578,8 @@ func _corridor(c: Array) -> void:
 			_box("trim", p + Vector3(-0.3, H - FLAT - 0.3, -0.3), p + Vector3(0.3, H - FLAT, 0.3), "out", false)
 		# The rail on its roof has a gap in the middle: the way down and up over crates.
 		_wall(along, v, a, a + long, H, 0.7, [[a + long * 0.5, 2.0, 0.0, 0.7]], "trim", 0.2, "out")
+	if carved:
+		D39Palace.corridor(self, c)
 	for i in int(long / 7.0) + 1:
 		_lamp(_p(along, a + 3.5 + i * 7.0, (r.position.y + r.end.y) / 2 if along == "x" else (r.position.x + r.end.x) / 2, 3.5), 2.4, 0)
 
@@ -578,14 +591,21 @@ func _house(i: int) -> void:
 	var r := D22Plan.rect(i)
 	var floors: int = d[5]
 	_start()
+	_openings = []
+	_gaps = {}
+	_chimneys = []
 	_mats["outer%d" % i] = _stone({"papered": 0.0, "plaster": d[8], "dado": 0.7, "tile_a": Color(0.42, 0.37, 0.29)})
 	_mats["paper%d" % i] = _stone({"papered": 0.85 if d[6] == "hall" or i in [2, 4, 6] else 0.0, "plaster": Color(d[8]).lightened(0.1), "dado": 1.25 if i != 0 else 0.3})
 	_mats["floor%d" % i] = _stone({"tile_a": Color(0.56, 0.49, 0.37).lerp(d[8], 0.3), "tile_b": Color(0.3, 0.13, 0.08) if i % 2 == 0 else Color(0.09, 0.12, 0.2), "tile_size": 0.9 if i % 3 else 1.1, "star": 5.0 if i == 5 else 0.0, "star_at": r.get_center()})
+	if carved:
+		(_mats["outer%d" % i] as ShaderMaterial).set_shader_parameter("outside", 1.0)
 	for l in floors:
 		_storey(i, l)
 		_end("house%d" % i, l)
 	_roof(i)
 	_end("house%d" % i, 9)
+	if carved:
+		D39Palace.house(self, i, _openings, _gaps, _chimneys)
 
 
 ## uv: u along the longer side, v across it.
@@ -673,6 +693,7 @@ func _storey(i: int, l: int) -> void:
 		_wall(way, at, from + (WALL if way == "z" else 0.0), to - (WALL if way == "z" else 0.0), y, H, open_, paper, WALL, "in", "outer%d" % i, -1.0 if side in ["N", "W"] else 1.0)
 		for o: Array in open_:
 			_frame(way, at, o, y, WALL, "out")
+			_openings.append([way, side, -1.0 if side in ["N", "W"] else 1.0, o, y, l])
 		# A band between the storeys.
 		var b0 := _p(way, from - 0.1, at - WALL / 2 - 0.1, y + H - 0.42)
 		var b1 := _p(way, to + 0.1, at + WALL / 2 + 0.1, y + H - 0.24)
@@ -731,6 +752,8 @@ func _rooms(i: int, l: int, cuts: Dictionary, low: String, high: String) -> void
 			_box("glass", _p(along, g[0] - g[1] / 2, v0 + v_wall - 0.015, y + g[2]), _p(along, g[0] + g[1] / 2, v0 + v_wall + 0.015, y + g[3]))
 		for h: Array in holes:
 			_frame(along, v0 + v_wall, h, y, INNER, "in")
+			if carved and h[2] < 0.01:
+				D39Palace.door(self, along, v0 + v_wall, h, y)
 		for k in edges.size():
 			var u: float = edges[k]
 			cuts[low if side == 0 else high].append(u0 + u)
@@ -783,6 +806,8 @@ func _hall(i: int, l: int) -> void:
 		_box("stone", Vector3(s.x - 0.25, y, s.y - 0.25), Vector3(s.x + 0.25, y + 0.3, s.y + 0.25), "in", false)
 		_box("wood", Vector3(s.x - 0.22, y, s.y - 0.22), Vector3(s.x + 0.22, y + H - FLAT, s.y + 0.22))
 		_box("trim", Vector3(s.x - 0.36, y + H - FLAT - 0.3, s.y - 0.36), Vector3(s.x + 0.36, y + H - FLAT, s.y + 0.36), "in", false)
+	if carved:
+		D39Palace.hall(self, i, l)
 	var c := r.get_center()
 	if l > 0:
 		for q: float in [hole.position.y, hole.end.y]:
@@ -940,6 +965,7 @@ func _roof(i: int) -> void:
 			gaps[q[1]].append([float(q[2]) + 2.0, 1.3, 0.0, 0.8])
 			_balcony(i, q[1], q[2])
 	for side: String in gaps:
+		_gaps[side] = _merged(gaps[side])
 		var way := "x" if side in ["N", "S"] else "z"
 		var at: float = {"N": r.position.y + 0.13, "S": r.end.y - 0.13, "W": r.position.x + 0.13, "E": r.end.x - 0.13}[side]
 		var from := r.position.x if way == "x" else r.position.y
@@ -974,6 +1000,7 @@ func _roof(i: int) -> void:
 		match (i + k) % 3:
 			0:
 				_box("outer%d" % i, Vector3(p.x - 0.5, y, p.y - 0.5), Vector3(p.x + 0.5, y + 1.9, p.y + 0.5), "out")
+				_chimneys.append(Vector3(p.x, y, p.y))
 			1:
 				_out.cyl("rust", 0.85, 1.5, Vector3(p.x, y + 0.95, p.y), "y", 14)
 				_box("iron", Vector3(p.x - 0.7, y, p.y - 0.7), Vector3(p.x + 0.7, y + 1.65, p.y + 0.7), "", true)
@@ -1061,12 +1088,21 @@ func _island() -> void:
 ## Every lamp has a painted pool on the floor and a beam; the nearest ones are real lights.
 ## The circles of light in the streets (island, port) fade out to their edge ([d37_light]); in the palace the sharp edge shows where one is seen.
 func _soft() -> bool:
-	return town and Config.has_value("d37_light", "enabled") and bool(Config.value("d37_light", "enabled"))
+	return Config.has_value("d37_light", "enabled") and bool(Config.value("d37_light", "enabled")) and (town or bool(Config.value("d37_light", "palace")))
 
 
 ## How much wider than its circle (`r`) lamp `l` shines. On a roof less, else its painted light would hang in the air beside the house.
 func _wide(l: Dictionary) -> float:
-	return 1.0 if not _soft() else float(Config.value("d37_light", "wide" if l["level"] == 0 else "wide_roof"))
+	if not _soft():
+		return 1.0
+	if town:
+		return float(Config.value("d37_light", "wide" if l["level"] == 0 else "wide_roof"))
+	var k := float(Config.value("d37_light", "palace_wide" if l["house"] < 0 else "palace_wide_in"))
+	if l["house"] >= 0 and l["level"] > 0:      # upstairs not beyond the walls of the house
+		var r := D22Plan.rect(l["house"])
+		var p := Vector2(l["at"].x, l["at"].z)
+		k = clampf(minf(minf(p.x - r.position.x, r.end.x - p.x), minf(p.y - r.position.y, r.end.y - p.y)) / float(l["r"]), 1.0, k)
+	return k
 
 
 func _lamp_pictures() -> void:
@@ -1076,6 +1112,8 @@ func _lamp_pictures() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/d22_pool.gdshader")
 	mat.set_shader_parameter("fade", 1.0 if soft else 0.0)
+	if soft and not town:
+		mat.set_shader_parameter("strength", float(Config.value("d37_light", "palace_paint")))
 	disc.material = mat
 	_pools = _many(disc)
 	var st := SurfaceTool.new()
@@ -1113,6 +1151,15 @@ func _lamp_pictures() -> void:
 		_paint(i, 1.0)
 	var low := D19Detail.low()
 	for i in int(_f("lights_low" if low else "lights")):
+		if soft and not town:      # the palace: a lamp shines all round, on walls, pillars and arches too
+			var o := OmniLight3D.new()
+			o.omni_attenuation = float(Config.value("d37_light", "palace_fall"))
+			o.light_specular = 0.0 if D39Shine.on() else 0.3      # (the floor mirrors the lamps itself)
+			o.shadow_enabled = false
+			o.light_energy = 0.0
+			add_child(o)
+			_spots.append([o, -1])
+			continue
 		var s := SpotLight3D.new()
 		s.rotation_degrees.x = -90
 		s.spot_attenuation = float(Config.value("d37_light", "fall")) if soft else 0.6
@@ -1146,6 +1193,8 @@ func _paint(i: int, k: float) -> void:
 
 ## The real lights go to the lamps nearest to `p`; they fade over.
 func step_lights(p: Vector3, delta: float) -> void:
+	var lamp := _f("lamp") if town or not _soft() else float(Config.value("d37_light", "palace_lamp"))
+	var dim := 1.0 if town or not _soft() else float(Config.value("d37_light", "palace_inside"))
 	var near: Array = []
 	for i in lamps.size():
 		var l: Dictionary = lamps[i]
@@ -1163,16 +1212,17 @@ func step_lights(p: Vector3, delta: float) -> void:
 		if s[1] >= 0 and want.has(s[1]):
 			want.erase(s[1])
 	for s: Array in _spots:
-		var light: SpotLight3D = s[0]
+		var light: Light3D = s[0]
 		var keep: bool = s[1] >= 0 and lamps[s[1]]["on"] and near.any(func(e: Array) -> bool: return e[1] == s[1])
 		if keep:
-			var full: float = _f("lamp") * (lamps[s[1]]["at"].y - lamps[s[1]]["level"] * H) / 3.5
+			var full: float = lamp * (dim if lamps[s[1]]["house"] >= 0 else 1.0) * (lamps[s[1]]["at"].y - lamps[s[1]]["level"] * H) / 3.5
 			light.light_energy = move_toward(light.light_energy, full, delta * full * 2.5)
 			_paint(s[1], 1.0 - light.light_energy / full)
 			continue
 		if s[1] >= 0:
-			light.light_energy = move_toward(light.light_energy, 0.0, delta * _f("lamp") * 4.0)
-			_paint(s[1], clampf(1.0 - light.light_energy / _f("lamp"), 0.0, 1.0))
+			var most := lamp * (dim if lamps[s[1]]["house"] >= 0 else 1.0)
+			light.light_energy = move_toward(light.light_energy, 0.0, delta * most * 4.0)
+			_paint(s[1], clampf(1.0 - light.light_energy / most, 0.0, 1.0))
 			if light.light_energy > 0.0:
 				continue
 			s[1] = -1
@@ -1183,6 +1233,12 @@ func step_lights(p: Vector3, delta: float) -> void:
 			var l: Dictionary = lamps[i]
 			var high: float = l["at"].y - l["level"] * H
 			light.position = l["at"]
+			if light is OmniLight3D:
+				light.omni_range = high + (0.6 if l["level"] > 0 else 1.0) * float(l["r"]) * _wide(l)
+				if l["level"] > 0:
+					light.omni_range = minf(light.omni_range, high + H - 0.2)      # (not through the floor)
+				light.light_color = l["color"]
+				continue
 			light.spot_angle = rad_to_deg(atan(l["r"] * _wide(l) / high))
 			light.spot_range = maxf(high * 1.7 + 1.0, Vector2(high, l["r"] * _wide(l)).length() * float(Config.value("d37_light", "range")) if _soft() else 0.0)
 			light.light_color = l["color"]
@@ -1242,4 +1298,5 @@ func air() -> Environment:
 		e.glow_enabled = true
 		e.glow_intensity = 0.6
 		e.glow_bloom = 0.04
+	D39Grade.look(e, "palace")
 	return e

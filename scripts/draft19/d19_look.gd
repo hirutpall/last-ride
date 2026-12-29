@@ -62,7 +62,7 @@ static func _dress(m: StandardMaterial3D, kind: String) -> void:
 	var k: Array = (_c("kinds") as Dictionary)[kind]
 	var bumps := D19Detail.value("look_bumps") > 0.5
 	if float(k[2]) >= 0.0:
-		m.roughness = float(k[2])
+		m.roughness = float(m.get_meta("shine", k[2]))      # (D39Lamps.shine)
 	if kind == "paint":  # lacquer: a clear shiny coat, no picture
 		m.metallic_specular = 0.65
 		m.clearcoat_enabled = bumps
@@ -183,6 +183,7 @@ func setup(m: Node) -> void:
 		_env.fog_light_color = _c("haze_color")
 		_env.adjustment_contrast = _f("contrast")
 		_env.adjustment_color_correction = _tone()
+		D39Grade.street(_env, 0.0)
 		var sky := _env.sky.sky_material as ProceduralSkyMaterial if _env.sky else null
 		if sky:
 			sky.sky_cover = _clouds()

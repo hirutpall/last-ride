@@ -112,6 +112,7 @@ func _air() -> Environment:
 		e.glow_enabled = true
 		e.glow_intensity = 0.7
 		e.glow_bloom = 0.05
+	D39Grade.look(e, "jailer")
 	return e
 
 

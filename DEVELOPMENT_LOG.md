@@ -6968,3 +6968,33 @@ LOW most 228,000 -> 254,000 triangles, most 0.98 -> 1.08 ms, +about 10 MB. Check
 `g_land38 climb` (903 of 1060 places to run up, before 925; none through a balcony), the ten quick checks.
 **Not checked:** a phone, play by hand, jumping from roof to roof with tin, gangs and rides beyond the quick check. The school, Commerce Point, the High Court, the mall and other places made by hand are as before.
 **If something looks wrong:** odd fronts -> `_fronts`; tin in the way -> `tin_roofs` down. **Phone knobs:** `verandahs`, `grids`, `tin_roofs`, `pipes` down; `[d29_city] house_end`, `near`.
+
+## Buildings upgrade, step 5: the palace; colour grading of all areas (2026-12-29; restore point 686e515)
+
+**The palace in carved stone.** New `scripts/draft39/d39_palace.gd` (`D39Palace`), `shaders/d39_stone.gdshader`, `[d39_palace]` (`enabled = false`: as before).
+- Houses (`house`): scalloped arches and half columns in doors and windows, sunshades on brackets, pilasters, a ledge under every roof, battlements on the high roofs, small towers with domes at the corners,
+  three domes on the house of the stairs. Middle building (`_fort`): a great dome, bays with arches (`_bay`). Corridors (`corridor`) and halls (`hall`): arches between posts and pillars; doors of rooms (`door`, HIGH).
+  Outer wall (`outer`): blind arches, battlements, two towers at the gate. The shut palace on the island (`closed`, called by `D24Island._closed_palace`): the same, round domes, arched windows.
+- `D22Palace` gives it doors, windows and gaps (`_openings`, `_gaps`, `_chimneys`); walls outside have a foot of dressed stone and rain streaks (`outside` in `d27_palace.gdshader`). The unfinished high-rise only got a better concrete.
+- **Only looks:** nothing is solid; 2,666 solid boxes, 32 ladders, 48 ways up as before. Ledges leave out ladders, pipes, jumps; arches stay over a man's head. The battlements are higher than the wall one hides behind, but guards see as before.
+- Meshes per house: `_big39` with shadow, `_thin39` (battlements, blind arches) without, `_fine39` only up to `seen` / `seen_low` metres.
+
+**Colour grading, all areas** (asked for by the designer). New `scripts/draft39/d39_grade.gd` (`D39Grade`), `[d39_grade]` (`enabled`, `strength`, `looks`: one line per area). The picture goes through a table of colours (24 x 24 x 24):
+dark parts cooler, light parts warmer, contrast, colour; deep blue a little quieter. `look()` is called by `air()` of palace, hall, island, port, Gauhati, by the hangar, the Jailer (also the Great Escape) and the school;
+`street()` by `D19Look.setup` and `D18Night._show` (day to night in 6 steps, worked out on threads). Buttons are not touched. Without it the street gets back its old `tone`.
+
+**Measured on the PC** (`tests/old/l_palace.gd`, 12 views): HIGH most 578,000 -> 805,000 triangles, graphics 3.4 -> 3.6 ms, pictures +20 MB; LOW most 185,000 -> 273,000, 0.97 -> 1.09 ms, +17 MB. The palace is there about 1 to 2.5 s later.
+Grading (`tests/old/l_grade.gd`, same picture with and without): 0.0 to 0.4 ms. No downloads, no picture files.
+**Checked:** the ten quick checks; `p_palace` (friends walk through the palace) new 2 of 3 PASS, old 3 of 3; the FAIL was while two other tests ran.
+**Not checked:** a phone, play by hand, hall, hangar, Jailer and Great Escape with the new colours (no pictures taken), battlements when he shoots over them.
+**If something looks wrong:** too strong colours -> `strength` down. **Phone knobs:** `[d39_palace] seen_low`, `[d39_grade] enabled`.
+
+## 2026-12-29 - Soft lamps and a slight shine: palace and parkour roofs (designer's wish; not committed)
+
+- **Palace lamps** (`scripts/draft22/d22_palace.gd` `_soft`, `_wide`, `_lamp_pictures`, `step_lights`; `[d37_light] palace*`): the real lights near the camera are now OmniLight3D instead of spots with a hard edge, so walls, arches and ceilings are lit too; far lamps are painted with a soft edge. In houses only `palace_inside` of the strength. `light_at` (what guards see) is unchanged. `palace = false`: as before. `D28World` flicker takes any Light3D now. The test room `d22_hall.gd` got soft edges too (`hall_wide`).
+- **Palace floors shine a little** (NEW `scripts/draft39/d39_shine.gd`, `[d39_shine]`; `shaders/d27_palace.gdshader` `shine`, `lamp`): lamps are mirrored softly, outside only the outside ones, in a house its own. No puddles (designer). HIGH: one ReflectionProbe that moves to the court one is in. **Only four probes fit** (`reflection_count`), D28World uses up to three: with five the engine crashed in a test.
+- **Parkour roofs, hotel terrace, roof of the fight** (NEW `scripts/draft39/d39_lamps.gd`, `[d39_parkour]`; `d19_course.gd`, `d19_parkour.gd`, `d19_look.gd` meta `shine`): lamps brighter, wider, softer; only the `most` nearest are lit (the Mobile renderer allows 8 lights on one mesh, a roof is one mesh: more made roofs dark). LOW still has no real lamp light there, only the smoother roof.
+- Checked on the PC: ten quick checks PASS; `p_palace` PASS; pictures `l_palace` (new word `hard` = old lamps) and NEW `l_parkour` (words low, hard). Cost against the old lamps: palace HIGH 0 to 0.9 ms, LOW up to 0.3 ms; parkour HIGH up to 0.2 ms.
+- Not checked: phone; played by hand; stealth by feel (the lit area looks bigger than the area in which guards see him well); Great Escape, Jailer and hangar keep their lamps.
+- If something looks wrong: too bright `[d37_light] palace_lamp`, `palace_inside`, `[d39_parkour] power`; too shiny `[d39_shine] outside`, `inside`, `[d39_parkour] glint`, `rough`.
+- Phone knobs: `[d39_shine] lamps`, `enabled`; `[d39_parkour] most`; `[d22_palace] lights`, `lights_low`.

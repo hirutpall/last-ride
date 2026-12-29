@@ -386,6 +386,7 @@ func air() -> Environment:
 	e.fog_density = n_("fog")
 	e.fog_sky_affect = 0.0
 	_sky_air = e
+	D39Grade.look(e, "island")
 	return e
 
 
@@ -1152,6 +1153,8 @@ func _closed_palace() -> void:
 		_out.box("red", Vector3.ONE * 0.5, Vector3(x, 28.0, z - 14))
 	_sign_places.append([Vector3(g, 1.7, z + 3.3), 0.0, str(Config.value("d24_island", "palace_sign")), 0.5])
 	hides.append(Vector3(-60, 0, -106))
+	if D39Palace.on():
+		D39Palace.closed(self, z, g)
 
 
 var _sign_places: Array = []   # [place, yaw, words, size in metres]

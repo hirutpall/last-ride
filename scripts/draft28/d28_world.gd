@@ -485,4 +485,4 @@ func _flicker() -> void:
 			map._paint(e["i"], map._glow[e["i"]])
 			for s: Array in map._spots:
 				if s[1] == e["i"]:
-					(s[0] as SpotLight3D).light_color = l["color"]
+					(s[0] as Light3D).light_color = l["color"]

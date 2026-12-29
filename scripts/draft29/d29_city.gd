@@ -378,6 +378,7 @@ func air() -> Environment:
 	e.fog_density = c_("haze")
 	e.fog_sky_affect = 0.0
 	D29Look.light(null, e)
+	D39Grade.look(e, "gauhati")
 	return e
 
 

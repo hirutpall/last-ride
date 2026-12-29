@@ -394,6 +394,11 @@ func _lights() -> void:
 		l.spot_range = l.position.y * 1.7 + 1.0
 		l.spot_attenuation = 0.6
 		l.spot_angle_attenuation = _f("edge")
+		if bool(Config.value("d37_light", "enabled")) and bool(Config.value("d37_light", "palace")):      # soft, no hard circle (light_at as before)
+			var wide: float = p[2] * float(Config.value("d37_light", "hall_wide"))
+			l.spot_angle = rad_to_deg(atan(wide / l.position.y))
+			l.spot_range = Vector2(l.position.y, wide).length() * float(Config.value("d37_light", "range"))
+			l.spot_angle_attenuation = float(Config.value("d37_light", "edge"))
 		l.light_color = Color(0.72, 1.0, 0.9) if i == 2 else Color(1.0, 0.78, 0.46)
 		l.light_energy = _f("lamp") * (1.0 if i == 0 else 0.55)
 		l.shadow_enabled = i == 0 or not low and i == 1
@@ -568,4 +573,5 @@ func air() -> Environment:
 		e.glow_enabled = true
 		e.glow_intensity = 0.6
 		e.glow_bloom = 0.04
+	D39Grade.look(e, "hall")
 	return e

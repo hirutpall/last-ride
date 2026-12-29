@@ -116,6 +116,7 @@ func build() -> void:
 	c.remove_child(sun)
 	add_child(sun)
 	env = c.air()
+	D39Grade.look(env, "school")
 	c.free()
 	sun.light_cull_mask = 0xFFFFF & ~D33Building.IN
 	lamp = DirectionalLight3D.new()

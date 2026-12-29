@@ -113,6 +113,7 @@ var _shift := Vector3.ZERO
 var _cars: MultiMeshInstance3D
 var _drive := 0.0
 var pool: D19Pool  # the hotel's roof
+var _soft := D39Lamps.new()
 
 
 ## The same for the builders: buildings that were moved keep their old numbers.
@@ -191,12 +192,13 @@ func build(h: D19Highrise) -> void:
 
 
 func _materials() -> void:
+	add_child(_soft)      # (here: the arena of the rooftop fight does not call `build`)
 	var m := func(c: Color, rough := 0.85, metal := 0.0, glow := 0.0) -> StandardMaterial3D: return D18Shapes.material(c, rough, metal, glow)
 	var brick := StandardMaterial3D.new()
 	brick.albedo_color = Color(0.56, 0.27, 0.19)
 	var deck := StandardMaterial3D.new()
 	deck.albedo_color = Color(0.4, 0.4, 0.41)
-	_mats = {"deck": D19Look.surface(deck, "plaster"), "deck2": m.call(Color(0.47, 0.44, 0.4)), "brick": D19Look.surface(brick, "brick"), "white": m.call(Color(0.8, 0.8, 0.78)), "joint": m.call(Color(0.45, 0.45, 0.45)),
+	_mats = {"deck": D39Lamps.shine(D19Look.surface(deck, "plaster")), "deck2": D39Lamps.shine(m.call(Color(0.47, 0.44, 0.4))), "brick": D19Look.surface(brick, "brick"), "white": m.call(Color(0.8, 0.8, 0.78)), "joint": m.call(Color(0.45, 0.45, 0.45)),
 			"hold": m.call(Color(0.86, 0.78, 0.52)), "trim": m.call(Color(0.68, 0.64, 0.57)), "dark": m.call(Color(0.05, 0.05, 0.06), 0.6), "steel": m.call(Color(0.5, 0.53, 0.56), 0.4, 0.5),
 			"beam": m.call(Color(0.45, 0.09, 0.07), 0.55), "wood": m.call(Color(0.5, 0.35, 0.2)), "ply": m.call(Color(0.66, 0.49, 0.29)), "tank": m.call(Color(0.03, 0.03, 0.035), 0.4),
 			"green": m.call(Color(0.3, 0.45, 0.38), 0.6), "yellow": m.call(Color(0.85, 0.62, 0.08), 0.6), "wall": m.call(Color(0.62, 0.6, 0.55)), "carpet": m.call(Color(0.16, 0.18, 0.23), 1.0),
@@ -274,6 +276,7 @@ func _lamp(s: D18Shapes, p: Vector3) -> void:
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 35.0
 		l.distance_fade_length = 12.0
+		_soft.soft(l, true)
 		add_child(l)
 		_lights.append(l)
 
@@ -445,6 +448,7 @@ func _hall(s: D18Shapes) -> void:
 			l.position = _at(Vector3(-0.9, y + 3.0, z))
 			l.distance_fade_enabled = true
 			l.distance_fade_begin = 40.0
+			_soft.soft(l)
 			add_child(l)
 
 
@@ -513,6 +517,7 @@ func _tall(s: D18Shapes) -> void:
 			l.position = _at(Vector3(x, 0.0, 201.5 - 3.0))
 			l.distance_fade_enabled = true
 			l.distance_fade_begin = 40.0
+			_soft.soft(l)
 			add_child(l)
 
 
@@ -557,6 +562,7 @@ func _last(s: D18Shapes) -> void:
 		l.position = _at(Vector3(0, y - 0.6, 276.0 - 3.5))
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 45.0
+		_soft.soft(l)
 		add_child(l)
 	# The stair house: a dark open door to the right.
 	s.box("brick", Vector3(4.0, 3.0, 5.0), _at(Vector3(-13.3 - 2.4, y + 1.5, 297.0)))
@@ -665,6 +671,7 @@ func _light(p: Vector3, c: Color, wide: float, power := 1.0) -> void:
 	l.position = _at(p)
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 40.0
+	_soft.soft(l)
 	add_child(l)
 
 

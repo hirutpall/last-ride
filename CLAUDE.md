@@ -79,6 +79,9 @@ The folders in `scripts/` are named after the draft that brought them. Class nam
 | Island with the kit: pieces round the camera, plain meshes farther off | `draft37/d37_near.gd` |
 | Port with the kit; over the walls of roofs and down the front | `draft37/d37_port.gd`; `draft37/d37_rim.gd` |
 | Houses of Gauhati: tin roofs, verandahs, towers (buildings upgrade) | `draft38/d38_houses.gd`, `[d38_houses]` |
+| Palace in carved stone: arches, ledges, domes (buildings upgrade) | `draft39/d39_palace.gd`, `[d39_palace]` |
+| Soft lamps: palace (`d22_palace.gd`, `[d37_light] palace*`), parkour roofs; floors that shine | `draft39/d39_lamps.gd`, `[d39_parkour]`; `draft39/d39_shine.gd`, `[d39_shine]` |
+| Colour grading of every area | `draft39/d39_grade.gd`, `[d39_grade]` |
 | Friends in stealth, Arjun decides, their steps | `draft36/d36_stealth.gd`, `draft36/d36_steps.gd` |
 | Saving | `draft24/d24_save.gd`, `draft29/d29_save.gd`, `draft28/d28_checkpoint.gd`, `draft22/d22_tokens.gd` |
 | Graphics settings | `draft18/d18_street_lights.gd` (level), `draft19/d19_detail.gd`, `draft27/d27_graphics.gd` |
