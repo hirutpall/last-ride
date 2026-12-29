@@ -1,0 +1,6 @@
+; A tiny empty project for tests/quick_test.gd: it starts in a second, the game itself needs 13 (it loads all sounds).
+config_version=5
+
+[application]
+
+config/name="Quick test"

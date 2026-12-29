@@ -16,4 +16,4 @@ if [ "$1" = old ]; then
 	name="$1"; shift
 	exec timeout "${T:-120}" "$G" "${how[@]}" --path . --script "$HERE/tests/old/$name.gd" -- "$@" </dev/null
 fi
-exec "$G" --headless --path . --script "$HERE/tests/quick_test.gd" -- "$@" </dev/null
+exec "$G" --headless --path tests/runner --script "$HERE/tests/quick_test.gd" -- "$@" </dev/null

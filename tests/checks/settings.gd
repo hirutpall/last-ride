@@ -1,13 +1,13 @@
-extends "check.gd"
+extends RefCounted
 ## data/draft4.cfg can be read, and no [section] name stands in it twice (Godot would silently merge the two).
+## Needs nothing of the game, so quick_test.gd asks it directly.
 
 
-func _go() -> void:
-	var path := "res://data/draft4.cfg"
+static func look(path: String) -> Array:
 	var c := ConfigFile.new()
-	if c.load(path) != OK:
-		done(false, "data/draft4.cfg cannot be read: " + error_string(c.load(path)))
-		return
+	var error := c.load(path)
+	if error != OK:
+		return [false, "data/draft4.cfg cannot be read: " + error_string(error)]
 	var name_ := RegEx.create_from_string("^\\[([A-Za-z_][\\w.-]*)\\]\\s*$")
 	var seen := {}
 	var twice: PackedStringArray = []
@@ -21,4 +21,4 @@ func _go() -> void:
 		if seen.has(s):
 			twice.append("[%s] in lines %d and %d" % [s, seen[s], n])
 		seen[s] = n
-	done(twice.is_empty(), "%d sections, no name twice" % seen.size() if twice.is_empty() else "twice: " + ", ".join(twice))
+	return [twice.is_empty(), "%d sections, no name twice" % seen.size() if twice.is_empty() else "twice: " + ", ".join(twice)]
